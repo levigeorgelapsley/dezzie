@@ -41,6 +41,13 @@
   .touchhelp{display:none;font-size:16px;margin:8px 0 18px;opacity:.9}
   body.touch .keys{display:none}
   body.touch .touchhelp{display:block}
+  /* game controller: help line on the title, hints on the overlays, and a short toast */
+  .padhelp,.padonly{display:none} .padhelp{font-size:15px;margin:-6px 0 18px;opacity:.9}
+  body.pad .padhelp{display:block} body.pad .padonly{display:inline}
+  #toast{position:fixed;z-index:20;left:50%;top:18px;transform:translate(-50%,-30px);opacity:0;pointer-events:none;
+    background:rgba(0,0,0,.75);color:#fff;font:bold 16px system-ui,sans-serif;padding:8px 18px;border-radius:20px;
+    border:2px solid #ff7b00;transition:opacity .25s,transform .25s}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
   body.touch h1{font-size:clamp(30px,8vw,60px)}
   body.touch .panel{padding:12px}
   #touch.hidden{display:none}
@@ -131,7 +138,9 @@
       <span><kbd>R</kbd> / <kbd>P</kbd> / <kbd>M</kbd></span><span>Back on the road / Pause / Mute</span>
     </div>
     <div class="touchhelp">Left thumb: slide on the steering pad. Right thumb: GO / BRAKE (slide between them). BOOST and DRIFT sit above the pedals. Best played sideways.</div>
-    <button id="startBtn">AWAY YE GO! (Enter)</button>
+    <div class="padhelp"><b>Controller:</b> left stick / D-pad steer · RT or A go · LT or X brake/reverse · B handbrake ·
+      RB boost · Y "yock!" · LB horn · Start pause · Back reset to road · R3 mute. Press <b>A</b> to start.</div>
+    <button id="startBtn">AWAY YE GO! (Enter<span class="padonly"> / A</span>)</button>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
   </div>
 </div>
@@ -141,14 +150,15 @@
     <h1 id="finTitle">FINISHED!</h1>
     <h2 id="finSub"></h2>
     <div class="results" id="finResults"></div>
-    <button id="againBtn">GO AGAIN (Enter)</button>
+    <button id="againBtn">GO AGAIN (Enter<span class="padonly"> / A</span>)</button>
   </div>
 </div>
 
 <div id="pause" class="overlay hidden">
-  <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here) to go on.</h2></div>
+  <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here<span class="padonly">, or A / Start on the controller</span>) to go on.</h2></div>
 </div>
 
+<div id="toast"></div>
 <div id="touch" class="hidden">
   <div id="steer"><div class="mid"></div><div class="arr l">◀</div><div class="arr r">▶</div><div id="knob"></div></div>
   <div id="pedals"><div class="ped brake" data-k="arrowdown">BRAKE</div><div class="ped gas" data-k="arrowup">GO</div></div>
@@ -542,8 +552,14 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let TOUCH = false, touchSteer = 0;
-function buzz(ms) { if (TOUCH && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(ms); } catch (_) {} }
+function buzz(ms) { rumble(ms); if (TOUCH && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(ms); } catch (_) {} }
 function enableTouch() { if (TOUCH) return; TOUCH = true; document.body.classList.add('touch'); document.getElementById('touch').classList.remove('hidden'); layoutTouch(); }
+// a controller took over: tuck the touch controls away until the screen is touched again
+function disableTouch() {
+  if (!TOUCH) return; TOUCH = false; touchSteer = 0;
+  document.body.classList.remove('touch'); document.getElementById('touch').classList.add('hidden');
+  for (const k of ['arrowup', 'arrowdown', ' ', 'shift']) keys[k] = false;
+}
 // put the small buttons just above the steering pad and the pedals
 function layoutTouch() {
   if (!TOUCH) return;
@@ -556,7 +572,7 @@ function layoutTouch() {
   place('tbYock', sr.left + 80, sr.top - 56);
 }
 if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || /[?&]touch=1/.test(location.search)) enableTouch();
-addEventListener('touchstart', () => enableTouch(), { once: true, passive: true });
+addEventListener('touchstart', () => enableTouch(), { passive: true });
 document.querySelectorAll('.tb').forEach(b => {
   const k = b.dataset.k;
   b.addEventListener('pointerdown', e => {
@@ -606,6 +622,74 @@ document.querySelectorAll('.tb').forEach(b => {
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(ev, end);
   box.addEventListener('contextmenu', e => e.preventDefault());
 })();
+// ---- game controller (standard Gamepad API, polled every frame from frame())
+// left stick / D-pad steer, RT or A gas, LT or X brake, B handbrake, RB boost, Y yock, LB horn,
+// Start pause, Back reset, R3 mute; A also starts, restarts and unpauses
+const PAD_BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const pad = { id: null, idx: -1, prev: [], used: false, up: 0, down: 0, steer: 0, hand: false, boost: false };
+let toastT = 0;
+function toast(msg) {
+  const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function padList() { try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (_) { return []; } }
+function padConnected(g) {
+  if (pad.id !== null) return;
+  pad.id = g.id; pad.idx = g.index; pad.prev = g.buttons.map(b => b.pressed);   // held buttons don't fire on connect
+  document.body.classList.add('pad'); toast('Controller connected');
+}
+function padDisconnected() {
+  if (pad.id === null) return;
+  pad.id = null; pad.idx = -1; pad.prev = []; pad.used = false;
+  pad.up = pad.down = pad.steer = 0; pad.hand = pad.boost = false;
+  document.body.classList.remove('pad'); toast('Controller disconnected');
+  if ((state === 'race' || state === 'countdown') && !paused) onPress('p');
+}
+addEventListener('gamepadconnected', e => padConnected(e.gamepad));
+addEventListener('gamepaddisconnected', e => { if (e.gamepad.index === pad.idx) padDisconnected(); });
+function rumble(ms) {
+  if (pad.id === null) return;
+  const g = padList().find(g => g.index === pad.idx), va = g && g.vibrationActuator;
+  if (va && va.playEffect) try {
+    va.playEffect('dual-rumble', { startDelay: 0, duration: 60 + ms * 3, strongMagnitude: Math.min(1, ms / 40), weakMagnitude: 0.6 }).catch(() => {});
+  } catch (_) {}
+}
+function pollPad() {
+  const list = padList();
+  let g = pad.id !== null ? list.find(g => g.index === pad.idx && g.connected !== false) : null;
+  if (pad.id !== null && !g) padDisconnected();
+  if (pad.id === null) {
+    g = list.find(g => g.connected !== false && g.mapping === 'standard') || list.find(g => g.connected !== false);
+    if (!g) return;
+    padConnected(g);
+  }
+  const b = i => g.buttons[i] || { pressed: false, value: 0 };
+  // analog value if the pad gives one (pressed goes true early on a trigger), else 0/1
+  const val = i => { const x = b(i); return x.value > 0 ? Math.min(1, x.value) : x.pressed ? 1 : 0; };
+  // triggers are analog: small dead zone at the bottom, then 0..1
+  const trig = i => { const v = val(i); return v < 0.06 ? 0 : (v - 0.06) / 0.94; };
+  // stick X: dead zone 0.15, rescaled to 0..1 and eased a little like the touch pad
+  let sx = g.axes[0] || 0; const a = Math.abs(sx), dz = 0.15;
+  sx = a < dz ? 0 : Math.sign(sx) * Math.pow(Math.min(1, (a - dz) / (1 - dz)), 1.3);
+  const dpad = (b(PAD_BTN.RIGHT).pressed ? 1 : 0) - (b(PAD_BTN.LEFT).pressed ? 1 : 0);
+  pad.steer = clamp(sx + dpad, -1, 1);
+  pad.up = Math.max(trig(PAD_BTN.RT), b(PAD_BTN.A).pressed ? 1 : 0, b(PAD_BTN.UP).pressed ? 1 : 0);
+  pad.down = Math.max(trig(PAD_BTN.LT), b(PAD_BTN.X).pressed ? 1 : 0, b(PAD_BTN.DOWN).pressed ? 1 : 0);
+  pad.hand = b(PAD_BTN.B).pressed; pad.boost = b(PAD_BTN.RB).pressed;
+  // edge-detected presses: onPress fires once per press
+  const pressed = g.buttons.map(x => x.pressed), any = pressed.some(Boolean) || pad.steer !== 0;
+  const edge = pressed.map((p, i) => p && !pad.prev[i]), hit = i => edge[i];
+  pad.prev = pressed;
+  if (any && !pad.used) { pad.used = true; disableTouch(); }
+  if (edge.some(Boolean)) initAudio();
+  if (hit(PAD_BTN.A)) { if (paused) onPress('p'); else onPress('enter'); }
+  if (hit(PAD_BTN.START)) onPress((state === 'title' || state === 'finished') ? 'enter' : 'p');
+  if (hit(PAD_BTN.Y)) onPress('y');
+  if (hit(PAD_BTN.LB)) onPress('h');
+  if (hit(PAD_BTN.BACK)) onPress('r');
+  if (hit(PAD_BTN.R3)) onPress('m');
+}
+addEventListener('touchstart', () => { pad.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', () => { if (paused) onPress('p'); });
 document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
 document.getElementById('againBtn').onclick = () => { initAudio(); startRace(); };
@@ -683,8 +767,10 @@ function updateCar(c, inp, dt) {
   c.braking = !!inp.down && c.speed > 20;
   if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 * dt); else c.boost = Math.min(1, c.boost + 0.035 * dt);
   const maxSp = c.maxSpeed * (onRoad ? 1 : 0.5) * (c.boosting ? 1.45 : 1);
-  if (inp.up) c.speed += c.accel * (c.boosting ? 1.8 : 1) * dt;
-  else if (inp.down) c.speed -= (c.speed > 0 ? 900 : c.accel * 0.6) * dt;
+  // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
+  const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
+  if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * dt;
+  else if (inp.down) c.speed -= (c.speed > 0 ? 900 : c.accel * 0.6) * (0.25 + 0.75 * downAmt) * dt;
   else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 260 * dt);
   if (c.speed > maxSp) c.speed += (maxSp - c.speed) * Math.min(1, 2.5 * dt);
   if (c.speed < -maxSp * 0.35) c.speed = -maxSp * 0.35;
@@ -953,10 +1039,15 @@ function update(dt) {
       let inp;
       if (c.player) {
         if (c.finished) inp = { up: false, down: true, steer: 0, hand: false, boost: false };
-        else inp = {
-          up: keys.arrowup || keys.w || (TOUCH && keys.shift), down: keys.arrowdown || keys.s, hand: keys[' '], boost: keys.shift,
-          steer: clamp(((keys.arrowright || keys.d) ? 1 : 0) - ((keys.arrowleft || keys.a) ? 1 : 0) + touchSteer, -1, 1),
-        };
+        else {
+          const kUp = keys.arrowup || keys.w || (TOUCH && keys.shift), kDown = keys.arrowdown || keys.s;
+          inp = {
+            up: kUp || pad.up > 0, down: kDown || pad.down > 0, hand: keys[' '] || pad.hand, boost: keys.shift || pad.boost,
+            steer: clamp(((keys.arrowright || keys.d) ? 1 : 0) - ((keys.arrowleft || keys.a) ? 1 : 0) + touchSteer + pad.steer, -1, 1),
+            // how far the pedals are pressed (analog triggers); keys and touch are always all the way
+            upAmt: kUp ? 1 : pad.up, downAmt: kDown ? 1 : pad.down,
+          };
+        }
       } else inp = aiInput(c);
       updateCar(c, inp, dt);
       updateProgress(c, dt);
@@ -970,7 +1061,7 @@ function update(dt) {
       if (v >= 0 && lastVillage !== -2) banner = { text: 'WELCOME TO ' + VILLAGES[v].name, sub: VILLAGES[v].tag, t: 2 };
       lastVillage = v;
     }
-    if ((keys.arrowup || keys.w) && Math.abs(player.speed) < 25 && state === 'race') hintT += dt; else hintT = 0;
+    if ((keys.arrowup || keys.w || pad.up > 0.5) && Math.abs(player.speed) < 25 && state === 'race') hintT += dt; else hintT = 0;
   }
   updatePeds(dt); updateSheep(dt); updateCows(dt);
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0, p.z + p.vz * dt); p.vz -= (p.grav || 0) * dt; p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt); p.life -= dt; p.rot += dt * 4; }
@@ -1058,7 +1149,7 @@ function drawHUD() {
   const bx = cx + 90, by = H - 118;
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(bx, by, 190, 34, 8); ctx.fill();
   ctx.fillStyle = player.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * player.boost, 24, 5); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText('PENSION BOOST [SHIFT]', bx + 12, by + 23);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText(pad.used ? 'PENSION BOOST [RB]' : 'PENSION BOOST [SHIFT]', bx + 12, by + 23);
   drawMinimap(170, 230);
   // standings list
   ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
@@ -1101,11 +1192,11 @@ function drawHints() {
     ctx.globalAlpha = clamp((12 - raceTime) / 2, 0, 1);
     ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(W / 2 - 170, 14, 340, 36, 8); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('Y = "Some yock there boys!"   H = horn', W / 2, 37);
+    ctx.fillText(pad.used ? 'Y = "Some yock there boys!"   LB = horn' : 'Y = "Some yock there boys!"   H = horn', W / 2, 37);
     ctx.globalAlpha = 1;
   }
   if (player.wrongT > 1.2) bigText('WRONG WAY, DEZZIE!', H * 0.3, 44, '#ff4040');
-  if (hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : 'Stuck? Press R', H * 0.72, 28, '#fff');
+  if (hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : pad.used ? 'Stuck? Press Back' : 'Stuck? Press R', H * 0.72, 28, '#fff');
 }
 function drawPlate(x, y) {
   ctx.save(); ctx.translate(x, y);
@@ -1993,6 +2084,7 @@ function frame(t) {
     qCool -= dt; slowT = fpsAvg < 45 ? slowT + dt : 0;
     if (slowT > 3 && qCool <= 0) { setQuality(QL - 1); slowT = 0; qCool = 6; fpsAvg = 60; }
   }
+  pollPad();
   if (cars && !paused && state !== 'title') update(dt);
   else if (state === 'title') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   render(dt);
@@ -2000,7 +2092,7 @@ function frame(t) {
 }
 newRace(); state = 'title';
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>
