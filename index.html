@@ -488,7 +488,7 @@ document.querySelectorAll('.tb').forEach(b => {
     let v = (e.clientX - (r.left + half)) / (half * 0.72);
     v = clamp(v, -1, 1);
     const a = Math.abs(v), dz = 0.1;
-    v = a < dz ? 0 : Math.sign(v) * Math.pow((a - dz) / (1 - dz), 1.25);
+    v = a < dz ? 0 : Math.sign(v) * Math.pow((a - dz) / (1 - dz), 1.45);
     touchSteer = v;
     knob.style.transform = `translate(calc(-50% + ${clamp((e.clientX - (r.left + half)), -half * 0.8, half * 0.8)}px), -50%)`;
   };
@@ -599,15 +599,23 @@ function updateCar(c, inp, dt) {
   if (c.speed > maxSp) c.speed += (maxSp - c.speed) * Math.min(1, 2.5 * dt);
   if (c.speed < -maxSp * 0.35) c.speed = -maxSp * 0.35;
   if (c.player) {
-    // the wheel winds on gently (about 0.4 s to full lock) and comes back faster
+    // the wheel winds on gently (about 0.6 s to full lock, slower still at speed) and comes back faster
     const back = Math.abs(inp.steer) < Math.abs(c.steer) || inp.steer * c.steer < 0;
-    const rate = back ? 6 : 2.6;
-    c.steer += clamp(inp.steer - c.steer, -rate * dt, rate * dt);
+    const sp01 = clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1);
+    const rate = back ? 5 : 1.9 - 0.5 * sp01;
+    const want = clamp(inp.steer - c.steer, -rate * dt, rate * dt);
+    // and the last bit of the way is eased, so it doesn't snap onto full lock
+    c.steer += want * (back ? 1 : 0.55 + 0.45 * (1 - Math.abs(c.steer)));
   } else c.steer += (inp.steer - c.steer) * Math.min(1, 12 * dt);
   const turnF = Math.min(1, Math.abs(c.speed) / 220) * (c.speed < 0 ? -1 : 1);
-  // less lock at speed, so a flat-out Polo doesn't spin on a sixpence
-  const speedSoft = c.player ? 1 - 0.42 * clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1) : 1;
-  c.angle += c.steer * c.turn * turnF * speedSoft * dt * (inp.hand ? 1.5 : 1);
+  // less lock at speed (quadratic, so town speeds feel the same), and small inputs are gentler than big ones
+  let steerEff = c.steer, speedSoft = 1;
+  if (c.player) {
+    const s = clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1);
+    speedSoft = 1 - 0.5 * s * s;
+    steerEff = c.steer * (0.6 + 0.4 * Math.abs(c.steer));
+  }
+  c.angle += steerEff * c.turn * turnF * speedSoft * dt * (inp.hand ? 1.5 : 1);
   const hx = Math.cos(c.angle), hy = Math.sin(c.angle);
   const grip = inp.hand ? 1.3 : (onRoad ? 7.5 : 3.5);
   const g = Math.min(1, grip * dt);
@@ -1526,11 +1534,15 @@ function sync3D() {
 }
 
 // ---- chase camera: always behind Dezzie, so left on the keys is left on the screen
-let camShakeX = 0, camShakeY = 0, camFov = 60;
+let camShakeX = 0, camShakeY = 0, camFov = 60, camYawV = 0;
 function updateCamera(dt) {
   const c = player;
-  if (camYaw === null) camYaw = c.angle;
-  camYaw += wrapA(c.angle - camYaw) * Math.min(1, 5.5 * dt);
+  if (camYaw === null) { camYaw = c.angle; camYawV = 0; }
+  // critically damped spring: the camera swings round smoothly instead of copying every twitch of the wheel
+  const w0 = 4.2, err = wrapA(c.angle - camYaw);
+  camYawV += (w0 * w0 * err - 2 * w0 * camYawV) * dt;
+  camYaw += camYawV * dt;
+  if (Math.abs(wrapA(c.angle - camYaw)) > 1.2) camYaw = c.angle - Math.sign(wrapA(c.angle - camYaw)) * 1.2;
   const sp = Math.hypot(c.vx, c.vy), portrait = H > W;
   const dist = (portrait ? 175 : 150) + sp * 0.045, hgt = (portrait ? 78 : 66) + sp * 0.012;
   const fx = Math.cos(camYaw), fy = Math.sin(camYaw);
@@ -1616,15 +1628,18 @@ function render(dt) {
 }
 
 // ---------------------------------------------------------------- loop
-let last = performance.now();
+let last = performance.now(), fpsAvg = 60;
 function frame(t) {
-  const dt = Math.min(0.033, (t - last) / 1000); last = t;
+  const rawDt = (t - last) / 1000, dt = Math.min(0.033, rawDt); last = t;
+  if (rawDt > 0 && rawDt < 0.5) fpsAvg += (1 / rawDt - fpsAvg) * 0.05;
   if (cars && !paused && state !== 'title') update(dt);
   else if (state === 'title') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   render(dt);
   requestAnimationFrame(frame);
 }
 newRace(); state = 'title';
+// test hook: ?debug=1 exposes the game state to the console
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, riverX, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, get fps() { return fpsAvg; } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>
