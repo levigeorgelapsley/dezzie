@@ -14,8 +14,19 @@ R236 beside the Foyle. Open `index.html` through any web server.
   (the loop itself is routed through Levi's waypoints by OSRM, over OSM data). Every other real road that meets the
   loop is drawn and closed off with roadworks a short way in; the villages' buildings, streets, POIs, land use and
   walls are all from OSM too. Anything OSM doesn't have (most shop names, street lights, bus stops) is left generic.
+- The hills are real too: heights from the Copernicus GLO-30 DEM (30 m), baked once with `tools/bake_dem.py` (run it after
+  `bake_osm.py`; it reads the loop and the river from `index.html`). Buildings and trees are taken out of the surface model,
+  the Foyle is flat at its level and the road gets its own smoothed profile. Heights are drawn at twice their real size
+  (`VEX` in `index.html`): the loop itself only spans about 2 to 18 m above the Foyle. The St Johnston main street climb and
+  the dip past Fleming's Steel are in the data as they are, nothing is sculpted by hand. `groundH(x, y)` is the terrain
+  mesh exactly; the ground layers are cut along its triangles. Slopes pull the cars back a little uphill and let them run on
+  downhill (`HILL_G`, `HILL_TOP`).
+- Dezzie's "Some yock there boys!" is Levi's own recording (`voice/yock.mp3`). More lines can be added to `VOICE_FILES`
+  (the line's text to a file under `voice/`); any line without a file is spoken by the browser's speech synthesis.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence (ODbL).
+Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
+under COPERNICUS by the European Union and ESA; all rights reserved.
 
 ## Install on a phone / play offline
 
