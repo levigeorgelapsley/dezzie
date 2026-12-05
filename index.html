@@ -34,6 +34,7 @@
   .results table{margin:0 auto;border-collapse:collapse}
   .results td{padding:2px 14px}
   .me{color:#ff9a2e;font-weight:bold}
+  .credit{font-size:12px;opacity:.75;margin-top:14px} .credit a{color:#ffd400}
   svg{max-width:100%}
   body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .overlay{touch-action:pan-y}
@@ -126,6 +127,7 @@
     </div>
     <div class="touchhelp">Left thumb: slide on the steering pad. Right thumb: GO / BRAKE (slide between them). BOOST and DRIFT sit above the pedals. Best played sideways.</div>
     <button id="startBtn">AWAY YE GO! (Enter)</button>
+    <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
   </div>
 </div>
 
@@ -187,12 +189,20 @@ function hash(a, b) {
 const ORD = ['1st', '2nd', '3rd', '4th'];
 
 // ---------------------------------------------------------------- track
-const S = 1.7, ROAD_HALF = 85, STEP = 24, LAPS = 3;
-const RAW = [[1800,600],[2000,1200],[2150,2000],[2100,2800],[2250,3600],[2200,4400],[2300,5200],[2150,6000],
-  [2000,6800],[1900,7250],[1500,7600],[1000,7500],[700,6800],[400,6000],[600,5200],[300,4400],[500,3600],
-  [200,2800],[450,2000],[700,1300],[1000,700],[1400,420]];
+// Real roads from OpenStreetMap (© OpenStreetMap contributors, ODbL), baked offline by tools/bake_osm.py:
+// the R236 from Carrigans along the Foyle to St Johnston, then back over the hill roads by Dernacally.
+// Metres east (x) and south (y) of 54.94 N, 7.445 W; the tightest hairpins are eased to a ~140 m radius. S turns metres into game units.
+const RAW_M = [818,-956,768,-908,714,-862,661,-816,608,-770,556,-722,502,-677,444,-639,384,-602,324,-565,264,-529,203,-492,144,-455,84,-418,24,-381,-36,-344,-96,-308,-156,-271,-216,-234,-276,-199,-338,-165,-399,-130,-458,-92,-503,-39,-523,28,-530,98,-536,168,-557,235,-589,298,-625,358,-672,410,-731,448,-791,484,-849,523,-918,536,-986,523,-1044,483,-1080,423,-1114,362,-1164,313,-1217,266,-1268,217,-1318,169,-1370,121,-1423,75,-1467,20,-1501,-41,-1523,-107,-1534,-177,-1544,-246,-1553,-316,-1562,-386,-1571,-456,-1582,-525,-1593,-594,-1603,-664,-1596,-734,-1562,-794,-1506,-836,-1447,-875,-1405,-930,-1389,-998,-1367,-1065,-1334,-1127,-1307,-1192,-1304,-1261,-1304,-1331,-1276,-1395,-1234,-1451,-1178,-1494,-1120,-1534,-1069,-1582,-1022,-1634,-983,-1692,-944,-1751,-888,-1792,-819,-1803,-750,-1794,-681,-1780,-612,-1764,-544,-1746,-483,-1714,-436,-1662,-379,-1620,-311,-1605,-241,-1596,-175,-1572,-108,-1550,-42,-1527,24,-1504,91,-1481,157,-1457,223,-1433,289,-1409,355,-1385,421,-1361,488,-1338,554,-1314,620,-1292,687,-1269,753,-1246,813,-1210,854,-1153,868,-1085,854,-1016];
+// River Foyle centreline (OSM waterway=river), same metres
+const RIVER_M = [5752,-3770,5736,-3713,5719,-3655,5702,-3598,5684,-3541,5664,-3484,5643,-3428,5620,-3372,5598,-3317,5574,-3262,5550,-3207,5527,-3151,5506,-3095,5485,-3039,5464,-2983,5442,-2927,5420,-2871,5396,-2817,5367,-2765,5333,-2716,5296,-2670,5256,-2625,5216,-2580,5177,-2535,5136,-2491,5093,-2449,5049,-2409,5002,-2371,4954,-2337,4903,-2304,4852,-2274,4800,-2243,4749,-2212,4699,-2179,4653,-2142,4608,-2102,4565,-2061,4523,-2018,4481,-1975,4441,-1931,4403,-1885,4368,-1836,4335,-1786,4305,-1734,4275,-1682,4245,-1630,4216,-1578,4186,-1526,4156,-1474,4125,-1423,4092,-1373,4059,-1323,4028,-1272,4001,-1219,3978,-1164,3957,-1108,3935,-1053,3908,-1001,3876,-950,3841,-902,3804,-855,3763,-812,3718,-775,3668,-744,3615,-719,3560,-698,3505,-675,3452,-649,3400,-619,3349,-587,3299,-555,3248,-524,3195,-496,3140,-471,3085,-449,3030,-425,2976,-399,2924,-370,2871,-342,2818,-315,2763,-292,2706,-274,2648,-260,2589,-251,2530,-248,2471,-251,2413,-263,2358,-282,2304,-306,2249,-327,2193,-342,2134,-353,2075,-362,2015,-370,1956,-377,1897,-379,1837,-376,1778,-370,1719,-363,1659,-362,1600,-364,1540,-370,1481,-374,1421,-373,1362,-367,1304,-356,1246,-340,1189,-321,1133,-299,1078,-277,1022,-254,967,-230,912,-206,858,-180,804,-154,751,-127,698,-99,646,-69,594,-39,542,-8,491,23,439,53,387,83,335,113,284,144,233,175,183,208,133,242,85,277,38,315,-6,355,-46,399,-83,446,-115,495,-140,548,-156,604,-167,663,-177,722,-186,781,-195,840,-204,900,-211,959,-214,1019,-214,1078,-211,1138,-209,1198,-208,1258,-206,1318,-205,1378,-205,1438,-204,1498,-204,1558,-204,1618,-203,1678,-201,1738,-198,1798,-194,1858,-189,1917,-183,1977,-178,2037,-172,2097,-166,2156,-160,2216,-152,2275,-142,2335,-131,2394,-120,2452,-108,2511,-96,2570,-84,2629,-72,2688,-60,2746,-48,2805,-36,2864,-24,2923,-14,2982,-8,3041,-7,3100,-9,3160,-16,3219,-28,3277,-45,3335,-66,3391,-90,3446,-114,3500,-140,3555,-165,3609,-191,3663,-216,3717,-242,3772,-268,3826,-294,3880,-320,3934,-346,3988,-372,4042,-395,4097,-414,4154,-430,4211,-445,4269,-458,4328,-468,4386,-475,4446,-479,4505,-480,4565,-477,4625,-472,4684,-465,4744,-458,4804,-451,4863,-443,4923,-436,4982,-429,5042,-420,5101,-408,5160,-393,5217,-373,5273,-350,5329,-325,5383,-298,5437,-271,5490,-244,5544,-217,5597];
+// village centres (OSM place=village) and building footprints near the road: [x, y, w, h, angle, kind]
+const CARRIGANS_M = [992.8, -1208.1], STJOHNSTON_M = [-846.7, 606.1];
+const OSM_BUILDINGS = [[887.9,-1273.1,16.1,12.9,0.61,0],[-855.8,633.4,19.0,11.1,0.31,0],[-868.1,624.6,21.4,8.6,1.97,0],[-858.6,606.8,14.3,12.7,-1.20,0],[-932.8,592.1,13.2,9.3,1.47,0],[-884.6,592.4,17.7,12.7,1.67,0],[-929.5,565.0,13.8,13.5,1.63,0],[-888.1,527.3,71.7,18.4,-1.53,0],[-880.4,568.3,15.6,11.6,0.02,0],[-704.2,531.5,12.2,9.3,1.25,0],[-718.3,498.7,12.2,9.8,-2.11,0],[-710.4,513.0,12.2,9.8,1.03,0],[-746.1,521.2,12.2,9.8,-2.11,0],[-756.0,505.5,12.2,9.8,1.03,0],[-764.2,492.4,12.2,9.8,1.03,0],[-850.3,574.2,6.3,4.8,-1.45,0],[-837.7,560.7,6.3,5.2,1.92,0],[-819.6,580.0,29.4,14.1,-2.82,0],[-740.1,576.6,18.9,8.9,-1.36,0],[-793.9,591.5,6.3,5.2,-1.22,0],[-1100.2,511.9,8.4,7.3,-2.75,0],[-1089.0,520.1,13.2,10.6,0.35,0],[-1113.5,533.6,21.0,15.3,1.94,0],[-1127.3,553.6,21.3,15.0,2.27,0],[-1096.1,579.5,24.0,20.8,1.42,0],[-1070.3,580.7,18.5,13.5,3.02,0],[-1049.2,574.6,24.8,11.8,1.47,0],[-1017.1,568.2,51.1,27.9,3.04,0],[-992.7,540.7,16.1,11.4,1.76,0],[-999.1,527.4,7.5,6.5,0.26,0],[-966.0,559.4,10.8,9.1,1.85,0],[-973.7,567.6,20.8,18.4,3.04,0],[-947.0,556.5,13.6,10.8,0.15,0],[-988.8,509.8,27.8,15.2,-2.92,0],[-1026.9,506.6,41.4,14.5,-3.10,0],[-929.5,465.5,20.3,14.8,1.70,0],[-1002.5,453.5,56.8,32.3,-2.96,0],[-1386.0,238.5,8.8,6.0,1.95,0],[-1584.0,-43.3,17.6,28.1,0.67,0],[-1602.8,-117.5,13.8,11.2,-0.28,0],[-1584.1,-130.2,11.6,11.2,0.32,0],[-1044.2,604.3,20.7,6.7,3.02,0],[-1044.8,614.2,8.4,8.3,3.03,0],[-1010.5,621.5,6.3,5.2,-1.22,0],[-1003.4,631.7,18.8,9.7,1.84,0],[-997.8,618.5,6.3,5.2,-1.22,0],[-1005.1,605.3,28.1,19.9,-0.13,0],[-898.8,587.6,10.8,10.8,0.13,0],[-983.8,628.7,8.8,8.0,0.32,0],[-982.4,614.2,12.5,6.3,1.69,0],[-963.6,601.6,7.4,7.1,1.40,0],[-975.5,597.2,19.4,12.1,-0.19,0],[-800.9,610.9,9.9,9.6,0.38,0],[957.8,-999.9,13.3,13.1,2.16,0],[-662.1,442.2,8.3,4.8,0.12,0],[-671.9,453.5,14.8,3.9,3.11,0],[-682.3,483.1,14.6,9.3,1.25,0],[-703.4,465.1,16.6,10.3,2.60,0],[-729.7,479.4,17.3,5.9,-1.89,0],[-852.7,441.4,7.4,4.5,1.96,0],[-978.0,547.4,12.9,5.7,-1.24,0],[856.6,-1232.9,17.2,8.9,-2.54,0],[780.1,-1253.9,11.5,7.9,-2.81,0],[736.5,-1236.9,14.5,8.0,1.92,0],[715.8,-1242.1,17.1,7.5,0.35,0],[690.6,-1235.7,16.2,9.4,-2.91,0],[670.8,-1216.4,7.0,6.1,1.88,0],[663.6,-1242.8,17.1,7.5,0.35,0],[640.3,-1237.2,8.8,7.8,-2.73,0],[638.9,-1253.0,17.1,7.5,0.35,0],[610.3,-1260.0,21.9,10.1,0.35,0],[585.1,-1258.1,6.7,5.8,-1.33,0],[583.4,-1272.1,17.1,7.5,-2.80,0],[551.1,-1283.7,17.1,7.5,0.35,0],[525.6,-1293.7,17.1,7.5,-2.80,0],[480.8,-1287.8,11.0,6.4,0.37,0],[498.3,-1300.7,16.0,5.8,-2.78,0],[213.6,-1399.9,16.0,5.8,0.36,0],[192.0,-1404.6,16.0,5.8,-2.78,0],[172.4,-1407.3,16.0,5.8,0.36,0],[156.3,-1414.5,16.0,5.8,-2.78,0],[136.4,-1423.5,16.0,5.8,0.36,0],[73.0,-1441.9,12.1,3.3,-2.77,0],[63.7,-1452.4,47.4,29.7,0.36,0],[7.4,-1429.8,14.3,8.4,-3.00,0],[29.5,-1465.1,20.3,7.6,0.21,0],[896.7,-1144.0,7.3,5.1,-1.08,0],[911.7,-1120.7,31.7,13.8,-1.15,0],[865.5,-1101.0,30.7,16.7,2.06,0],[917.6,-1069.6,25.6,5.1,-2.63,0],[539.4,-783.3,37.4,21.8,-2.25,0],[515.3,-814.2,21.2,16.1,2.52,0],[17.2,-436.6,16.1,12.6,2.63,0],[-402.2,-177.7,10.7,10.2,0.85,0],[-301.5,-210.6,18.1,7.4,-0.53,0],[-330.3,-192.7,20.0,11.7,2.56,0],[-359.3,-173.8,20.9,11.0,-0.63,0],[-400.1,-154.9,20.8,11.0,-0.63,0],[-552.3,-10.0,28.7,20.7,-1.21,0],[-545.6,-41.4,37.2,30.2,-2.75,0],[-571.2,-50.8,13.8,6.4,-2.76,0],[-601.3,-27.0,8.5,7.0,2.44,0],[-607.7,-42.2,7.4,7.3,-0.62,0],[-608.3,-72.6,11.0,8.3,-2.18,0],[-583.6,-64.4,11.0,8.3,-2.18,0],[-553.5,-86.2,11.0,8.3,-2.18,0],[-561.0,-100.9,11.0,8.3,-2.18,0],[-572.0,-111.1,11.0,8.3,0.96,0],[-516.1,-136.3,12.6,11.5,0.57,0],[-525.3,-149.2,10.8,5.1,-2.57,0],[-526.1,-162.3,9.0,5.3,0.47,0],[-508.4,-174.4,11.8,9.3,-0.95,0],[-755.0,335.0,32.3,8.3,-2.70,0],[-704.5,284.1,9.5,6.2,-2.66,0],[-685.0,291.3,6.5,4.3,-2.70,0],[-696.1,307.7,6.5,4.3,-2.70,0],[-686.6,302.6,65.8,24.5,1.99,0],[-715.5,314.9,7.5,7.4,-2.69,0],[-730.7,380.3,9.5,3.8,0.37,0],[-742.9,375.9,11.2,3.6,0.36,0],[-724.7,392.6,66.4,14.7,1.98,0],[-752.9,406.9,14.6,10.1,0.39,0],[-773.2,424.2,6.3,5.2,-1.22,0],[-759.3,429.0,22.1,24.5,1.98,0],[-787.5,438.8,9.6,6.5,0.33,0],[-793.5,428.1,7.2,6.0,0.41,0],[-813.4,428.5,11.3,3.6,-2.69,0],[-830.0,419.8,6.7,4.4,2.02,0],[-838.9,409.2,11.8,5.1,1.99,0],[953.0,-1109.3,22.2,16.6,-1.36,0],[935.0,-1124.0,18.2,16.0,-2.86,0],[939.9,-1150.6,35.1,27.8,-1.35,0],[787.5,-1267.0,12.1,5.8,2.18,0],[837.5,-1270.4,15.1,12.6,-2.92,0],[914.2,-1221.5,15.0,11.2,0.37,0],[888.7,-1228.2,24.7,15.0,-2.81,0],[338.2,-1410.4,12.9,12.7,-2.84,0],[362.4,-1439.8,15.6,9.4,-2.93,0],[424.3,-1401.0,10.2,5.6,0.31,0],[418.3,-1384.3,13.2,9.6,1.92,0],[-1603.2,-35.2,24.6,16.1,-0.92,0],[-1612.2,-59.3,42.3,18.4,-0.92,0]];
+const S = 3, ROAD_HALF = 85, STEP = 24, LAPS = 3;
+const RAW = RAW_M;
 const T = (() => {
-  const P = RAW.map(p => [p[0] * S, p[1] * S]), n = P.length, dense = [];
+  const P = [], n = RAW.length / 2, dense = [];
+  for (let i = 0; i < RAW.length; i += 2) P.push([RAW[i] * S, RAW[i + 1] * S]);
   for (let i = 0; i < n; i++) {
     const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
     for (let k = 0; k < 40; k++) {
@@ -225,7 +235,31 @@ for (let i = 0; i < N; i++) {
 }
 for (let i = 0; i < N; i++) T[i].curv = Math.abs(wrapA(T[(i + 5) % N].a - T[i].a)) / (5 * STEP);
 
-function riverX(y) { return 4750 + Math.sin(y / 1100) * 180 + Math.sin(y / 370) * 45; }
+// the Foyle: a polyline with a half width; water is anywhere within RIVER_HALF of the centreline
+const RIV = []; for (let i = 0; i < RIVER_M.length; i += 2) RIV.push({ x: RIVER_M[i] * S, y: RIVER_M[i + 1] * S });
+for (let i = 0; i < RIV.length; i++) {
+  const a = RIV[Math.max(0, i - 1)], b = RIV[Math.min(RIV.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y);
+  RIV[i].nx = -(b.y - a.y) / l; RIV[i].ny = (b.x - a.x) / l;
+}
+const RIVER_HALF = 230;
+const RIV_BOX = RIV.reduce((m, p) => [Math.min(m[0], p.x), Math.min(m[1], p.y), Math.max(m[2], p.x), Math.max(m[3], p.y)], [Infinity, Infinity, -Infinity, -Infinity]);
+const _rn = { d: 0, x: 0, y: 0, i: 0 };
+function riverNear(x, y) { // nearest point on the centreline (shared result object)
+  let bd = Infinity;
+  for (let i = 0; i < RIV.length - 1; i++) {
+    const a = RIV[i], b = RIV[i + 1];
+    if (Math.abs(a.x - x) > 1500 && Math.abs(b.x - x) > 1500 && Math.sign(a.x - x) === Math.sign(b.x - x)) continue;
+    if (Math.abs(a.y - y) > 1500 && Math.abs(b.y - y) > 1500 && Math.sign(a.y - y) === Math.sign(b.y - y)) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, t = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy), 0, 1);
+    const px = a.x + dx * t, py = a.y + dy * t, d = (px - x) ** 2 + (py - y) ** 2;
+    if (d < bd) { bd = d; _rn.x = px; _rn.y = py; _rn.i = i + t; }
+  }
+  _rn.d = Math.sqrt(bd); return _rn;
+}
+function inRiver(x, y, margin = 0) {
+  if (x < RIV_BOX[0] - 2000 || x > RIV_BOX[2] + 2000 || y < RIV_BOX[1] - 2000 || y > RIV_BOX[3] + 2000) return false;
+  return riverNear(x, y).d < RIVER_HALF + margin;
+}
 
 function nearestIdx(x, y, hint) {
   let best = 0, bd = Infinity;
@@ -244,50 +278,95 @@ function roadDist(x, y) { let bd = Infinity; for (let i = 0; i < N; i += 2) { co
 
 // ---------------------------------------------------------------- villages & scenery
 const VILLAGES = [
-  { name: 'CARRIGANS', ga: 'AN CARRAIGÍN', x: 1650 * S, y: 650 * S, r: 1250, tag: "Home of Dezzie Rodgers",
+  { name: 'CARRIGANS', ga: 'AN CARRAIGÍN', x: CARRIGANS_M[0] * S, y: CARRIGANS_M[1] * S, r: 1050, tag: "Home of Dezzie Rodgers",
     specials: [['PUB', '#2e5e3a'], ['CHURCH', '#8d8d8d'], ['SHOP', '#c94f2a'], ['GARAGE', '#4a4a4a'], ['HALL', '#6a4a8a']] },
-  { name: 'ST JOHNSTON', ga: 'BAILE SUINGEAN', x: 1600 * S, y: 7350 * S, r: 1300, tag: "Mind the chipper queue",
+  { name: 'ST JOHNSTON', ga: 'BAILE SUINGEAN', x: STJOHNSTON_M[0] * S, y: STJOHNSTON_M[1] * S, r: 1150, tag: "Mind the chipper queue",
     specials: [['CHIPPER', '#d4a017'], ['POST OFFICE', '#1d7a4c'], ['BOOKIES', '#7a1d1d'], ['GAA CLUB', '#2a7a2a'], ['BARBER', '#2a4f8a']] },
 ];
 for (const p of T) { p.vil = -1; VILLAGES.forEach((v, vi) => { if (Math.hypot(p.x - v.x, p.y - v.y) < v.r) p.vil = vi; }); }
 
+// buildings are rotated rectangles: centre x, y, size w (along a) by h, angle a
 const buildings = [], trees = [], signs = [];
 const ROOFS = ['#5b6470', '#4a4f57', '#6d6f73', '#7b4334', '#58606a', '#3f4650', '#8a5a3c'];
-function rectOK(b, minRoad) {
-  const pts = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h], [b.x + b.w / 2, b.y + b.h / 2],
-    [b.x + b.w / 2, b.y], [b.x + b.w / 2, b.y + b.h], [b.x, b.y + b.h / 2], [b.x + b.w, b.y + b.h / 2]];
-  for (const [x, y] of pts) { if (roadDist(x, y) < minRoad) return false; if (x > riverX(y) - 80) return false; }
-  for (const o of buildings) if (b.x < o.x + o.w + 25 && b.x + b.w + 25 > o.x && b.y < o.y + o.h + 25 && b.y + b.h + 25 > o.y) return false;
+function obbPts(b) {
+  const ca = Math.cos(b.a), sa = Math.sin(b.a), out = [];
+  for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    const lx = u * b.w / 2, ly = v * b.h / 2; out.push([b.x + lx * ca - ly * sa, b.y + lx * sa + ly * ca]);
+  }
+  return out;
+}
+function obbOverlap(p, q, pad) { // separating axis test for two rotated rectangles
+  for (const r of [p, q]) for (const ax of [r.a, r.a + Math.PI / 2]) {
+    const ux = Math.cos(ax), uy = Math.sin(ax);
+    const ext = o => Math.abs(Math.cos(o.a - ax)) * o.w / 2 + Math.abs(Math.sin(o.a - ax)) * o.h / 2;
+    if (Math.abs((q.x - p.x) * ux + (q.y - p.y) * uy) > ext(p) + ext(q) + pad) return false;
+  }
   return true;
 }
-VILLAGES.forEach((v, vi) => {
-  const idxs = []; for (let i = 0; i < N; i++) if (T[i].vil === vi) idxs.push(i);
-  const specials = v.specials.slice(); let placed = 0;
-  for (let t = 0; t < 900 && placed < 36; t++) {
-    const i = spick(idxs), p = T[i], side = srnd() < .5 ? -1 : 1, sp = specials[0];
-    const w = sp ? 170 + srnd() * 30 : 80 + srnd() * 90, h = sp ? 120 : 70 + srnd() * 80;
-    const off = ROAD_HALF + 60 + (sp ? srnd() * 30 : srnd() * (t < 300 ? 60 : 450)) + Math.max(w, h) / 2;
-    const cx = p.x + p.nx * side * off, cy = p.y + p.ny * side * off;
-    const b = { x: cx - w / 2, y: cy - h / 2, w, h, roof: sp ? sp[1] : spick(ROOFS), label: sp ? sp[0] : null };
-    if (rectOK(b, ROAD_HALF + 45)) { buildings.push(b); placed++; if (sp) specials.shift(); }
+function rectOK(b, minRoad) {
+  for (const [x, y] of obbPts(b)) { if (roadDist(x, y) < minRoad) return false; if (inRiver(x, y, 80)) return false; }
+  for (const o of buildings) if (obbOverlap(b, o, 25)) return false;
+  return true;
+}
+// villages: every real building near the road (OSM), kept on its side of the street and in its order along it,
+// but scaled up and pushed out to suit Dezzie's road (which is a good bit wider than the real R236)
+{
+  const real = OSM_BUILDINGS.map(([x, y, w, h, a, kind]) => {
+    const gx = x * S, gy = y * S, [i] = nearestIdx(gx, gy), p = T[i];
+    const lat = (gx - p.x) * p.nx + (gy - p.y) * p.ny;
+    return { i, side: lat < 0 ? -1 : 1, dl: Math.abs(lat) / S, w: clamp(w * S * 2.6, 70, 250), h: clamp(h * S * 2.6, 60, 200), a, kind, vil: p.vil,
+      dc: p.vil >= 0 ? Math.hypot(gx - VILLAGES[p.vil].x, gy - VILLAGES[p.vil].y) : Infinity };
+  }).sort((u, v) => u.dc - v.dc);
+  const specials = VILLAGES.map(v => v.specials.slice());
+  for (const r of real) {
+    const p = T[r.i], sp = r.vil >= 0 && r.kind !== 'shed' ? specials[r.vil][0] : null;
+    let w = r.w, h = r.h, a = r.a;
+    if (sp) { w = 175 + hash(r.i, 3) * 25; h = 120; a = p.a; }     // shops face the street
+    if (r.kind === 'shed') { w = Math.min(w, 110); h = Math.min(h, 80); }
+    const perp = Math.abs(Math.sin(a - p.a)) * w / 2 + Math.abs(Math.cos(a - p.a)) * h / 2;
+    for (let tries = 0; tries < 5; tries++) {
+      const off = ROAD_HALF + 55 + Math.max(0, r.dl - 9) * S * 0.9 + perp + tries * 45;
+      const b = { x: p.x + p.nx * r.side * off, y: p.y + p.ny * r.side * off, w, h, a, roof: sp ? sp[1] : spick(ROOFS), label: sp ? sp[0] : null, shed: r.kind === 'shed' };
+      if (rectOK(b, ROAD_HALF + 45)) { buildings.push(b); if (sp) specials[r.vil].shift(); break; }
+    }
   }
-});
-for (let t = 0, placed = 0; t < 400 && placed < 16; t++) { // farmhouses
+  // any shop that didn't find a real building gets one of its own, near the middle of the village
+  VILLAGES.forEach((v, vi) => {
+    const idxs = []; for (let i = 0; i < N; i++) if (T[i].vil === vi) idxs.push(i);
+    idxs.sort((i, j) => Math.hypot(T[i].x - v.x, T[i].y - v.y) - Math.hypot(T[j].x - v.x, T[j].y - v.y));
+    for (let t = 0; t < 600 && specials[vi].length; t++) {
+      const i = idxs[Math.floor(srnd() * Math.min(idxs.length, 20 + t / 4))], p = T[i], side = srnd() < .5 ? -1 : 1, sp = specials[vi][0];
+      const off = ROAD_HALF + 60 + srnd() * 40 + 60;
+      const b = { x: p.x + p.nx * side * off, y: p.y + p.ny * side * off, w: 180, h: 120, a: p.a, roof: sp[1], label: sp[0] };
+      if (rectOK(b, ROAD_HALF + 45)) { buildings.push(b); specials[vi].shift(); }
+    }
+  });
+}
+for (let t = 0, placed = 0; t < 400 && placed < 10; t++) { // a few farmhouses out the country
   const i = Math.floor(srnd() * N), p = T[i]; if (p.vil >= 0) continue;
   const side = srnd() < .5 ? -1 : 1, off = ROAD_HALF + 160 + srnd() * 400, w = 90 + srnd() * 60, h = 70 + srnd() * 50;
-  const b = { x: p.x + p.nx * side * off - w / 2, y: p.y + p.ny * side * off - h / 2, w, h, roof: spick(ROOFS), label: null };
+  const b = { x: p.x + p.nx * side * off, y: p.y + p.ny * side * off, w, h, a: p.a + (srnd() - 0.5) * 0.6, roof: spick(ROOFS), label: null };
   if (rectOK(b, ROAD_HALF + 80)) {
     buildings.push(b); placed++;
-    const shed = { x: b.x + (srnd() < .5 ? -110 : b.w + 25), y: b.y + 10, w: 85, h: 60, roof: '#8f9aa3', label: null, shed: true };
+    const d = (b.w / 2 + 70) * (srnd() < .5 ? -1 : 1);
+    const shed = { x: b.x + Math.cos(b.a) * d, y: b.y + Math.sin(b.a) * d, w: 85, h: 60, a: b.a, roof: '#8f9aa3', label: null, shed: true };
     if (rectOK(shed, ROAD_HALF + 60)) buildings.push(shed);
   }
 }
-for (let t = 0; t < 1400 && trees.length < 340; t++) {
+function inBuilding(x, y, pad) {
+  for (const b of buildings) {
+    const dx = x - b.x, dy = y - b.y; if (Math.abs(dx) > 300 || Math.abs(dy) > 300) continue;
+    const ca = Math.cos(b.a), sa = Math.sin(b.a), lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+    if (Math.abs(lx) < b.w / 2 + pad && Math.abs(ly) < b.h / 2 + pad) return true;
+  }
+  return false;
+}
+for (let t = 0; t < 1600 && trees.length < 360; t++) {
   const i = Math.floor(srnd() * N), p = T[i], side = srnd() < .5 ? -1 : 1;
   const off = ROAD_HALF + 90 + srnd() * srnd() * 1100, r = 22 + srnd() * 22;
   const x = p.x + p.nx * side * off, y = p.y + p.ny * side * off;
-  if (roadDist(x, y) < ROAD_HALF + 60 + r || x > riverX(y) - 50) continue;
-  if (buildings.some(b => x > b.x - r - 10 && x < b.x + b.w + r + 10 && y > b.y - r - 10 && y < b.y + b.h + r + 10)) continue;
+  if (roadDist(x, y) < ROAD_HALF + 60 + r || inRiver(x, y, 50)) continue;
+  if (inBuilding(x, y, r + 10)) continue;
   if (trees.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r)) continue;
   trees.push({ x, y, r, c: spick(['#2f6b2a', '#3a7a30', '#2a5d27', '#46853a', '#336f2c']) });
 }
@@ -308,7 +387,7 @@ addSign(Math.floor(N * 0.30), 1, ['POTHOLES', 'NEXT 40 KM'], 'warn');
 addSign(Math.floor(N * 0.62), 1, ['100'], 'speed');
 addSign(Math.floor(N * 0.625), 1, ['(sure why not)'], 'small');
 addSign(Math.floor(N * 0.75), -1, ['DONEGAL', 'up here it\'s different'], 'green');
-addSign(Math.floor(N * 0.88), 1, ['DOIRE / DERRY 9', 'CARRIGANS 2'], 'green');
+addSign(Math.floor(N * 0.88), 1, ['DOIRE / DERRY 9', 'CARRIGANS 1'], 'green');
 addSign(Math.floor(N * 0.45), -1, ['BEWARE', 'OUL FELLAS', 'IN POLOS'], 'warn');
 
 // field colours (patchwork)
@@ -379,12 +458,12 @@ function newRace() {
     let i; do { i = Math.floor(Math.random() * N); } while (T[i].vil >= 0);
     const q = T[i], side = Math.random() < .5 ? -1 : 1, off = ROAD_HALF + rand(70, 260);
     const hx = q.x + q.nx * side * off, hy = q.y + q.ny * side * off;
-    if (hx > riverX(hy) - 60) continue;
+    if (inRiver(hx, hy, 60)) continue;
     for (let j = 0; j < 3; j++) sheep.push({ hx, hy, x: hx + rand(-40, 40), y: hy + rand(-40, 40), tx: hx, ty: hy, state: 'walk', z: 0, vx: 0, vy: 0, vz: 0, rot: 0, spin: 0, t: rand(0, 4), wait: rand(0, 3), downT: 0, dir: 1 });
   }
   cows = [];
   for (const f of [0.22, 0.4, 0.56, 0.8]) {
-    const i = Math.floor(N * f);
+    let i = Math.floor(N * f); while (T[i].vil >= 0) i = (i + 7) % N;
     cows.push({ i, lat: -ROAD_HALF - 50, dirn: 1, wait: rand(0, 4), x: 0, y: 0, mooT: 0, r: 28 });
   }
   bales = [];
@@ -644,22 +723,27 @@ function updateCar(c, inp, dt) {
   if (c.boosting) { puff(c.x - hx * 38, c.y - hy * 38, 2, Math.random() < .5 ? '#ffb000' : '#ff4a00', 40, 8, 0.35, 0, 'flame'); }
 
   // river
-  if (c.x > riverX(c.y) - 10) {
+  if (inRiver(c.x, c.y, -10)) {
     c.sunk = 1.3; puff(c.x, c.y, 30, '#bfe3ff', 200, 7, 0.9, 300, 'drop'); noise(0.6, 0.35, 500);
     if (c.player) { stats.swims++; banner = { text: 'DEZZIE\'S IN THE FOYLE!', sub: 'Glug glug glug', t: 2 }; }
     return;
   }
   // buildings & trees
   for (const b of buildings) {
-    if (c.x < b.x - 40 || c.x > b.x + b.w + 40 || c.y < b.y - 40 || c.y > b.y + b.h + 40) continue;
-    const cx = clamp(c.x, b.x, b.x + b.w), cy = clamp(c.y, b.y, b.y + b.h);
-    let dx = c.x - cx, dy = c.y - cy, d = Math.hypot(dx, dy);
+    const ddx = c.x - b.x, ddy = c.y - b.y, reach = (b.w + b.h) / 2 + 40;
+    if (Math.abs(ddx) > reach || Math.abs(ddy) > reach) continue;
+    const ca = Math.cos(b.a), sa = Math.sin(b.a), hw = b.w / 2, hh = b.h / 2;
+    let lx = ddx * ca + ddy * sa, ly = -ddx * sa + ddy * ca;
+    const qx = clamp(lx, -hw, hw), qy = clamp(ly, -hh, hh);
+    let ux = lx - qx, uy = ly - qy, d = Math.hypot(ux, uy);
     if (d < c.r) {
-      if (d < 0.01) { // inside: push out nearest side
-        const opts = [[c.x - b.x, -1, 0], [b.x + b.w - c.x, 1, 0], [c.y - b.y, 0, -1], [b.y + b.h - c.y, 0, 1]].sort((a, b2) => a[0] - b2[0]);
-        dx = opts[0][1]; dy = opts[0][2]; d = 1; c.x = clamp(c.x, b.x, b.x + b.w) + dx * c.r; c.y = clamp(c.y, b.y, b.y + b.h) + dy * c.r;
-      } else { dx /= d; dy /= d; c.x = cx + dx * c.r; c.y = cy + dy * c.r; }
-      bounce(c, dx, dy, b.label ? 'Mind the ' + b.label.toLowerCase() + '!' : pick(['WALLOP!', 'THUMP!', 'Me no-claims!']));
+      if (d < 0.01) { // inside: push out of the nearest side
+        const opts = [[lx + hw, -1, 0], [hw - lx, 1, 0], [ly + hh, 0, -1], [hh - ly, 0, 1]].sort((p, q) => p[0] - q[0]);
+        ux = opts[0][1]; uy = opts[0][2]; lx = ux ? ux * hw : lx; ly = uy ? uy * hh : ly;
+      } else { ux /= d; uy /= d; lx = qx; ly = qy; }
+      lx += ux * c.r; ly += uy * c.r;
+      c.x = b.x + lx * ca - ly * sa; c.y = b.y + lx * sa + ly * ca;
+      bounce(c, ux * ca - uy * sa, ux * sa + uy * ca, b.label ? 'Mind the ' + b.label.toLowerCase() + '!' : pick(['WALLOP!', 'THUMP!', 'Me no-claims!']));
     }
   }
   for (const t of trees) {
@@ -759,7 +843,7 @@ function updatePeds(dt) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 1100 * dt; p.rot += p.spin * dt;
       if (p.z <= 0) {
         p.z = 0;
-        if (p.x > riverX(p.y)) { puff(p.x, p.y, 16, '#bfe3ff', 140, 5, 0.7, 300, 'drop'); addText(p.x, p.y - 30, 'SPLOOSH', '#bfe3ff', 26); p.x = riverX(p.y) - 30; }
+        if (inRiver(p.x, p.y)) { puff(p.x, p.y, 16, '#bfe3ff', 140, 5, 0.7, 300, 'drop'); addText(p.x, p.y - 30, 'SPLOOSH', '#bfe3ff', 26); const r = riverNear(p.x, p.y), k = (RIVER_HALF + 30) / Math.max(1, r.d); p.x = r.x + (p.x - r.x) * k; p.y = r.y + (p.y - r.y) * k; }
         if (p.vz < -260) { p.vz *= -0.42; p.vx *= 0.55; p.vy *= 0.55; p.spin *= 0.6; puff(p.x, p.y, 5, 'rgba(160,140,100,.6)', 60, 5, 0.5); }
         else { p.state = 'down'; p.downT = rand(2.2, 3.4); p.lieA = (Math.random() < .5 ? 1 : -1) * Math.PI / 2; p.vx = p.vy = 0; }
       }
@@ -932,7 +1016,7 @@ function speechBubble(sx, sy, text, size, bg = '#fff', fg = '#111', border = '#1
 }
 
 // minimap bounds
-const MB = (() => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of T) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } x1 = Math.max(x1, riverX(0) + 300); return { x0: x0 - 200, y0: y0 - 200, x1: x1, y1: y1 + 200 }; })();
+const MB = (() => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of T) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x0: x0 - 600, y0: y0 - 600, x1: x1 + 600, y1: y1 + 600, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }; })();
 
 function drawHUD() {
   const st = standings(), pos = st.indexOf(player);
@@ -987,14 +1071,13 @@ function drawMinimap(mw, mh) {
   const M = (x, y) => [mx + 10 + (x - MB.x0) * sc, my + 10 + (y - MB.y0) * sc];
   ctx.fillStyle = 'rgba(20,40,20,.7)'; rr(mx, my, mw, mh, 12); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
-  ctx.fillStyle = 'rgba(60,130,190,.8)'; ctx.beginPath();
-  for (let y = MB.y0; y <= MB.y1; y += 300) ctx.lineTo(...M(riverX(y), y));
-  ctx.lineTo(mx + mw, my + mh); ctx.lineTo(mx + mw, my); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,130,190,.9)'; ctx.lineWidth = Math.max(3, RIVER_HALF * 2 * sc); ctx.lineJoin = 'round'; ctx.beginPath();
+  for (const p of RIV) ctx.lineTo(...M(p.x, p.y)); ctx.stroke();
   ctx.restore();
   ctx.strokeStyle = '#ddd'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.beginPath();
   for (let i = 0; i <= N; i += 4) ctx.lineTo(...M(T[i % N].x, T[i % N].y)); ctx.closePath(); ctx.stroke();
   ctx.font = `bold ${mw < 150 ? 9 : 11}px system-ui`; ctx.fillStyle = '#ffd400'; ctx.textAlign = 'center';
-  for (const v of VILLAGES) { const [a, b] = M(v.x, v.y); ctx.fillText(v.name, a - 6, b + (v.y < 5000 ? -14 : 26)); }
+  for (const v of VILLAGES) { const [a, b] = M(v.x, v.y); ctx.fillText(v.name, a, b + (v.y < MB.cy ? -14 : 26)); }
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
     ctx.fillStyle = { polo: '#ff7b00', micra: '#d6a6e6', tractor: '#ff2a3a', subaru: '#4a7aff' }[c.type];
@@ -1048,8 +1131,8 @@ resize();
 
 // collects triangles with flat normals and vertex colours, then builds one mesh
 class Mesher {
-  constructor() { this.p = []; this.c = []; }
-  tri(a, b, c, col) { this.p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b); }
+  constructor() { this.p = []; this.c = []; this.xf = null; }
+  tri(a, b, c, col) { if (this.xf) { a = this.xf(a); b = this.xf(b); c = this.xf(c); } this.p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b); }
   quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
   box(cx, cy, cz, sx, sy, sz, col, top = true, bottom = false) {
     const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy - sy / 2, y1 = cy + sy / 2, z0 = cz - sz / 2, z1 = cz + sz / 2;
@@ -1097,7 +1180,7 @@ function flatGeo(tris, colors) {
   sky.renderOrder = -100; scene.add(sky);
   // hills ring (fog-free, painted hazy)
   const m = new Mesher(), hz = col('#8fa7a6'), hz2 = col('#7d9690'), hz3 = col('#9a93a8');
-  const cx = 2400, cz = 7000;
+  const cx = MB.cx, cz = MB.cy;
   for (let k = 0; k < 46; k++) {
     const a = k / 46 * Math.PI * 2 + hash(k, 3) * 0.1, r = 8000 + hash(k, 7) * 600, w = 900 + hash(k, 9) * 1300, h = 500 + hash(k, 11) * 1200;
     const px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r, tx = -Math.sin(a), tz = Math.cos(a);
@@ -1110,7 +1193,7 @@ function flatGeo(tris, colors) {
 
 // ---- fields (patchwork) and hedgerows
 {
-  const x0 = Math.floor((MB.x0 - 2600) / CELL), x1 = Math.ceil((riverX(0) + 200) / CELL), y0 = Math.floor((MB.y0 - 2600) / CELL), y1 = Math.ceil((MB.y1 + 2600) / CELL);
+  const x0 = Math.floor((MB.x0 - 2600) / CELL), x1 = Math.ceil((MB.x1 + 2600) / CELL), y0 = Math.floor((MB.y0 - 2600) / CELL), y1 = Math.ceil((MB.y1 + 2600) / CELL);
   const tris = [], cs = [];
   const push = (ax, az, bx, bz, c) => { tris.push(ax, 0, az, bx, 0, az, bx, 0, bz, ax, 0, az, bx, 0, bz, ax, 0, bz); for (let k = 0; k < 6; k++) cs.push(c.r, c.g, c.b); };
   for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {
@@ -1122,10 +1205,10 @@ function flatGeo(tris, colors) {
   addGround(flatGeo(tris, cs), new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false, side: THREE.DoubleSide }), -20);
   // base under everything out to the hills
   const base = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#5a8f3c', depthWrite: false }));
-  base.position.set(2400, 0, 7000); base.renderOrder = -21; scene.add(base);
+  base.position.set(MB.cx, 0, MB.cy); base.renderOrder = -21; scene.add(base);
   // hedges: low 3D hedgerows along the field edges (stopping short of the road and river)
   const m = new Mesher(), hc = [col('#2d5a22'), col('#356829'), col('#2a5220')];
-  const ok = (x, y) => roadDist(x, y) > ROAD_HALF + 70 && x < riverX(y) - 90;
+  const ok = (x, y) => roadDist(x, y) > ROAD_HALF + 70 && !inRiver(x, y, 90) && !inBuilding(x, y, 20);
   for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {
     for (const [ax, ay, bx, by] of [[gx * CELL, gy * CELL, (gx + 1) * CELL, gy * CELL], [gx * CELL, gy * CELL, gx * CELL, (gy + 1) * CELL]]) {
       const segs = 8;
@@ -1140,23 +1223,33 @@ function flatGeo(tris, colors) {
   const hm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true })); scene.add(hm);
 }
 
-// ---- river Foyle
+// ---- river Foyle (from OSM)
 {
-  const ya = MB.y0 - 4000, yb = MB.y1 + 4000, strip = (o0, o1) => { const t = []; for (let y = ya; y < yb; y += 80) { const a = riverX(y), b = riverX(y + 80); t.push(a + o0, 0, y, b + o0, 0, y + 80, b + o1, 0, y + 80, a + o0, 0, y, b + o1, 0, y + 80, a + o1, 0, y); } return flatGeo(t); };
-  addGround(strip(-40, 0), groundMat('#c2b48a', -15), -15);
-  addGround(strip(900, 940), groundMat('#c2b48a', -15), -15);
-  var water = addGround(strip(0, 900), new THREE.MeshLambertMaterial({ color: '#3a7fb3', depthWrite: false, emissive: '#0b2235', side: THREE.DoubleSide }), -14);
-  // glints drifting downstream
+  const strip = (o0, o1) => {
+    const t = [];
+    for (let i = 0; i < RIV.length - 1; i++) {
+      const a = RIV[i], b = RIV[i + 1];
+      t.push(a.x + a.nx * o0, 0, a.y + a.ny * o0, b.x + b.nx * o0, 0, b.y + b.ny * o0, b.x + b.nx * o1, 0, b.y + b.ny * o1,
+        a.x + a.nx * o0, 0, a.y + a.ny * o0, b.x + b.nx * o1, 0, b.y + b.ny * o1, a.x + a.nx * o1, 0, a.y + a.ny * o1);
+    }
+    return flatGeo(t);
+  };
+  addGround(strip(-RIVER_HALF - 40, -RIVER_HALF), groundMat('#c2b48a', -15), -15);
+  addGround(strip(RIVER_HALF, RIVER_HALF + 40), groundMat('#c2b48a', -15), -15);
+  var water = addGround(strip(-RIVER_HALF, RIVER_HALF), new THREE.MeshLambertMaterial({ color: '#3a7fb3', depthWrite: false, emissive: '#0b2235', side: THREE.DoubleSide }), -14);
+  // glints drifting downstream (the Foyle flows north)
   var glintGeo = new THREE.BufferGeometry(), glints = [];
-  for (let k = 0; k < 260; k++) glints.push({ y: rand(ya, yb), o: rand(60, 840), l: rand(25, 60) });
+  for (let k = 0; k < 260; k++) glints.push({ s: rand(0, RIV.length - 1), o: rand(-RIVER_HALF + 30, RIVER_HALF - 30), l: rand(25, 60) });
   glintGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18), 3));
   glintGeo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   addGround(glintGeo, new THREE.MeshBasicMaterial({ color: '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13);
   var updateGlints = () => {
-    const a = glintGeo.attributes.position.array, ph = (now * 0.03) % 140;
+    const a = glintGeo.attributes.position.array, L = RIV.length - 1;
     glints.forEach((g, i) => {
-      const y = g.y + ph, x = riverX(y) + g.o, j = i * 18;
-      a.set([x, 0, y, x + g.l, 0, y + 4, x + g.l, 0, y + 7, x, 0, y, x + g.l, 0, y + 7, x, 0, y + 3], j);
+      let sp = (g.s - now * 0.0006) % L; if (sp < 0) sp += L;
+      const k = Math.floor(sp), f = sp - k, p = RIV[k], q = RIV[Math.min(L, k + 1)];
+      const cx = lerp(p.x, q.x, f) + p.nx * g.o, cz = lerp(p.y, q.y, f) + p.ny * g.o, tx = -p.ny, tz = p.nx, j = i * 18, l = g.l;
+      a.set([cx, 0, cz, cx + tx * l, 0, cz + tz * l, cx + tx * l + p.nx * 4, 0, cz + tz * l + p.ny * 4, cx, 0, cz, cx + tx * l + p.nx * 4, 0, cz + tz * l + p.ny * 4, cx + p.nx * 4, 0, cz + p.ny * 4], j);
     });
     glintGeo.attributes.position.needsUpdate = true;
   };
@@ -1210,7 +1303,11 @@ const WALLS = ['#f2efe6', '#efe6cf', '#e6ecef', '#f4e3c3', '#dfe8d8', '#f0d9d2']
 {
   const m = new Mesher(), win = col('#2b3a4a'), frame = col('#f8f8f8'), doorC = ['#7a1d1d', '#1d3f7a', '#1d6a3a', '#333'];
   for (const b of buildings) {
-    const x0 = b.x, x1 = b.x + b.w, z0 = b.y, z1 = b.y + b.h, cxx = (x0 + x1) / 2, czz = (z0 + z1) / 2;
+    // built in the building's own frame (x along w, z along h), then rotated into place
+    const ca = Math.cos(b.a), sa = Math.sin(b.a);
+    const toW = (lx, lz) => [b.x + lx * ca - lz * sa, b.y + lx * sa + lz * ca];
+    m.xf = p => { const [wx, wz] = toW(p[0], p[2]); return [wx, p[1], wz]; };
+    const x0 = -b.w / 2, x1 = b.w / 2, z0 = -b.h / 2, z1 = b.h / 2, cxx = 0, czz = 0;
     const special = !!b.label, church = b.label === 'CHURCH';
     const wallC = b.shed ? col('#8f9aa3') : special ? col(b.roof) : col(WALLS[Math.floor(hash(Math.round(b.x), Math.round(b.y)) * WALLS.length)]);
     const roofC = b.shed ? col('#7d878f') : special ? col('#4a4f57') : col(b.roof);
@@ -1231,7 +1328,7 @@ const WALLS = ['#f2efe6', '#efe6cf', '#e6ecef', '#f4e3c3', '#dfe8d8', '#f0d9d2']
     // chimney
     if (!church) m.box(along ? x0 + b.w * 0.2 : cxx, hw + rise * 0.9, along ? czz : z0 + b.h * 0.2, 14, 34, 14, col('#7a4a3a'));
     // which wall faces the road?
-    const [ri] = nearestIdx(cxx, czz), rp = T[ri], dx = rp.x - cxx, dz = rp.y - czz;
+    const [ri] = nearestIdx(b.x, b.y), rp = T[ri], dx = (rp.x - b.x) * ca + (rp.y - b.y) * sa, dz = -(rp.x - b.x) * sa + (rp.y - b.y) * ca;
     let face; // origin, tangent, normal, length
     if (Math.abs(dx) / b.w > Math.abs(dz) / b.h) face = dx > 0 ? { ox: x1, oz: z0, tx: 0, tz: 1, nx: 1, nz: 0, L: b.h } : { ox: x0, oz: z1, tx: 0, tz: -1, nx: -1, nz: 0, L: b.h };
     else face = dz > 0 ? { ox: x1, oz: z1, tx: -1, tz: 0, nx: 0, nz: 1, L: b.w } : { ox: x0, oz: z0, tx: 1, tz: 0, nx: 0, nz: -1, L: b.w };
@@ -1252,8 +1349,9 @@ const WALLS = ['#f2efe6', '#efe6cf', '#e6ecef', '#f4e3c3', '#dfe8d8', '#f0d9d2']
       f2.fillStyle = '#fff'; f2.font = 'bold 62px Impact, sans-serif'; f2.textAlign = 'center'; f2.textBaseline = 'middle'; f2.fillText(b.label, 256, 52);
       const t = new THREE.CanvasTexture(fc); t.colorSpace = THREE.SRGBColorSpace;
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(L - 16, 150), 26), new THREE.MeshLambertMaterial({ map: t }));
-      pl.position.set(face.ox + face.tx * mid + face.nx * 1.5, hw - 18, face.oz + face.tz * mid + face.nz * 1.5);
-      pl.rotation.y = Math.atan2(face.nx, face.nz); scene.add(pl);
+      const [px, pz] = toW(face.ox + face.tx * mid + face.nx * 1.5, face.oz + face.tz * mid + face.nz * 1.5);
+      pl.position.set(px, hw - 18, pz);
+      pl.rotation.y = Math.atan2(face.nx * ca - face.nz * sa, face.nx * sa + face.nz * ca); scene.add(pl);
     }
     if (church) { // tower with spire at one end
       const tx = along ? x0 + 22 : cxx, tz = along ? czz : z0 + 22;
@@ -1264,6 +1362,7 @@ const WALLS = ['#f2efe6', '#efe6cf', '#e6ecef', '#f4e3c3', '#dfe8d8', '#f0d9d2']
       m.box(tx, top + sp + 12, tz, 3, 24, 3, col('#d4af37')); m.box(tx, top + sp + 16, tz, 3, 3, 14, col('#d4af37'));
     }
   }
+  m.xf = null;
   scene.add(new THREE.Mesh(m.geo(), vcMat({ flatShading: true })));
 }
 
@@ -1639,7 +1738,7 @@ function frame(t) {
 }
 newRace(); state = 'title';
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, riverX, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, get fps() { return fpsAvg; } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, get fps() { return fpsAvg; } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>
