@@ -687,7 +687,7 @@ function updatePadHelp(g) {
   document.getElementById('padHelpText').innerHTML = `<b>Controller (Mario Kart style):</b> stick / D-pad steer · <b>${n('gas')}</b> go · <b>${n('brake')}</b> brake/reverse ·
     <b>${n('drift')}</b> drift (hold through a bend, let go for a mini-turbo) · <b>${n('boost')}</b> Pension Boost · ${n('yock')} "yock!" · ${n('horn')} horn ·
     ${n('pause')} pause · ${n('reset')} back on the road. Press <b>${n('gas')}</b> to start.`;
-  if (g) document.getElementById('padDiag').textContent = `${g.id} · ${g.mapping || 'raw'} mapping · ${padLayout || '?'} layout${localStorage.getItem(padKey(g)) ? ' · custom buttons' : ''}`;
+  if (g) document.getElementById('padDiag').textContent = `${g.id} · ${g.mapping || 'raw'} mapping · ${padLayout || '?'} layout${localStorage.getItem(padKey(g)) ? ' · custom buttons' : ''} · steer: ${pad.map && pad.map.steer ? 'axis ' + pad.map.steer.i : 'buttons'}${pad.ax0ok ? ' + axis 0' : ''} · ${g.axes.length} axes, ${g.buttons.length} buttons`;
 }
 let padPick = false;
 function openPadPick() { padPick = true; document.getElementById('padpick').classList.remove('hidden'); }
@@ -704,6 +704,7 @@ document.getElementById('padLayoutBtn').addEventListener('click', e => { e.stopP
 function padConnected(g) {
   if (pad.id !== null) return;
   pad.id = g.id; pad.idx = g.index; pad.map = padMapFor(g); pad.seen = {};
+  pad.ax0ok = g.axes.length > 0 && Math.abs(g.axes[0]) < 0.3;
   pad.prev = {}; const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
   document.body.classList.add('pad'); updatePadHelp(g);
   if (/nintendo|switch|pro controller|057e/i.test(g.id) && !padLayout) { padLayout = 'nintendo'; pad.map = padMapFor(g); updatePadHelp(g); }
@@ -740,12 +741,15 @@ function padRead(g) {
   const m = pad.map || PAD_STANDARD, out = {};
   for (const k of PAD_ACTIONS.concat(['left', 'right'])) out[k] = Math.max(0, ...(m[k] || []).map(bd => bindVal(g, bd)));
   // analog stick: dead zone 0.18, then a soft curve so small nudges are small
-  let sx = 0;
-  if (m.steer) {
-    const raw = g.axes[m.steer.i]; let v = raw === undefined ? 0 : (raw - m.steer.r) * m.steer.s;
+  const stick = (i, r, sgn) => {
+    const raw = g.axes[i]; const v = raw === undefined ? 0 : (raw - r) * sgn;
     const a = Math.abs(v), dz = 0.18;
-    sx = a < dz ? 0 : Math.sign(v) * Math.pow(Math.min(1, (a - dz) / (1 - dz)), 1.7);
-  }
+    return a < dz ? 0 : Math.sign(v) * Math.pow(Math.min(1, (a - dz) / (1 - dz)), 1.7);
+  };
+  let sx = m.steer ? stick(m.steer.i, m.steer.r, m.steer.s) : 0;
+  // the left stick (axis 0 on practically every pad) always steers too, whatever was set up,
+  // as long as that axis sits in the middle at rest (so it isn't a trigger)
+  if ((!m.steer || m.steer.i !== 0) && pad.ax0ok) { const v0 = stick(0, 0, 1); if (Math.abs(v0) > Math.abs(sx)) sx = v0; }
   out.steer = clamp(sx + (out.right > 0.5 ? 1 : 0) - (out.left > 0.5 ? 1 : 0), -1, 1);
   return out;
 }
@@ -843,6 +847,7 @@ function padSetupStep(g) {
     S.map.steer = { i: bd.i, r: 0, s: bd.s }; S.map.left = []; S.map.right = [];   // same stick both ways: analog steering
   } else S.map[key] = [bd];
   tone(660 + S.step * 40, 0.08, 'square', 0.06);
+  toast(`${SETUP_STEPS[S.step][1]} → ${bd.t === 'b' ? 'button ' + bd.i : 'stick/axis ' + bd.i + (bd.s < 0 ? ' −' : ' +')}`, 1200);
   S.step++; S.wait = true; S.last = bd; S.t = performance.now();
   if (S.step >= SETUP_STEPS.length) endPadSetup(true); else showSetupStep();
 }
