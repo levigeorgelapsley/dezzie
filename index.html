@@ -1873,7 +1873,11 @@ function setQuality(l) {
   if (R) for (const v of R.cars.values()) v.sh.visible = !sun.castShadow;
   onResize3D();
 }
-function applyMode() { setQuality(QLM[TWO ? 1 : 0]); slowT = 0; qCool = 6; fpsAvg = 60; }
+function applyMode() {
+  setQuality(QLM[TWO ? 1 : 0]); slowT = 0; qCool = 6; fpsAvg = 60;
+  if (treeLeaves) treeLeaves.geometry = TWO ? canopyLo : canopyHi;
+  if (!TWO) for (const o of FAR_CULL) o.visible = true;
+}
 setQuality(QL);
 resize();
 
@@ -1929,6 +1933,25 @@ class Mesher {
   }
 }
 const col = h => new THREE.Color(h);
+// split a Mesher's triangles into square tiles (by each triangle's first corner): one mesh per tile, culled on its own
+const FAR_CULL = [];   // meshes 2-player hides when they're past the fog (fully fogged = invisible anyway)
+function tiledMeshes(m, mat, tile) {
+  const by = new Map();
+  for (let i = 0; i < m.p.length; i += 9) {
+    const k = rgKey(Math.floor(m.p[i] / tile), Math.floor(m.p[i + 2] / tile));
+    let t = by.get(k); if (!t) by.set(k, t = new Mesher());
+    t.p.push(...m.p.slice(i, i + 9)); t.c.push(...m.c.slice(i, i + 9));
+  }
+  return [...by.values()].map(t => { const g = t.geo(); g.computeBoundingSphere(); return new THREE.Mesh(g, mat); });
+}
+// 2-player: hide the FAR_CULL tiles a camera can't see through the fog (fog is solid from 4200)
+const FOG_END = 4200;
+function farCull(cams) {
+  for (const o of FAR_CULL) {
+    const bs = o.geometry.boundingSphere;
+    o.visible = cams.some(c => c.position.distanceTo(bs.center) - bs.radius < FOG_END + 300);
+  }
+}
 const vcMat = (o = {}) => stdM(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o));
 // ground layers: drawn in order, no depth writes, so nothing z-fights
 const groundMat = (color, order, o = {}) => {
@@ -2066,7 +2089,8 @@ function skyMaterial(clouds) {
       m.quad(P(-2, hh, -w * 0.7), P(L + 2, hh, -w * 0.7), P(L + 2, hh, w * 0.7), P(-2, hh, w * 0.7), c.clone().offsetHSL(0, 0, 0.03));
     }
   }
-  const hm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.95 })); hm.castShadow = hm.receiveShadow = true; scene.add(hm);
+  // (in tiles, so each view only draws the ones in front of it; 2-player also skips tiles beyond the fog)
+  for (const hm of tiledMeshes(m, vcMat({ flatShading: true, roughness: 0.95 }), 2400)) { hm.castShadow = hm.receiveShadow = true; scene.add(hm); FAR_CULL.push(hm); }
 }
 
 // ---- river Foyle (from OSM)
@@ -2422,6 +2446,7 @@ function skyMaterial(clouds) {
 }
 
 // ---- trees (instanced): lumpy broadleaf canopies and layered conifers
+let treeLeaves = null, canopyHi = null, canopyLo = null;
 function lumpy(geo, amt, seed) { // push vertices in and out a little (same position -> same push, so no cracks)
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -2431,9 +2456,10 @@ function lumpy(geo, amt, seed) { // push vertices in and out a little (same posi
   return geo;
 }
 {
-  const canopyG = mergeGeometries([[0, 0, 0, 1], [0.55, 0.35, 0.2, 0.7], [-0.5, 0.25, -0.3, 0.72], [0.1, 0.75, -0.1, 0.62], [-0.2, -0.15, 0.55, 0.6]]
-    .map(([x, y, z, r], k) => mergeVertices(lumpy(new THREE.IcosahedronGeometry(r, 1), 0.3, k * 31).translate(x, y, z))));
-  canopyG.computeVertexNormals();
+  const canopy = det => { const g = mergeGeometries([[0, 0, 0, 1], [0.55, 0.35, 0.2, 0.7], [-0.5, 0.25, -0.3, 0.72], [0.1, 0.75, -0.1, 0.62], [-0.2, -0.15, 0.55, 0.6]]
+    .map(([x, y, z, r], k) => mergeVertices(lumpy(new THREE.IcosahedronGeometry(r, det), 0.3, k * 31).translate(x, y, z)))); g.computeVertexNormals(); return g; };
+  const canopyG = canopy(1);
+  canopyLo = canopy(0);   // 100 triangles a tree instead of 400, for 2-player
   const coneG = mergeGeometries([[0, 1, 0.9], [0.9, 0.8, 0.75], [1.65, 0.6, 0.6], [2.3, 0.4, 0.45]].map(([y, r, h]) => new THREE.ConeGeometry(r, h * 1.4, 9, 1).translate(0, y + h * 0.7, 0)));
   const trunkG = new THREE.CylinderGeometry(0.45, 0.75, 1, 7).translate(0, 0.5, 0);
   const leafy = trees.filter((t, i) => hash(i, 77) > 0.25), con = trees.filter((t, i) => hash(i, 77) <= 0.25);
@@ -2449,6 +2475,7 @@ function lumpy(geo, amt, seed) { // push vertices in and out a little (same posi
   });
   con.forEach((t, i) => { M.compose(V.set(t.x, t.r * 0.3, t.y), Q.setFromEuler(E.set(0, i, 0)), Sc.set(t.r * 0.9, t.r * 1.4, t.r * 0.9)); cones.setMatrixAt(i, M); cones.setColorAt(i, col('#24502a').offsetHSL(0, 0, (hash(i, 4) - 0.5) * 0.05)); });
   for (const im of [trunks, leaves, cones]) { im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; scene.add(im); }
+  treeLeaves = leaves; canopyHi = canopyG;
 }
 
 // ---- road signs (canvas-textured boards facing oncoming traffic)
@@ -2986,6 +3013,7 @@ function renderSplit(dt) {
     const y = H - v.y - v.h;
     renderer.setViewport(v.x, y, v.w, v.h); renderer.setScissor(v.x, y, v.w, v.h);
     skyFollow(v.cam);
+    farCull(k === 0 && shadowPasses === 1 ? [VIEWS[0].cam, VIEWS[1].cam] : [v.cam]);   // (the shared shadow pass happens with view 0)
     if (perView) { placeSun(perView[k][0], perView[k][1], 950); renderer.shadowMap.needsUpdate = true; }
     renderer.render(scene, v.cam);
   });
