@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="theme-color" content="#ff7b00">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dezzie">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Dezzie's Donegal Dash</title>
 <style>
@@ -102,7 +110,7 @@
     .touchhelp{font-size:13px;margin:4px 0 10px} button{font-size:22px;padding:8px 26px} .results{font-size:15px;line-height:1.5}
   }
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/jsm/"}}</script>
 </head>
 <body>
 <canvas id="gl"></canvas><canvas id="hud"></canvas>
@@ -3104,6 +3112,15 @@ newRace(); state = 'title';
 if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
+</script>
+<script>
+// installable + playable offline (see sw.js)
+// (not on localhost while developing, unless ?sw=1, so edits show up straight away)
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]sw=1/.test(location.search);
+  if (dev) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+  else addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 </script>
 </body>
 </html>

@@ -16,3 +16,12 @@ R236 beside the Foyle. Open `index.html` through any web server.
   walls are all from OSM too. Anything OSM doesn't have (most shop names, street lights, bus stops) is left generic.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence (ODbL).
+
+## Install on a phone / play offline
+
+The site is an installable web app. On Android (Chrome) use the menu's **Install app** / **Add to Home screen**;
+on iPhone (Safari) use **Share → Add to Home Screen**. `sw.js` keeps an offline copy of the game (three.js is
+vendored in `vendor/three/`, no CDN) and refreshes it in the background whenever there's a connection, so the
+launch after an update gets the new version. When adding files the game needs offline, add them to `CORE` in
+`sw.js` (anything else same-origin is cached the first time it's fetched). Bump `CACHE` to force a clean copy.
+The service worker is skipped on localhost unless the URL has `?sw=1`.
