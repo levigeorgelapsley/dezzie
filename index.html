@@ -36,7 +36,19 @@
   .results{font-size:20px;line-height:1.7;margin:10px 0 18px}
   .results table{margin:0 auto;border-collapse:collapse}
   .results td{padding:2px 14px}
-  .me{color:#ff9a2e;font-weight:bold}
+  .me{color:#ff9a2e;font-weight:bold} .me2{color:#4fe07a;font-weight:bold}
+  /* 2-player: mode buttons on the title, the "who's driving" screen, the head-to-head results */
+  .onlytouch{display:none} body.touch .onlytouch{display:inline} body.touch .notouch{display:none}
+  button.sel{outline:4px solid #ffd400;outline-offset:3px}
+  #lobby{z-index:6}
+  .pcards{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:8px 0 12px}
+  .pcard{flex:1 1 300px;max-width:380px;text-align:left;background:rgba(0,0,0,.45);border:3px solid #ff7b00;border-radius:12px;padding:10px 14px;font-size:15px;line-height:1.45}
+  .pcard.p2{border-color:#2fb14a}
+  .pcard .ptag{font:bold 14px Impact,'Arial Black',sans-serif;letter-spacing:1px;color:#ffd400}
+  .pcard>b{font:22px Impact,'Arial Black',sans-serif;letter-spacing:1px} .pcard.p1>b{color:#ff9a2e} .pcard.p2>b{color:#4fe07a}
+  .pcard .car{opacity:.8;font-size:13px;margin-bottom:4px}
+  .pcard .pad{margin-top:6px;font-size:13px} .pcard .pad button.small{font-size:12px;padding:3px 9px;box-shadow:0 2px 0 #8a3f00;margin-left:4px} .pcard .pad.on{color:#9f9} .pcard .pad.in{color:#ffd400;font-weight:bold}
+  .results table.vs td{padding:1px 14px} .results table.vs td:first-child{text-align:left;opacity:.9}
   .credit{font-size:12px;opacity:.75;margin-top:12px} .credit a{color:#ffd400}
   svg{max-width:100%}
   body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -139,12 +151,14 @@
       <span><kbd>Y</kbd></span><span>"Some yock there boys!"</span>
       <span><kbd>H</kbd></span><span>Horn</span>
       <span><kbd>R</kbd> / <kbd>P</kbd> / <kbd>M</kbd></span><span>Back on the road / Pause / Mute</span>
+      <span><kbd>2</kbd></span><span>Two players, split screen (their keys are on the next screen)</span>
     </div>
     <div class="touchhelp">Left thumb: slide on the steering pad. Right thumb: GO / BRAKE (slide between them). BOOST and DRIFT sit above the pedals. Best played sideways.</div>
     <div class="padhelp"><span id="padHelpText"></span><br>
-      <button id="padLayoutBtn" class="small">CHANGE A/B LAYOUT</button> <button id="padSetupBtn" class="small">SET UP EVERY BUTTON</button>
+      <button id="padLayoutBtn" class="small">CHANGE A/B LAYOUT</button> <button id="padSetupBtn" class="small">SET UP EVERY BUTTON</button> <button id="padSetup2Btn" class="small" style="display:none">SET UP P2 CONTROLLER</button>
       <div id="padDiag" style="font-size:12px;opacity:.6;margin-top:6px"></div></div>
-    <button id="startBtn">AWAY YE GO! (Enter<span class="padonly"> / A</span>)</button>
+    <button id="startBtn" class="sel"><span class="onlytouch">AWAY YE GO!</span><span class="notouch">1 PLAYER</span> (Enter<span class="padonly"> / A</span>)</button>
+    <button id="twoBtn" class="notouch">2 PLAYERS (2)</button>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
   </div>
 </div>
@@ -155,6 +169,7 @@
     <h2 id="finSub"></h2>
     <div class="results" id="finResults"></div>
     <button id="againBtn">GO AGAIN (Enter<span class="padonly"> / A</span>)</button>
+    <button id="menuBtn" class="small notouch">PLAYERS / MENU (Esc<span class="padonly"> / B</span>)</button>
   </div>
 </div>
 
@@ -162,6 +177,26 @@
   <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here<span class="padonly">, or A / Start on the controller</span>) to go on.</h2></div>
 </div>
 
+<div id="lobby" class="overlay hidden">
+  <div class="panel">
+    <h1 style="font-size:clamp(34px,6vw,70px)">TWO-PLAYER DASH</h1>
+    <h2>DEZZIE v NUALA THE POST · SPLIT SCREEN</h2>
+    <div class="blurb">Nuala the Post has done the Carrigans round in the green van for thirty years. She knows every pothole,
+      every dog and everybody's business, and she has never once been late with a pension. Today she's racing Dezzie for the lot,
+      with Big Packie, Young Ciarán and Bridie in the way.</div>
+    <div class="pcards">
+      <div class="pcard p1"><div class="ptag">P1 · TOP OF THE SCREEN</div><b>DEZZIE RODGERS</b><div class="car">Orange 2018 Polo · 181-DL-2228</div>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>L-Shift</kbd> boost · <kbd>Space</kbd> drift<br>
+          <kbd>Q</kbd> "Some yock!" · <kbd>E</kbd> horn · <kbd>R</kbd> back on the road</div><div class="pad" id="lp1"></div></div>
+      <div class="pcard p2"><div class="ptag">P2 · BOTTOM OF THE SCREEN</div><b>NUALA THE POST</b><div class="car">Green post van · 06-DL-POST</div>
+        <div><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> drive · <kbd>R-Shift</kbd> or <kbd>/</kbd> boost · <kbd>.</kbd> drift<br>
+          <kbd>,</kbd> "Special delivery!" · <kbd>M</kbd> horn · <kbd>L</kbd> back on the road</div><div class="pad" id="lp2"></div></div>
+    </div>
+    <div class="blurb" style="font-size:14px"><kbd>P</kbd> pause · <kbd>N</kbd> mute (in two-player <kbd>M</kbd> is Nuala's horn) · <kbd>Tab</kbd> swap the controllers round<br>
+      Controllers: the first one in is P1, the second P2. Press <b>A</b> to join, push left / right to swap sides, <b>Start</b> to go.</div>
+    <button id="lobbyGo">AWAY YE GO! (Enter)</button> <button id="lobbyBack" class="small">BACK (Esc)</button>
+  </div>
+</div>
 <div id="toast"></div>
 <div id="padpick" class="overlay hidden">
   <div class="panel">
@@ -227,7 +262,7 @@ function hash(a, b) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-const ORD = ['1st', '2nd', '3rd', '4th'];
+const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 
 // ---------------------------------------------------------------- track
 // Real roads from OpenStreetMap (© OpenStreetMap contributors, ODbL), baked offline by tools/bake_osm.py
@@ -581,9 +616,10 @@ function makeCar(o) {
     len: 68, wid: 34, lane: 0, wrongT: 0 }, o);
 }
 let cars, player, peds, sheep, cows, bales, potholes, particles, texts, skids;
-let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0;
-let stats, banner = null, bubble = null, quip = null, lastVillage = -2, shake = 0, now = 0, hintT = 0;
-let camYaw = null;
+let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0, now = 0;
+// two players: split screen, Dezzie (P1, top) and Nuala the Post (P2, bottom). humans = the cars people drive.
+// Each human car carries its own stats, banner, speech bubble, quip, camera shake and lap/village/stuck trackers.
+let TWO = false, humans = [], lateT = 0;
 
 function placeOnGrid(c, i, lane) {
   const p = T[(i + N) % N];
@@ -597,6 +633,17 @@ const DEZ_QUIPS = ['Sorry now!', 'Ach, ye were in the road!', 'Didn\'t see ye th
   'Mind yerself!', 'Ye\'ll be grand!', 'Shouldn\'t be standin\' there!', 'Bump in the road...', 'Still got it!'];
 const STARTLED = ['Jeepers!', 'Holy God!', 'Wha?!', 'Some yock alright!', 'Dezzie\'s lost it!', 'Lord save us!'];
 const PED_KINDS = ['granny', 'lad', 'farmer', 'priest', 'woman', 'man'];
+// Nuala the Post (made up, like everyone else here): the green van, the Carrigans round, everybody's business
+const NUALA_COMPLAINTS = COMPLAINTS.filter(t => !/Dezzie|POLO/.test(t)).concat(['Nuala! Where\'s me pension?!', 'Is that the POST VAN?!',
+  'Not again, Nuala!', 'Me parcel! ME PARCEL!', 'I\'m tellin\' the postmaster!']);
+const WHO = {
+  polo: { nick: 'Dezzie', full: 'Dezzie Rodgers', plate: '181-DL-2228', col: '#ff9a2e', yock: 'Some yock there boys!', pitch: 0.75, quips: DEZ_QUIPS,
+    complaints: COMPLAINTS, startled: STARTLED, ready: 'Dezzie\'s pension is burnin\' a hole in his pocket', home: 'Dezzie\'s home!', socks: 'Give it socks, Dezzie' },
+  van: { nick: 'Nuala', full: 'Nuala the Post', plate: '06-DL-POST', col: '#4fe07a', yock: 'Special delivery, boys!', pitch: 1.2,
+    quips: ['Sorry, pet!', 'Ye\'ve a parcel!', 'Signed for!', 'Return to sender!', 'Ye should\'ve been in when I called!', 'First class!', 'Nothin\' personal!', 'Mind the van!'],
+    complaints: NUALA_COMPLAINTS, startled: STARTLED.map(t => t.replace('Dezzie', 'Nuala')), ready: 'Nuala\'s got the pensions in the back of the van',
+    home: 'Nuala\'s home! Signed and delivered!', socks: 'Put the foot down, Nuala' },
+};
 
 function makePed(vi, i, side, wanderer) {
   const kind = pick(PED_KINDS);
@@ -627,7 +674,13 @@ function newRace() {
     makeCar({ name: 'Dezzie', type: 'polo', maxSpeed: 625, accel: 250, turn: 2.05, mass: 1, player: true }),
   ];
   placeOnGrid(cars[0], -5, -40); placeOnGrid(cars[1], -5, 40); placeOnGrid(cars[2], -10, 40); placeOnGrid(cars[3], -10, -40);
-  player = cars[3];
+  if (TWO) {   // Nuala lines up beside Dezzie; Bridie drops to the back row
+    cars.push(makeCar({ name: 'Nuala', type: 'van', maxSpeed: 625, accel: 250, turn: 2.05, mass: 1.1, player: true, len: 70, wid: 34 }));
+    placeOnGrid(cars[2], -15, 0); placeOnGrid(cars[4], -10, 40);
+  }
+  player = cars[3]; humans = TWO ? [cars[3], cars[4]] : [cars[3]];
+  humans.forEach((c, k) => Object.assign(c, { pi: k, who: WHO[c.type], stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
+    banner: null, bubble: null, quip: null, hintT: 0, lastLap: 1, lastVillage: -2, shake: 0 }));
   peds = [];
   VILLAGES.forEach((v, vi) => {
     const idxs = []; for (let i = 0; i < N; i++) if (T[i].vil === vi) idxs.push(i);
@@ -659,9 +712,9 @@ function newRace() {
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
   }
   particles = []; texts = []; skids = [];
-  stats = { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 };
-  raceTime = 0; countdown = 3.99; finishDelay = 0; banner = null; bubble = null; quip = null; lastVillage = -2; hintT = 0;
-  camYaw = null; if (typeof resetScene === 'function') resetScene();
+  raceTime = 0; countdown = 3.99; finishDelay = 0; lateT = 0;
+  if (typeof VIEWS !== 'undefined') for (const v of VIEWS) v.yaw = null;
+  if (typeof resetScene === 'function') resetScene();
 }
 
 // ---------------------------------------------------------------- audio
@@ -703,17 +756,19 @@ function say(text, pitch = 0.75, rate = 0.95) {
 
 // ---------------------------------------------------------------- input
 const keys = {};
+// keys[e.key] as ever, plus keys['code:' + e.code] for player 2's keys (where Shift would change e.key) and left/right Shift
 addEventListener('keydown', e => {
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
-  const k = e.key.toLowerCase();
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key) || ['Slash', 'Quote'].includes(e.code) || (e.key === 'Tab' && state === 'lobby')) e.preventDefault();
+  const k = e.key.toLowerCase(), c = 'code:' + e.code;
   initAudio();
   if (!keys[k]) onPress(k);
-  keys[k] = true;
+  if (!keys[c]) onPress(c);
+  keys[k] = true; keys[c] = true;
 });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; keys['code:' + e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let TOUCH = false, touchSteer = 0;
-function buzz(ms) { rumble(ms); if (TOUCH && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(ms); } catch (_) {} }
+function buzz(ms, c) { rumble(ms, c); if (TOUCH && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(ms); } catch (_) {} }
 function enableTouch() { if (TOUCH) return; TOUCH = true; document.body.classList.add('touch'); document.getElementById('touch').classList.remove('hidden'); layoutTouch(); }
 // a controller took over: tuck the touch controls away until the screen is touched again
 function disableTouch() {
@@ -788,8 +843,9 @@ document.querySelectorAll('.tb').forEach(b => {
 // X horn · Y "yock!" · Start pause · Back reset · R3 mute · left stick / D-pad steer
 // Pads the browser doesn't recognise (mapping "") get the Linux xpad layout, and any pad can be set up
 // button by button from the title screen; that mapping is saved per controller.
-// A binding is {t:'b', i} (button) or {t:'a', i, r, s} (axis i, resting at r, pushed in direction s).
-const B = i => ({ t: 'b', i }), AX = (i, r, s) => ({ t: 'a', i, r, s });
+// A binding is {t:'b', i} (button), {t:'a', i, r, s} (axis i, resting at r, pushed in direction s) or {t:'h', i, v, n}
+// (hat axis i showing value v; n = 1 also takes the neighbouring diagonals).
+const B = i => ({ t: 'b', i }), AX = (i, r, s) => ({ t: 'a', i, r, s }), HAT = (i, v, n) => ({ t: 'h', i, v: Math.round(v * 1e4) / 1e4, n });
 const PAD_STANDARD = {
   gas: [B(0)], brake: [B(1)], drift: [B(5), B(7)], boost: [B(4), B(6)], horn: [B(2)], yock: [B(3)],
   pause: [B(9)], reset: [B(8)], mute: [B(11)], left: [B(14)], right: [B(15)], steer: { i: 0, r: 0, s: 1 },
@@ -800,13 +856,19 @@ const PAD_XPAD_RAW = {
   pause: [B(7)], reset: [B(6)], mute: [B(10)], left: [AX(6, 0, -1)], right: [AX(6, 0, 1)], steer: { i: 0, r: 0, s: 1 },
 };
 const PAD_ACTIONS = ['gas', 'brake', 'drift', 'boost', 'horn', 'yock', 'pause', 'reset', 'mute'];
-const pad = { id: null, idx: -1, map: null, prev: {}, used: false, up: 0, down: 0, steer: 0, hand: false, boost: false, seen: {} };
+// one of these per player: pads[0] is P1 (and the only one in 1-player), pads[1] is P2. Pads take the slots in the
+// order they connect; in 2-player they can swap round on the "who's driving" screen.
+const mkPad = slot => ({ slot, id: null, idx: -1, map: null, prev: {}, used: false, up: 0, down: 0, steer: 0, hand: false, boost: false, seen: {}, ax0ok: false, nav: 0, joined: false });
+const pads = [mkPad(0), mkPad(1)], pad = pads[0];
+const padOrder = new Map(); let padSeq = 0;   // gamepad index -> when we first heard of it
+const SLOT_NAME = ['Dezzie', 'Nuala'];
 let toastT = 0;
 function toast(msg, ms = 2200) {
   const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
 }
 function padList() { try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (_) { return []; } }
+const padOf = P => P.id === null ? null : padList().find(g => g.index === P.idx) || null;
 function padKey(g) { return 'dezzie.pad2.' + g.id; }
 // Switch-style pads (Nintendo, or third-party ones in XInput mode) have A on the right and B at the bottom.
 // XInput reports buttons by position, so for those the Mario Kart A is the east button (1) and B the south (0).
@@ -822,64 +884,82 @@ function padMapFor(g) {
   if (padLayout !== 'nintendo') return base;
   return Object.assign({}, base, { gas: [B(1)], brake: [B(0)], yock: [B(2)], horn: [B(3)] });
 }
-function updatePadHelp(g) {
+const padDiagOf = (P, g) => `${g.id} · ${g.mapping || 'raw'} mapping · ${padLayout || '?'} layout${localStorage.getItem(padKey(g)) ? ' · custom buttons' : ''} · steer: ${P.map && P.map.steer ? 'axis ' + P.map.steer.i : 'buttons'}${P.ax0ok ? ' + axis 0' : ''}${P.map && Object.values(P.map).some(v => Array.isArray(v) && v.some(b => b.t === 'h')) ? ' · hat' : ''} · ${g.axes.length} axes, ${g.buttons.length} buttons`;
+function updatePadHelp() {
   const n = padName;
   document.getElementById('padHelpText').innerHTML = `<b>Controller (Mario Kart style):</b> stick / D-pad steer · <b>${n('gas')}</b> go · <b>${n('brake')}</b> brake/reverse ·
     <b>${n('drift')}</b> drift (hold through a bend, let go for a mini-turbo) · <b>${n('boost')}</b> Pension Boost · ${n('yock')} "yock!" · ${n('horn')} horn ·
     ${n('pause')} pause · ${n('reset')} back on the road. Press <b>${n('gas')}</b> to start.`;
-  if (g) document.getElementById('padDiag').textContent = `${g.id} · ${g.mapping || 'raw'} mapping · ${padLayout || '?'} layout${localStorage.getItem(padKey(g)) ? ' · custom buttons' : ''} · steer: ${pad.map && pad.map.steer ? 'axis ' + pad.map.steer.i : 'buttons'}${pad.ax0ok ? ' + axis 0' : ''} · ${g.axes.length} axes, ${g.buttons.length} buttons`;
+  const g = padOf(pad), g2 = padOf(pads[1]);
+  document.getElementById('padDiag').textContent = (g ? (g2 ? 'P1: ' : '') + padDiagOf(pad, g) : '') + (g2 ? (g ? '  |  ' : '') + 'P2: ' + padDiagOf(pads[1], g2) : '');
+  document.getElementById('padSetup2Btn').style.display = g2 ? '' : 'none';
+  if (state === 'lobby') updateLobby();
 }
 let padPick = false;
 function openPadPick() { padPick = true; document.getElementById('padpick').classList.remove('hidden'); }
 function setPadLayout(l) {
   padLayout = l; localStorage.setItem('dezzie.padLayout', l); padPick = false;
   document.getElementById('padpick').classList.add('hidden');
-  const g = padList().find(g => g.index === pad.idx);
-  if (g) { pad.map = padMapFor(g); const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5; updatePadHelp(g); }
+  for (const P of pads) { const g = padOf(P); if (g) { P.map = padMapFor(g); const st = padRead(g, P); for (const k of PAD_ACTIONS) P.prev[k] = st[k] > 0.5; } }
+  updatePadHelp();
   toast(l === 'nintendo' ? 'Switch layout: A go, B brake, ZR drift, ZL boost' : 'Xbox layout: A go, B brake, RT drift, LT boost', 3500);
 }
 document.getElementById('ppNin').addEventListener('click', () => setPadLayout('nintendo'));
 document.getElementById('ppXbox').addEventListener('click', () => setPadLayout('xbox'));
-document.getElementById('padLayoutBtn').addEventListener('click', e => { e.stopPropagation(); if (pad.id !== null) openPadPick(); });
-function padConnected(g) {
-  if (pad.id !== null) return;
-  pad.id = g.id; pad.idx = g.index; pad.map = padMapFor(g); pad.seen = {};
-  pad.ax0ok = g.axes.length > 0 && Math.abs(g.axes[0]) < 0.3;
-  pad.prev = {}; const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
-  document.body.classList.add('pad'); updatePadHelp(g);
-  if (/nintendo|switch|pro controller|057e/i.test(g.id) && !padLayout) { padLayout = 'nintendo'; pad.map = padMapFor(g); updatePadHelp(g); }
+document.getElementById('padLayoutBtn').addEventListener('click', e => { e.stopPropagation(); if (pad.id !== null || pads[1].id !== null) openPadPick(); });
+function padConnected(P, g) {
+  if (P.id !== null) return;
+  P.id = g.id; P.idx = g.index; P.map = padMapFor(g); P.seen = {}; P.joined = false; P.nav = 0;
+  P.ax0ok = g.axes.length > 0 && Math.abs(g.axes[0]) < 0.3;
+  P.prev = {}; const st = padRead(g, P); for (const k of PAD_ACTIONS) P.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
+  document.body.classList.add('pad'); updatePadHelp();
+  if (/nintendo|switch|pro controller|057e/i.test(g.id) && !padLayout) { padLayout = 'nintendo'; for (const Q of pads) { const h = padOf(Q); if (h) Q.map = padMapFor(h); } updatePadHelp(); }
   // controllers report their buttons in all sorts of orders, so the first time we see one, ask for each control
-  if (!localStorage.getItem(padKey(g))) startPadSetup(g);
-  else toast('Controller connected (your buttons)');
+  if (!localStorage.getItem(padKey(g))) startPadSetup(P, g);
+  else toast(P.slot === 0 && pads[1].id === null ? 'Controller connected → P1 (your buttons)' : `Controller ${P.slot + 1} → P${P.slot + 1} (${SLOT_NAME[P.slot]})`);
 }
-function padDisconnected() {
-  if (pad.id === null) return;
-  pad.id = null; pad.idx = -1; pad.prev = {}; pad.used = false;
-  pad.up = pad.down = pad.steer = 0; pad.hand = pad.boost = false;
-  document.body.classList.remove('pad'); toast('Controller disconnected');
-  if ((state === 'race' || state === 'countdown') && !paused) onPress('p');
+function padDisconnected(P) {
+  if (P.id === null) return;
+  const slot = P.slot; Object.assign(P, mkPad(slot));
+  if (padSetup && padSetup.P === P) endPadSetup(false);
+  if (pads.every(Q => Q.id === null)) document.body.classList.remove('pad');
+  toast(pads[1 - slot].id === null && slot === 0 ? 'Controller disconnected' : `P${slot + 1} controller disconnected`);
+  if ((state === 'race' || state === 'countdown') && !paused && (slot === 0 || TWO)) onPress('p');
+  updatePadHelp();
 }
-addEventListener('gamepadconnected', e => padConnected(e.gamepad));
-addEventListener('gamepaddisconnected', e => { if (e.gamepad.index === pad.idx) padDisconnected(); });
-function rumble(ms) {
-  if (pad.id === null) return;
-  const g = padList().find(g => g.index === pad.idx), va = g && g.vibrationActuator;
+addEventListener('gamepadconnected', e => { if (!padOrder.has(e.gamepad.index)) padOrder.set(e.gamepad.index, padSeq++); });
+addEventListener('gamepaddisconnected', e => { const P = pads.find(P => P.id !== null && P.idx === e.gamepad.index); if (P) padDisconnected(P); padOrder.delete(e.gamepad.index); });
+// rumble goes to whoever's car it is (in 1-player, Dezzie's pad)
+function rumble(ms, c) {
+  const P = c && c.player && TWO ? pads[c.pi] : pad;
+  if (P.id === null) return;
+  const g = padOf(P), va = g && g.vibrationActuator;
   if (va && va.playEffect) try {
     va.playEffect('dual-rumble', { startDelay: 0, duration: 60 + ms * 3, strongMagnitude: Math.min(1, ms / 40), weakMagnitude: 0.6 }).catch(() => {});
   } catch (_) {}
 }
+// D-pads on DirectInput pads often come as one "hat" axis: eight positions at -1 + k * 2/7 (up, up-right, right, ...
+// up-left), and something above 1 (about 1.29) when nothing is pressed. hatIdx gives the position 0..7, or -1.
+const HAT_STEP = 2 / 7;
+function hatIdx(v) { const k = Math.round((v + 1) / HAT_STEP); return k >= 0 && k <= 7 && Math.abs(v - (-1 + k * HAT_STEP)) < 0.1 ? k : -1; }
 // how far (0..1) one binding is pressed
-function bindVal(g, bd) {
+function bindVal(g, bd, P = pad) {
   if (bd.t === 'b') { const x = g.buttons[bd.i]; if (!x) return 0; return x.value > 0 ? Math.min(1, x.value) : x.pressed ? 1 : 0; }
   let v = g.axes[bd.i]; if (v === undefined) return 0;
+  if (bd.t === 'h') {   // hat: that exact value (±0.1); a real 8-way hat also takes the diagonals either side
+    if (Math.abs(v - bd.v) < 0.1) return 1;
+    if (!bd.n) return 0;
+    const k = hatIdx(v), kb = hatIdx(bd.v);
+    return k >= 0 && kb >= 0 && ((k - kb + 8) % 8 === 1 || (kb - k + 8) % 8 === 1) ? 1 : 0;
+  }
   // some browsers report a trigger axis as 0 (not -1) until it is first touched
-  if (bd.r !== 0) { const key = bd.i; if (v !== 0) pad.seen[key] = true; if (!pad.seen[key]) return 0; }
+  if (bd.r !== 0) { const key = bd.i; if (v !== 0) P.seen[key] = true; if (!P.seen[key]) return 0; }
   const span = bd.s > 0 ? 1 - bd.r : bd.r + 1;
   return clamp((v - bd.r) * bd.s / Math.max(0.3, span), 0, 1);
 }
-function padRead(g) {
-  const m = pad.map || PAD_STANDARD, out = {};
-  for (const k of PAD_ACTIONS.concat(['left', 'right'])) out[k] = Math.max(0, ...(m[k] || []).map(bd => bindVal(g, bd)));
+function padRead(g, P = pad) {
+  const m = P.map || PAD_STANDARD, out = {};
+  for (const k of PAD_ACTIONS.concat(['left', 'right'])) out[k] = Math.max(0, ...(m[k] || []).map(bd => bindVal(g, bd, P)));
   // analog stick: dead zone 0.18, then a soft curve so small nudges are small
   const stick = (i, r, sgn) => {
     const raw = g.axes[i]; const v = raw === undefined ? 0 : (raw - r) * sgn;
@@ -889,45 +969,76 @@ function padRead(g) {
   let sx = m.steer ? stick(m.steer.i, m.steer.r, m.steer.s) : 0;
   // the left stick (axis 0 on practically every pad) always steers too, whatever was set up,
   // as long as that axis sits in the middle at rest (so it isn't a trigger)
-  if ((!m.steer || m.steer.i !== 0) && pad.ax0ok) { const v0 = stick(0, 0, 1); if (Math.abs(v0) > Math.abs(sx)) sx = v0; }
+  if ((!m.steer || m.steer.i !== 0) && P.ax0ok) { const v0 = stick(0, 0, 1); if (Math.abs(v0) > Math.abs(sx)) sx = v0; }
   out.steer = clamp(sx + (out.right > 0.5 ? 1 : 0) - (out.left > 0.5 ? 1 : 0), -1, 1);
   return out;
 }
 function pollPad() {
-  const list = padList();
-  let g = pad.id !== null ? list.find(g => g.index === pad.idx && g.connected !== false) : null;
-  if (pad.id !== null && !g) padDisconnected();
-  if (pad.id === null) {
-    g = list.find(g => g.connected !== false && g.mapping === 'standard') || list.find(g => g.connected !== false);
-    if (!g) return;
-    padConnected(g);
+  const list = padList().filter(g => g.connected !== false);
+  for (const P of pads) if (P.id !== null && !list.some(g => g.index === P.idx)) padDisconnected(P);
+  // new pads take the free slots in the order they connected (a standard-mapped one first if they came together)
+  const free = list.filter(g => !pads.some(P => P.id !== null && P.idx === g.index));
+  if (free.length && pads.some(P => P.id === null)) {
+    for (const g of free) if (!padOrder.has(g.index)) padOrder.set(g.index, padSeq++);
+    free.sort((a, b) => (padOrder.get(a.index) - padOrder.get(b.index)) || ((b.mapping === 'standard') - (a.mapping === 'standard')));
+    for (const g of free) { const P = pads.find(P => P.id === null); if (!P) break; if (!pads.some(Q => Q.idx === g.index)) padConnected(P, g); }
   }
-  if (padSetup) { padSetupStep(g); return; }
-  if (padPick) {   // whichever face button they accelerate with tells us the layout
-    const p = g.buttons.map(b => b.pressed);
-    if (p[1] && !pad.pickPrev?.[1]) setPadLayout('nintendo'); else if (p[0] && !pad.pickPrev?.[0]) setPadLayout('xbox');
-    pad.pickPrev = p; return;
+  for (const P of pads) {
+    if (P.id === null) continue;
+    const g = list.find(g => g.index === P.idx); if (!g) continue;
+    if (padSetup) { if (padSetup.P === P) padSetupStep(g); continue; }
+    if (padPick) {   // whichever face button they accelerate with tells us the layout
+      const p = g.buttons.map(b => b.pressed);
+      if (p[1] && !P.pickPrev?.[1]) setPadLayout('nintendo'); else if (p[0] && !P.pickPrev?.[0]) setPadLayout('xbox');
+      P.pickPrev = p; continue;
+    }
+    padStep(P, g);
   }
-  const st = padRead(g);
+}
+function padStep(P, g) {
+  const st = padRead(g, P);
   // a trigger bound to the gas/brake is analog; a button is just on
   const trig = v => v < 0.06 ? 0 : (v - 0.06) / 0.94;
-  pad.steer = st.steer; pad.up = trig(st.gas); pad.down = trig(st.brake);
-  pad.hand = st.drift > 0.5; pad.boost = st.boost > 0.5;
+  P.steer = st.steer; P.up = trig(st.gas); P.down = trig(st.brake);
+  P.hand = st.drift > 0.5; P.boost = st.boost > 0.5;
   const now1 = {}; for (const k of PAD_ACTIONS) now1[k] = st[k] > 0.5;
-  const hit = k => now1[k] && !pad.prev[k];
-  const any = PAD_ACTIONS.some(k => now1[k]) || pad.steer !== 0;
-  if (any && !pad.used) { pad.used = true; disableTouch(); }
+  const hit = k => now1[k] && !P.prev[k];
+  const any = PAD_ACTIONS.some(k => now1[k]) || P.steer !== 0;
+  if (any && !P.used) { P.used = true; disableTouch(); }
   if (PAD_ACTIONS.some(hit)) initAudio();
-  if (hit('gas')) { if (paused) onPress('p'); else if (state === 'title' || state === 'finished') onPress('enter'); }
-  if (hit('pause')) onPress((state === 'title' || state === 'finished') ? 'enter' : 'p');
-  if (hit('reset') && state === 'title') startPadSetup();
-  else if (hit('reset')) onPress('r');
-  if (hit('yock')) onPress('y');
-  if (hit('horn')) onPress('h');
-  if (hit('mute')) onPress('m');
-  pad.prev = now1;
+  // left / right flicks on the menus
+  const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
+  if (state === 'title') {
+    if (flick && !TOUCH) setTitleSel(flick > 0 ? 1 : 0);
+    if (hit('gas') || hit('pause')) onPress('enter');
+    if (hit('reset')) startPadSetup(P);
+  } else if (state === 'lobby') {
+    if (hit('gas')) { if (P.joined) startRace(true); else { P.joined = true; tone(660, 0.1, 'square', 0.08); toast(`P${P.slot + 1} (${SLOT_NAME[P.slot]}) is in!`); updateLobby(); } }
+    else if (hit('pause')) startRace(true);
+    else if (hit('brake')) { if (P.joined) { P.joined = false; updateLobby(); } else closeLobby(); }
+    else if (hit('reset')) startPadSetup(P);
+    else if (flick && (flick > 0) === (P.slot === 0)) swapPads();
+  } else if (state === 'finished') {
+    if (hit('gas') || hit('pause')) onPress('enter');
+    else if (hit('brake') && !TOUCH) goTitle();
+  } else {
+    if (hit('gas') && paused) onPress('p');
+    if (hit('pause')) onPress('p');
+    const car = TWO ? humans[P.slot] : player;   // in 1-player either controller drives Dezzie
+    if (car && state === 'race' && !paused && hit('reset')) resetHuman(car);
+    if (car && !paused && hit('yock')) yock(car);
+    if (car && !paused && hit('horn')) horn(car);
+  }
+  if (hit('mute')) toggleMute();
+  P.prev = now1;
 }
-// ---- controller set-up: press each control when asked
+// swap the two controllers between P1 and P2 (on the "who's driving" screen)
+function swapPads() {
+  const a = Object.assign({}, pads[0]); Object.assign(pads[0], pads[1], { slot: 0 }); Object.assign(pads[1], a, { slot: 1 });
+  tone(520, 0.08, 'square', 0.06); updateLobby(); updatePadHelp();
+  if (pads[0].id !== null || pads[1].id !== null) toast(pads.map((P, k) => `P${k + 1}: ${P.id === null ? 'keyboard' : 'controller ' + (padOrder.get(P.idx) + 1)}`).join(' · '));
+}
+// ---- controller set-up: press each control when asked (one pad at a time; a second one waits its turn)
 const SETUP_STEPS = [
   ['left', 'STEER LEFT', 'push the left stick (or D-pad) LEFT'],
   ['right', 'STEER RIGHT', 'push the left stick (or D-pad) RIGHT'],
@@ -940,46 +1051,69 @@ const SETUP_STEPS = [
   ['pause', 'PAUSE', '+ / Start / Menu'],
   ['reset', 'BACK ON THE ROAD', '− / Back / Select / View'],
 ];
-let padSetup = null;
-function startPadSetup(g0) {
-  const g = g0 || padList().find(g => g.index === pad.idx);
+let padSetup = null; const setupQueue = [];
+function startPadSetup(P = pad, g0) {
+  const g = g0 || padOf(P);
   if (!g) { toast('Plug in a controller and press a button first'); return; }
+  if (padSetup) { if (padSetup.P !== P && !setupQueue.includes(P)) setupQueue.push(P); return; }
   if ((state === 'race' || state === 'countdown') && !paused) onPress('p');
-  padSetup = { step: 0, map: { mute: [] }, rest: null, wait: true, t: performance.now(), last: null };
+  padSetup = { P, step: 0, map: { mute: [] }, rest: null, wait: true, t: performance.now(), last: null };
   document.getElementById('padsetup').classList.remove('hidden');
   showSetupStep();
 }
 function showSetupStep() {
-  const [, name, hint] = SETUP_STEPS[padSetup.step];
-  document.getElementById('psStep').textContent = `${padSetup.step + 1} / ${SETUP_STEPS.length}`;
+  const [, name, hint] = SETUP_STEPS[padSetup.step], P = padSetup.P, both = TWO || state === 'lobby' || pads[1].id !== null;
+  document.getElementById('psStep').textContent = (both ? `FOR P${P.slot + 1} (${SLOT_NAME[P.slot].toUpperCase()}) · ` : '') + `${padSetup.step + 1} / ${SETUP_STEPS.length}`;
+  document.getElementById('psStep').style.color = both ? (P.slot ? '#4fe07a' : '#ff9a2e') : '';
   document.getElementById('psName').textContent = name;
-  document.getElementById('psHint').textContent = hint;
+  document.getElementById('psHint').textContent = hint + (both ? ` · on the P${P.slot + 1} controller` : '');
 }
 function endPadSetup(save) {
-  const g = padList().find(g => g.index === pad.idx);
+  const P = padSetup.P, g = padOf(P);
   if (save && g) {
     const m = padSetup.map;
-    localStorage.setItem(padKey(g), JSON.stringify(m)); pad.map = m; toast('Controller buttons saved'); updatePadHelp(g);
+    localStorage.setItem(padKey(g), JSON.stringify(m));
+    for (const Q of pads) if (Q.id === g.id) Q.map = m;   // two of the same controller share one set-up
+    toast(pads[1].id !== null || TWO ? `P${P.slot + 1} controller buttons saved` : 'Controller buttons saved'); updatePadHelp();
   }
   padSetup = null; document.getElementById('padsetup').classList.add('hidden');
-  if (g) { const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5; }
+  if (g) { const st = padRead(g, P); for (const k of PAD_ACTIONS) P.prev[k] = st[k] > 0.5; }
+  const next = setupQueue.shift(); if (next && next.id !== null) startPadSetup(next);
 }
 function padSetupStep(g) {
   const S = padSetup, axes = [...g.axes], btn = g.buttons.map(b => b.pressed || b.value > 0.5);
   // wait until everything is let go (and the last thing pressed is back), then remember where the axes rest
   if (S.wait) {
-    const lastHeld = S.last && S.last.t === 'a' && (axes[S.last.i] - S.last.r) * S.last.s > 0.4;
+    const lastHeld = S.last && (S.last.t === 'a' ? (axes[S.last.i] - S.last.r) * S.last.s > 0.4 : S.last.t === 'h' && bindVal(g, S.last, S.P) > 0);
     if (btn.some(Boolean) || lastHeld) { S.t = performance.now(); return; }
     if (performance.now() - S.t < 300) return;
-    S.wait = false; S.rest = axes.map(v => Math.abs(v) < 0.3 ? 0 : v); return;
+    S.wait = false; S.rest = axes.map(v => Math.abs(v) < 0.3 ? 0 : v);
+    // a hat: rests out of the -1..1 range (about 1.29)
+    S.hat = axes.map(v => Math.abs(v) > 1.1); S.prevAx = axes.slice(); S.jump = axes.map(() => false); S.stable = axes.map(() => 0);
+    return;
   }
+  // ...or one that jumps straight from rest onto one of the eight hat values and sits there (a stick slides)
+  axes.forEach((v, i) => {
+    const p = S.prevAx[i], k = hatIdx(v);
+    if (Math.abs(v - p) < 0.01) S.stable[i]++;
+    else { S.stable[i] = 0; S.jump[i] = Math.abs(p - S.rest[i]) < 0.03 && Math.abs(v - p) >= 0.12 && k >= 0 && Math.abs(v - (-1 + k * HAT_STEP)) < 0.02; }
+  });
+  S.prevAx = axes;
   let bd = null;
   const bi = btn.findIndex(Boolean);
   if (bi >= 0) bd = B(bi);
-  else {
+  if (!bd) {   // a hat axis: any move off rest counts, bound to the exact value it shows
+    const i = axes.findIndex((v, i) => S.hat[i] && Math.abs(v - S.rest[i]) > 0.1 && hatIdx(v) >= 0);
+    if (i >= 0) bd = HAT(i, -1 + hatIdx(axes[i]) * HAT_STEP, 1);
+  }
+  if (!bd) {   // a stick or analog trigger: more than 0.6 from rest
     let best = -1, bv = 0.6;
-    axes.forEach((v, i) => { const d = Math.abs(v - S.rest[i]); if (d > bv) { bv = d; best = i; } });
+    axes.forEach((v, i) => { const d = Math.abs(v - S.rest[i]); if (!S.hat[i] && d > bv) { bv = d; best = i; } });
     if (best >= 0) bd = AX(best, S.rest[best], Math.sign(axes[best] - S.rest[best]));
+  }
+  if (!bd) {   // a hat that rests inside -1..1: a discrete jump that has held still for a few polls
+    const i = axes.findIndex((v, i) => !S.hat[i] && S.jump[i] && S.stable[i] >= 2 && hatIdx(S.rest[i]) < 0 && Math.abs(v - S.rest[i]) > 0.1);
+    if (i >= 0) bd = HAT(i, -1 + hatIdx(axes[i]) * HAT_STEP, 0);
   }
   if (!bd) return;
   const key = SETUP_STEPS[S.step][0];
@@ -987,52 +1121,121 @@ function padSetupStep(g) {
     S.map.steer = { i: bd.i, r: 0, s: bd.s }; S.map.left = []; S.map.right = [];   // same stick both ways: analog steering
   } else S.map[key] = [bd];
   tone(660 + S.step * 40, 0.08, 'square', 0.06);
-  toast(`${SETUP_STEPS[S.step][1]} → ${bd.t === 'b' ? 'button ' + bd.i : 'stick/axis ' + bd.i + (bd.s < 0 ? ' −' : ' +')}`, 1200);
+  toast(`${SETUP_STEPS[S.step][1]} → ${bd.t === 'b' ? 'button ' + bd.i : bd.t === 'h' ? 'D-pad (hat axis ' + bd.i + ' = ' + bd.v.toFixed(2) + ')' : 'stick/axis ' + bd.i + (bd.s < 0 ? ' −' : ' +')}`, 1200);
   S.step++; S.wait = true; S.last = bd; S.t = performance.now();
   if (S.step >= SETUP_STEPS.length) endPadSetup(true); else showSetupStep();
 }
-document.getElementById('padSetupBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); startPadSetup(); });
-document.getElementById('psCancel').addEventListener('click', () => endPadSetup(false));
+document.getElementById('padSetupBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); startPadSetup(pad.id !== null ? pad : pads[1]); });
+document.getElementById('padSetup2Btn').addEventListener('click', e => { e.stopPropagation(); initAudio(); startPadSetup(pads[1]); });
+document.getElementById('psCancel').addEventListener('click', () => { if (padSetup) endPadSetup(false); });
 document.getElementById('psReset').addEventListener('click', () => {
-  const g = padList().find(g => g.index === pad.idx); if (g) { localStorage.removeItem(padKey(g)); pad.map = padMapFor(g); updatePadHelp(g); }
+  if (!padSetup) return;
+  const P = padSetup.P, g = padOf(P);
+  if (g) { localStorage.removeItem(padKey(g)); for (const Q of pads) if (Q.id === g.id) Q.map = padMapFor(g); updatePadHelp(); }
   endPadSetup(false); toast('Back to the default buttons');
 });
 addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSetup(false); });
-addEventListener('touchstart', () => { pad.used = false; }, { passive: true });
+addEventListener('touchstart', () => { for (const P of pads) P.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', () => { if (paused) onPress('p'); });
 document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
 document.getElementById('againBtn').onclick = () => { initAudio(); startRace(); };
 
-function startRace() {
-  document.getElementById('title').classList.add('hidden');
-  document.getElementById('finish').classList.add('hidden');
+// ---- modes: the title picks 1 or 2 players; 2 goes through the "who's driving" screen (state 'lobby')
+let titleSel = 0;
+function setTitleSel(k) {
+  titleSel = TOUCH ? 0 : k;
+  document.getElementById('startBtn').classList.toggle('sel', titleSel === 0);
+  document.getElementById('twoBtn').classList.toggle('sel', titleSel === 1);
+}
+function startRace(two = TWO) {
+  for (const id of ['title', 'finish', 'lobby']) document.getElementById(id).classList.add('hidden');
+  if (TOUCH) two = false;   // no split screen on phones
+  if (two !== TWO) { TWO = two; applyMode(); }
   newRace(); state = 'countdown';
 }
+function openLobby() {
+  if (TOUCH) return;
+  state = 'lobby'; for (const P of pads) P.joined = false;
+  document.getElementById('title').classList.add('hidden'); document.getElementById('lobby').classList.remove('hidden');
+  updateLobby();
+}
+function closeLobby() {
+  state = 'title'; document.getElementById('lobby').classList.add('hidden'); document.getElementById('title').classList.remove('hidden');
+}
+// back to the title from the results (and back to 1-player)
+function goTitle() {
+  document.getElementById('finish').classList.add('hidden');
+  if (TWO) { TWO = false; applyMode(); }
+  newRace(); state = 'title'; setTitleSel(0);
+  document.getElementById('title').classList.remove('hidden');
+}
+function updateLobby() {
+  pads.forEach((P, k) => {
+    const el = document.getElementById('lp' + (k + 1)), g = padOf(P);
+    el.className = 'pad' + (g ? P.joined ? ' in' : ' on' : '');
+    el.innerHTML = g ? `🎮 Controller ${padOrder.has(P.idx) ? padOrder.get(P.idx) + 1 : ''}: ${g.id.replace(/\(.*?\)/g, '').trim().slice(0, 40) || 'gamepad'}${P.joined ? ' · IN! (A again to go)' : ' · press A to join'}`
+      + ` <button class="small" data-setup="${k}">SET UP BUTTONS</button>` : 'No controller: keyboard (or press a button on a controller)';
+  });
+  document.querySelectorAll('#lobby [data-setup]').forEach(b => b.onclick = e => { e.stopPropagation(); initAudio(); startPadSetup(pads[+b.dataset.setup]); });
+}
+function toggleMute() {
+  muted = !muted; if (master) master.gain.value = muted ? 0 : 0.45; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
+  document.getElementById('tbMute').textContent = muted ? '🔇' : '🔊';
+}
+document.getElementById('twoBtn').onclick = () => { initAudio(); openLobby(); };
+document.getElementById('lobbyGo').onclick = () => { initAudio(); startRace(true); };
+document.getElementById('lobbyBack').onclick = () => closeLobby();
+document.getElementById('menuBtn').onclick = () => goTitle();
 function onPress(k) {
-  if (k === 'enter' && (state === 'title' || state === 'finished')) { startRace(); return; }
-  if (k === 'm') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.45; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); document.getElementById('tbMute').textContent = muted ? '🔇' : '🔊'; }
+  if (state === 'title') {
+    if (k === 'enter') { if (titleSel === 1 && !TOUCH) openLobby(); else startRace(false); return; }
+    if (k === '1') { startRace(false); return; }
+    if (k === '2' && !TOUCH) { openLobby(); return; }
+    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(k === 'arrowright' ? 1 : 0);
+  } else if (state === 'lobby') {
+    if (padSetup) return;
+    if (k === 'enter') { startRace(true); return; }
+    if (k === 'escape') { closeLobby(); return; }
+    if (k === 'tab') swapPads();
+  } else if (state === 'finished') {
+    if (k === 'enter') { startRace(); return; }
+    if (k === 'escape' && !TOUCH && !padSetup) { goTitle(); return; }
+  }
+  if ((k === 'm' && !TWO) || k === 'n') toggleMute();
   if (state !== 'race' && state !== 'countdown') return;
   if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); }
   if (paused) return;
-  if (k === 'y') yock();
-  if (k === 'h') horn();
-  if (k === 'r' && state === 'race') resetToRoad(player, 'Back on the road, Dezzie');
-}
-function yock() {
-  if (bubble && bubble.t > 2.2) return;
-  bubble = { text: 'Some yock there boys!', t: 2.8 };
-  player.arm = 2.8; stats.yocks++;
-  say('Some yock there boys!');
-  tone(220, 0.12, 'square', 0.08, 330); setTimeout(() => tone(330, 0.15, 'square', 0.08, 440), 120);
-  for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - player.x, p.y - player.y) < 500) {
-    p.jump = 0.6; p.wait = 1.2; if (Math.random() < 0.5) p.say = { text: pick(STARTLED), t: 1.8 };
+  const p1 = humans[0], p2 = TWO ? humans[1] : null;
+  if (!TWO) {
+    if (k === 'y') yock(p1);
+    if (k === 'h') horn(p1);
+  } else {
+    if (k === 'q' || k === 'y') yock(p1);
+    if (k === 'e' || k === 'h') horn(p1);
+    if (k === 'code:Comma') yock(p2);
+    if (k === 'code:KeyM') horn(p2);
+    if (k === 'code:KeyL' && state === 'race') resetHuman(p2);
   }
-  for (const c of cars) if (!c.player && Math.hypot(c.x - player.x, c.y - player.y) < 450) c.wobble = 1.2;
+  if (k === 'r' && state === 'race') resetHuman(p1);
 }
-function horn() {
-  tone(392, 0.35, 'square', 0.1); tone(494, 0.35, 'square', 0.08);
-  for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - player.x, p.y - player.y) < 420) p.flee = 2;
-  for (const s of sheep) if (s.state === 'walk' && Math.hypot(s.x - player.x, s.y - player.y) < 420) { s.tx = s.x + (s.x - player.x) * 1.5; s.ty = s.y + (s.y - player.y) * 1.5; s.wait = 0; }
+function resetHuman(h) { resetToRoad(h, `Back on the road, ${h.who.nick}`); }
+function yock(h = player) {
+  if (h.bubble && h.bubble.t > 2.2) return;
+  h.bubble = { text: h.who.yock, t: 2.8 };
+  h.arm = 2.8; h.stats.yocks++;
+  say(h.who.yock, h.who.pitch);
+  const f = h.pi ? 1.2 : 1;
+  tone(220 * f, 0.12, 'square', 0.08, 330 * f); setTimeout(() => tone(330 * f, 0.15, 'square', 0.08, 440 * f), 120);
+  for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - h.x, p.y - h.y) < 500) {
+    p.jump = 0.6; p.wait = 1.2; if (Math.random() < 0.5) p.say = { text: pick(h.who.startled), t: 1.8 };
+  }
+  for (const c of cars) if (!c.player && Math.hypot(c.x - h.x, c.y - h.y) < 450) c.wobble = 1.2;
+}
+function horn(h = player) {
+  if (h.pi) { tone(330, 0.4, 'square', 0.1); tone(415, 0.4, 'square', 0.08); }   // the van's horn is a bit lower
+  else { tone(392, 0.35, 'square', 0.1); tone(494, 0.35, 'square', 0.08); }
+  for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - h.x, p.y - h.y) < 420) { p.flee = 2; p.fleeC = h; }
+  for (const s of sheep) if (s.state === 'walk' && Math.hypot(s.x - h.x, s.y - h.y) < 420) { s.tx = s.x + (s.x - h.x) * 1.5; s.ty = s.y + (s.y - h.y) * 1.5; s.wait = 0; }
 }
 function resetToRoad(c, msg) {
   const [i] = nearestIdx(c.x, c.y, c.idx), p = T[i];
@@ -1061,7 +1264,8 @@ function aiInput(c) {
   if (c.wobble > 0) desired += Math.sin(now * 0.02) * 0.6;
   const diff = wrapA(desired - c.angle);
   let mc = 0; for (let k = 2; k < 26; k += 2) mc = Math.max(mc, T[(c.idx + k) % N].curv);
-  const gap = player.prog - c.prog;
+  let lead = -Infinity; for (const h of humans) lead = Math.max(lead, h.prog);
+  const gap = lead - c.prog;
   const rubber = clamp(1 + gap / N * 0.9, 0.88, 1.1);
   // corner speed: the fastest it can go round the tightest bend ahead with a bit of lock in hand (yaw rate = speed x curvature)
   const corner = Math.max(c.maxSpeed * 0.35, AI_CORNER * c.turn / Math.max(mc, 1e-6));
@@ -1149,7 +1353,7 @@ function updateCar(c, inp, dt) {
   // river
   if (inRiver(c.x, c.y, -10)) {
     c.sunk = 1.3; puff(c.x, c.y, 30, '#bfe3ff', 200, 7, 0.9, 300, 'drop'); noise(0.6, 0.35, 500);
-    if (c.player) { stats.swims++; banner = { text: 'DEZZIE\'S IN THE FOYLE!', sub: 'Glug glug glug', t: 2 }; }
+    if (c.player) { c.stats.swims++; c.banner = { text: c.who.nick.toUpperCase() + '\'S IN THE FOYLE!', sub: 'Glug glug glug', t: 2 }; }
     return;
   }
   // buildings, barricades & trees
@@ -1164,7 +1368,7 @@ function updateCar(c, inp, dt) {
     const dx = c.x - w.x, dy = c.y - w.y, d = Math.hypot(dx, dy), m = w.r + c.r;
     if (d < m && d > 0.01) {
       c.x = w.x + dx / d * m; c.y = w.y + dy / d * m; bounce(c, dx / d, dy / d, null);
-      if (w.mooT <= 0) { w.mooT = 1.5; addText(w.x, w.y - 40, 'MOO.', '#fff', 34); tone(140, 0.6, 'sawtooth', 0.12, 110); if (c.player) stats.cows++; }
+      if (w.mooT <= 0) { w.mooT = 1.5; addText(w.x, w.y - 40, 'MOO.', '#fff', 34); tone(140, 0.6, 'sawtooth', 0.12, 110); if (c.player) c.stats.cows++; }
     }
   }
   // potholes
@@ -1173,7 +1377,7 @@ function updateCar(c, inp, dt) {
       c.potCd = 0.6; c.speed *= 0.95; c.angle += rand(-0.04, 0.04);   // just a jolt: a little speed, barely any swerve
       puff(ph.x, ph.y, 10, 'rgba(90,80,70,.7)', 120, 6, 0.6);
       if (c.player) {
-        stats.potholes++; shake = 5; buzz(15); tone(90, 0.25, 'square', 0.15, 50); tone(600, 0.25, 'sine', 0.06, 1200);
+        c.stats.potholes++; c.shake = 5; buzz(15, c); tone(90, 0.25, 'square', 0.15, 50); tone(600, 0.25, 'sine', 0.06, 1200);
         addText(c.x, c.y - 50, pick(['POTHOLE!', 'COUNCIL!!', 'Me suspension!', 'Ooft!', 'Bring back the Celtic Tiger!']), '#ffd400', 34);
       }
       break;
@@ -1214,7 +1418,7 @@ function bounce(c, nx, ny, msg) {
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
     if (-vn > 125) {
       puff(c.x - nx * c.r, c.y - ny * c.r, 12, '#ddd', 150, 5, 0.5);
-      if (c.player) { shake = Math.min(25, -vn / 12.5); noise(0.25, 0.35, 300); buzz(40); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
+      if (c.player) { c.shake = Math.min(25, -vn / 12.5); noise(0.25, 0.35, 300); buzz(40, c); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
     }
   }
 }
@@ -1232,7 +1436,8 @@ function carCollisions() {
         for (const c of [a, b]) c.speed = c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle);
         if (-rv > 100 && (a.player || b.player)) {
           const other = a.player ? b : a;
-          shake = 12; noise(0.2, 0.3, 400);
+          for (const c of [a, b]) if (c.player) c.shake = 12;
+          noise(0.2, 0.3, 400);
           addText((a.x + b.x) / 2, (a.y + b.y) / 2 - 40, pick(['CLATTER!', 'Rubbin\' is racin\'!', other.name + ' raging!', 'SCRAPE!']), '#ff9a2e', 28);
         }
       }
@@ -1253,7 +1458,7 @@ function updatePeds(dt) {
       if (p.wait > 0) { p.wait -= dt; }
       else {
         let tx = p.tx, ty = p.ty, sp = p.speed;
-        if (p.flee > 0) { p.flee -= dt; sp *= 2.6; tx = p.x + (p.x - player.x); ty = p.y + (p.y - player.y); }
+        if (p.flee > 0) { p.flee -= dt; sp *= 2.6; const fc = p.fleeC || player; tx = p.x + (p.x - fc.x); ty = p.y + (p.y - fc.y); }
         const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
         if (d < 6 && p.flee <= 0) { newPedTarget(p); p.wait = Math.random() < 0.3 ? rand(0.5, 3) : 0; }
         else if (d > 0.1) { p.x += dx / d * sp * dt; p.y += dy / d * sp * dt; p.t += dt * sp / 40; p.dir = dx >= 0 ? 1 : -1; }
@@ -1275,7 +1480,7 @@ function updatePeds(dt) {
       }
     } else if (p.state === 'down') {
       p.downT -= dt;
-      if (p.downT <= 0) { p.state = 'walk'; p.rot = 0; p.say = { text: pick(COMPLAINTS), t: 2.4 }; p.wait = 1.4; p.angry = 1.4; const [i] = nearestIdx(p.x, p.y, p.idx); p.idx = i; newPedTarget(p); }
+      if (p.downT <= 0) { p.state = 'walk'; p.rot = 0; p.say = { text: pick(p.hitBy && p.hitBy.who ? p.hitBy.who.complaints : COMPLAINTS), t: 2.4 }; p.wait = 1.4; p.angry = 1.4; const [i] = nearestIdx(p.x, p.y, p.idx); p.idx = i; newPedTarget(p); }
     }
     if (p.angry > 0) p.angry -= dt;
   }
@@ -1283,14 +1488,15 @@ function updatePeds(dt) {
 function launchPed(p, c, sp) {
   const a = Math.atan2(c.vy, c.vx) + rand(-0.6, 0.6), f = sp * 1.5 + 120;   // (sp is half what it used to be: same flight as ever)
   p.state = 'fly'; p.vx = Math.cos(a) * f; p.vy = Math.sin(a) * f; p.vz = 380 + sp * 0.9; p.z = 1; p.spin = rand(-14, 14); p.say = null;
-  c.speed *= 0.93;
+  c.speed *= 0.93; p.hitBy = c;
   puff(p.x, p.y, 8, '#fff6a0', 160, 4, 0.6, 0, 'star');
   if (c.player) {
-    stats.skittled++; shake = 8; buzz(20); c.boost = Math.min(1, c.boost + 0.2);
+    const stats = c.stats;
+    stats.skittled++; c.shake = 8; buzz(20, c); c.boost = Math.min(1, c.boost + 0.2);
     tone(300, 0.35, 'square', 0.1, 1200); noise(0.15, 0.3, 1200);
     addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!', 'STRIKE!', 'POW!', 'Hup ye go!', 'WHEEE!']), '#ff5050', 36);
     if (stats.skittled % 5 === 0) addText(p.x, p.y - 80, stats.skittled + ' SKITTLED! PENSION BOOST REFILL', '#ffd400', 26, 2);
-    if (!quip && !bubble && Math.random() < 0.45) quip = { text: pick(DEZ_QUIPS), t: 1.8 };
+    if (!c.quip && !c.bubble && Math.random() < 0.45) c.quip = { text: pick(c.who.quips), t: 1.8 };
   } else if (Math.random() < 0.5) addText(p.x, p.y - 40, c.name + ' got one!', '#ffffff', 22);
 }
 
@@ -1313,7 +1519,7 @@ function updateSheep(dt) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9);
-          if (c.player) { stats.sheep++; addText(s.x, s.y - 40, pick(['BAAAA!', 'Mutton!', 'Woolly bully!', 'BAA-BOOM!']), '#fff', 34); tone(500, 0.4, 'sawtooth', 0.08, 380); }
+          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(['BAAAA!', 'Mutton!', 'Woolly bully!', 'BAA-BOOM!']), '#fff', 34); tone(500, 0.4, 'sawtooth', 0.08, 380); }
         }
         break;
       }
@@ -1341,7 +1547,11 @@ function updateProgress(c, dt) {
   c.wrongT = along < -75 ? c.wrongT + dt : 0;
   if (!c.finished && c.prog >= LAPS * N) {
     c.finished = true; c.finishTime = raceTime;
-    if (c.player) { finishDelay = 2.2; banner = { text: 'CHEQUERED FLAG!', sub: 'Dezzie\'s home!', t: 2.2 }; tone(523, 0.2); setTimeout(() => tone(659, 0.2), 180); setTimeout(() => tone(784, 0.4), 360); }
+    if (c.player) {
+      c.banner = { text: 'CHEQUERED FLAG!', sub: c.who.home, t: 2.2 };
+      // 2-player: the results come up when both are home, or 40 s after the first one (no waiting all night)
+      if (!TWO || humans.every(h => h.finished)) { finishDelay = 2.2; lateT = 0; } else lateT = 40;
+      tone(523, 0.2); setTimeout(() => tone(659, 0.2), 180); setTimeout(() => tone(784, 0.4), 360); }
   }
 }
 function standings() {
@@ -1352,7 +1562,31 @@ function standings() {
   });
 }
 
-let lastLap = 1;
+// what a human is pressing. 1-player: arrows or WASD, either Shift, touch, and either controller (as ever).
+// 2-player: P1 = WASD, left Shift, Space + controller 1; P2 = arrows, right Shift or /, . (or right Ctrl) + controller 2.
+function humanInput(c) {
+  if (!TWO) {
+    const P = pads[1].id !== null && (pads[1].up || pads[1].down || pads[1].steer || pads[1].hand || pads[1].boost) ? pads[1] : pad;
+    const kUp = keys.arrowup || keys.w || (TOUCH && keys.shift), kDown = keys.arrowdown || keys.s;
+    return {
+      up: kUp || P.up > 0, down: kDown || P.down > 0, hand: keys[' '] || P.hand, boost: keys.shift || P.boost,
+      steer: clamp(((keys.arrowright || keys.d) ? 1 : 0) - ((keys.arrowleft || keys.a) ? 1 : 0) + touchSteer + P.steer, -1, 1),
+      // how far the pedals are pressed (analog triggers); keys and touch are always all the way
+      upAmt: kUp ? 1 : P.up, downAmt: kDown ? 1 : P.down,
+    };
+  }
+  const P = pads[c.pi], two = c.pi === 1;
+  const kUp = two ? keys.arrowup : keys.w, kDown = two ? keys.arrowdown : keys.s;
+  const kL = two ? keys.arrowleft : keys.a, kR = two ? keys.arrowright : keys.d;
+  const hand = two ? keys['code:Period'] || keys['code:ControlRight'] : keys[' '];
+  const boost = two ? keys['code:ShiftRight'] || keys['code:Slash'] : keys['code:ShiftLeft'];
+  return { up: kUp || P.up > 0, down: kDown || P.down > 0, hand: hand || P.hand, boost: boost || P.boost,
+    steer: clamp((kR ? 1 : 0) - (kL ? 1 : 0) + P.steer, -1, 1), upAmt: kUp ? 1 : P.up, downAmt: kDown ? 1 : P.down };
+}
+function wantsGo(c) {
+  if (!TWO) return keys.arrowup || keys.w || pad.up > 0.5 || pads[1].up > 0.5;
+  return (c.pi ? keys.arrowup : keys.w) || pads[c.pi].up > 0.5;
+}
 function update(dt) {
   now += dt * 1000;
   if (state === 'countdown') {
@@ -1360,7 +1594,7 @@ function update(dt) {
     countdown -= dt;
     const after = Math.ceil(countdown);
     if (after !== before && after > 0) tone(440, 0.18, 'square', 0.12);
-    if (countdown <= 0) { state = 'race'; tone(880, 0.45, 'square', 0.14); banner = { text: 'AWAY YE GO!', sub: '', t: 1.2 }; lastLap = 1; }
+    if (countdown <= 0) { state = 'race'; tone(880, 0.45, 'square', 0.14); for (const h of humans) { h.banner = { text: 'AWAY YE GO!', sub: '', t: 1.2 }; h.lastLap = 1; } }
   }
   if (state === 'race' || state === 'finished') {
     if (state === 'race') raceTime += dt;
@@ -1368,29 +1602,24 @@ function update(dt) {
       let inp;
       if (c.player) {
         if (c.finished) inp = { up: false, down: true, steer: 0, hand: false, boost: false };
-        else {
-          const kUp = keys.arrowup || keys.w || (TOUCH && keys.shift), kDown = keys.arrowdown || keys.s;
-          inp = {
-            up: kUp || pad.up > 0, down: kDown || pad.down > 0, hand: keys[' '] || pad.hand, boost: keys.shift || pad.boost,
-            steer: clamp(((keys.arrowright || keys.d) ? 1 : 0) - ((keys.arrowleft || keys.a) ? 1 : 0) + touchSteer + pad.steer, -1, 1),
-            // how far the pedals are pressed (analog triggers); keys and touch are always all the way
-            upAmt: kUp ? 1 : pad.up, downAmt: kDown ? 1 : pad.down,
-          };
-        }
+        else inp = humanInput(c);
       } else inp = aiInput(c);
       updateCar(c, inp, dt);
       updateProgress(c, dt);
     }
     carCollisions();
     if (finishDelay > 0) { finishDelay -= dt; if (finishDelay <= 0) showFinish(); }
-    const lap = clamp(Math.floor(player.prog / N) + 1, 1, LAPS);
-    if (lap !== lastLap && !player.finished) { lastLap = lap; banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? 'Give it socks, Dezzie' : '', t: 1.8 }; tone(660, 0.15); }
-    const v = T[player.idx].vil;
-    if (v !== lastVillage) {
-      if (v >= 0 && lastVillage !== -2) banner = { text: 'WELCOME TO ' + VILLAGES[v].name, sub: VILLAGES[v].tag, t: 2 };
-      lastVillage = v;
+    if (lateT > 0 && state === 'race') { lateT -= dt; if (lateT <= 0 && finishDelay <= 0) showFinish(); }
+    for (const h of humans) {
+      const lap = clamp(Math.floor(h.prog / N) + 1, 1, LAPS);
+      if (lap !== h.lastLap && !h.finished) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? h.who.socks : '', t: 1.8 }; tone(660, 0.15); }
+      const v = T[h.idx].vil;
+      if (v !== h.lastVillage) {
+        if (v >= 0 && h.lastVillage !== -2) h.banner = { text: 'WELCOME TO ' + VILLAGES[v].name, sub: VILLAGES[v].tag, t: 2 };
+        h.lastVillage = v;
+      }
+      if (wantsGo(h) && Math.abs(h.speed) < 25 && state === 'race') h.hintT += dt; else h.hintT = 0;
     }
-    if ((keys.arrowup || keys.w || pad.up > 0.5) && Math.abs(player.speed) < 25 && state === 'race') hintT += dt; else hintT = 0;
   }
   updatePeds(dt); updateSheep(dt); updateCows(dt);
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0, p.z + p.vz * dt); p.vz -= (p.grav || 0) * dt; p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt); p.life -= dt; p.rot += dt * 4; }
@@ -1399,30 +1628,53 @@ function update(dt) {
   texts = texts.filter(t => t.life > 0);
   for (const s of skids) s.life -= dt;
   if (skids.length && skids[0].life <= 0) skids = skids.filter(s => s.life > 0);
-  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
-  if (bubble) { bubble.t -= dt; if (bubble.t <= 0) bubble = null; }
-  if (quip) { quip.t -= dt; if (quip.t <= 0) quip = null; }
-  shake *= Math.pow(0.02, dt);
-  // engine
+  for (const h of humans) {
+    if (h.banner) { h.banner.t -= dt; if (h.banner.t <= 0) h.banner = null; }
+    if (h.bubble) { h.bubble.t -= dt; if (h.bubble.t <= 0) h.bubble = null; }
+    if (h.quip) { h.quip.t -= dt; if (h.quip.t <= 0) h.quip = null; }
+    h.shake *= Math.pow(0.02, dt);
+  }
+  // engine (one engine note: whichever human is revving harder)
   if (AC && engOsc) {
     const t = AC.currentTime, racing = state === 'race' || state === 'countdown' || state === 'finished';
-    const rev = Math.abs(player.speed) / player.maxSpeed, gear = (rev * 4) % 1;
-    engOsc.frequency.setTargetAtTime(48 + gear * 70 + rev * 60 + (player.boosting ? 40 : 0), t, 0.05);
+    let h = player; for (const o of humans) if (Math.abs(o.speed) / o.maxSpeed > Math.abs(h.speed) / h.maxSpeed) h = o;
+    const rev = Math.abs(h.speed) / h.maxSpeed, gear = (rev * 4) % 1;
+    engOsc.frequency.setTargetAtTime(48 + gear * 70 + rev * 60 + (h.boosting ? 40 : 0), t, 0.05);
     engFilt.frequency.setTargetAtTime(350 + rev * 900, t, 0.1);
     engGain.gain.setTargetAtTime(racing && !paused ? 0.05 + rev * 0.04 : 0, t, 0.1);
   }
 }
 
 function showFinish() {
-  state = 'finished';
+  state = 'finished'; lateT = 0;
   const st = standings(), pos = st.indexOf(player);
+  const fmt = c => c.finished ? fmtTime(c.finishTime) : 'still on the road';
+  if (TWO) { showFinish2(st, fmt); return; }
   const lines = ['DEZZIE WINS! Pints in Carrigans are on him.', 'SECOND! Not bad for a man of 84.', 'THIRD. Must\'ve been the potholes.', 'LAST. Beaten by a tractor. Shocking stuff.'];
   document.getElementById('finTitle').textContent = pos === 0 ? 'CHAMPION O\' THE FOYLE!' : 'FINISHED ' + ORD[pos].toUpperCase();
   document.getElementById('finSub').textContent = lines[pos];
-  const fmt = c => c.finished ? fmtTime(c.finishTime) : 'still on the road';
+  const stats = player.stats;
   let html = '<table>' + st.map((c, i) => `<tr class="${c.player ? 'me' : ''}"><td>${ORD[i]}</td><td>${c.player ? 'Dezzie Rodgers' : c.name}</td><td>${fmt(c)}</td></tr>`).join('') + '</table><br>';
   html += `Pedestrians skittled: <b>${stats.skittled}</b> &nbsp;·&nbsp; Sheep launched: <b>${stats.sheep}</b> &nbsp;·&nbsp; Potholes found: <b>${stats.potholes}</b><br>`;
   html += `"Some yock there boys" said: <b>${stats.yocks}</b> times &nbsp;·&nbsp; Cows argued with: <b>${stats.cows}</b> &nbsp;·&nbsp; Swims in the Foyle: <b>${stats.swims}</b>`;
+  document.getElementById('finResults').innerHTML = html;
+  document.getElementById('finish').classList.remove('hidden');
+}
+// head to head: who beat whom, the full order, and both players' stats side by side
+function showFinish2(st, fmt) {
+  const [a, b] = humans, pa = st.indexOf(a), pb = st.indexOf(b), win = pa < pb ? a : b, lose = win === a ? b : a;
+  document.getElementById('finTitle').textContent = `${win.who.nick.toUpperCase()} BEATS ${lose.who.nick.toUpperCase()}!`;
+  let sub = win === a ? 'Pension lifted, post beaten. Pints in Carrigans are on Dezzie.' : 'Delivered first class. Dezzie can sign for second.';
+  if (st.indexOf(win) === 0) sub += ` And ${win.who.nick} won the whole Grand Prix!`;
+  else sub += ` Mind you, ${st[0].name}${st[0].type === 'tractor' ? '\'s tractor' : ''} beat the pair of them.`;
+  if (!lose.finished) sub += ` ${lose.who.nick} is still out on the road somewhere.`;
+  document.getElementById('finSub').textContent = sub;
+  let html = '<table>' + st.map((c, i) => `<tr class="${c === a ? 'me' : c === b ? 'me2' : ''}"><td>${ORD[i]}</td><td>${c.player ? `P${c.pi + 1} ${c.who.full}` : c.name}</td><td>${fmt(c)}</td></tr>`).join('') + '</table><br>';
+  const row = (label, f) => `<tr><td>${label}</td><td class="me">${f(a)}</td><td class="me2">${f(b)}</td></tr>`;
+  html += '<table class="vs"><tr><td></td><td class="me">DEZZIE</td><td class="me2">NUALA</td></tr>'
+    + row('Finished', c => ORD[st.indexOf(c)] + (c.finished ? ' · ' + fmtTime(c.finishTime) : ' (DNF)'))
+    + row('Pedestrians skittled', c => c.stats.skittled) + row('Sheep launched', c => c.stats.sheep) + row('Potholes found', c => c.stats.potholes)
+    + row('Shouts out the window', c => c.stats.yocks) + row('Cows argued with', c => c.stats.cows) + row('Swims in the Foyle', c => c.stats.swims) + '</table>';
   document.getElementById('finResults').innerHTML = html;
   document.getElementById('finish').classList.remove('hidden');
 }
@@ -1449,22 +1701,30 @@ function speechBubble(sx, sy, text, size, bg = '#fff', fg = '#111', border = '#1
 // minimap bounds
 const MB = (() => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of T) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x0: x0 - 600, y0: y0 - 600, x1: x1 + 600, y1: y1 + 600, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }; })();
 
-function drawHUD() {
-  const st = standings(), pos = st.indexOf(player);
-  const lap = clamp(Math.floor(player.prog / N) + 1, 1, LAPS);
+// the HUD for one human (1-player: Dezzie, full screen; 2-player: drawn once per half, scaled down, W/H = that half)
+function drawHUD(c = player) {
+  const st = standings(), pos = st.indexOf(c), stats = c.stats;
+  const lap = clamp(Math.floor(c.prog / N) + 1, 1, LAPS);
+  const padUsed = TWO ? pads[c.pi].used : pad.used || pads[1].used;
   ctx.textAlign = 'left';
-  if (TOUCH) { drawTouchHUD(st, pos, lap); return; }
+  if (TOUCH) { drawTouchHUD(c, st, pos, lap); return; }
   // left panel
   ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(12, 12, 230, 132, 12); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 34px Impact, sans-serif'; ctx.fillText(`${ORD[pos]}`, 26, 52);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Impact, sans-serif'; ctx.fillText(`/ 4`, 26 + ctx.measureText(ORD[pos]).width * 1.9, 52);
-  ctx.font = 'bold 26px Impact, sans-serif'; ctx.fillText(`LAP ${player.finished ? LAPS : lap}/${LAPS}`, 120, 50);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Impact, sans-serif'; ctx.fillText(`/ ${cars.length}`, 26 + ctx.measureText(ORD[pos]).width * 1.9, 52);
+  ctx.font = 'bold 26px Impact, sans-serif'; ctx.fillText(`LAP ${c.finished ? LAPS : lap}/${LAPS}`, 120, 50);
   ctx.font = '18px system-ui, sans-serif'; ctx.fillStyle = '#ddd';
-  ctx.fillText(`⏱ ${fmtTime(player.finished ? player.finishTime : raceTime)}`, 26, 80);
+  ctx.fillText(`⏱ ${fmtTime(c.finished ? c.finishTime : raceTime)}`, 26, 80);
   ctx.fillText(`🚶 Skittled: ${stats.skittled}`, 26, 104);
   ctx.fillText(`🐑 ${stats.sheep}   🕳 ${stats.potholes}`, 26, 128);
+  if (TWO) {   // whose half this is
+    const tag = `P${c.pi + 1} · ${c.who.nick.toUpperCase()}`;
+    ctx.font = 'bold 22px Impact, sans-serif'; const tw = ctx.measureText(tag).width;
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(252, 12, tw + 24, 36, 10); ctx.fill();
+    ctx.fillStyle = c.who.col; ctx.fillText(tag, 264, 39);
+  }
   // speedo
-  const kmh = Math.round(Math.abs(player.speed) * KMH);
+  const kmh = Math.round(Math.abs(c.speed) * KMH);
   const cx = 92, cy = H - 92;
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(cx, cy, 74, 0, 7); ctx.fill();
   ctx.strokeStyle = '#444'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(cx, cy, 60, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
@@ -1473,32 +1733,39 @@ function drawHUD() {
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 34px Impact, sans-serif'; ctx.fillText(kmh, cx, cy + 10);
   ctx.font = '13px system-ui'; ctx.fillStyle = '#bbb'; ctx.fillText('km/h', cx, cy + 30);
   // plate
-  drawPlate(cx + 90, H - 64);
+  drawPlate(cx + 90, H - 64, c.who.plate);
   // pension boost
   const bx = cx + 90, by = H - 118;
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(bx, by, 190, 34, 8); ctx.fill();
-  ctx.fillStyle = player.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * player.boost, 24, 5); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText(pad.used ? `PENSION BOOST [${padName('boost').split(' ')[0]}]` : 'PENSION BOOST [SHIFT]', bx + 12, by + 23);
-  drawMinimap(170, 230);
-  // standings list
-  ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
-  st.forEach((c, i) => { ctx.fillStyle = c.player ? '#ff9a2e' : '#fff'; ctx.fillText(`${ORD[i]}  ${c.name}`, W - 18, 14 + 230 + 22 + i * 19); });
-  drawHints();
+  ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * c.boost, 24, 5); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif';
+  ctx.fillText(padUsed ? `PENSION BOOST [${padName('boost').split(' ')[0]}]` : !TWO ? 'PENSION BOOST [SHIFT]' : c.pi ? 'PENSION BOOST [R-SHIFT / /]' : 'PENSION BOOST [L-SHIFT]', bx + 12, by + 23);
+  if (!TWO) {   // (2-player has one shared minimap and list in the middle of the screen)
+    drawMinimap(170, 230);
+    drawStandings(st, W - 18, 14 + 230 + 22);
+  }
+  drawHints(c, padUsed);
 }
-function drawTouchHUD(st, pos, lap) {
+function drawStandings(st, x, y) {
+  ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
+  st.forEach((c, i) => { ctx.fillStyle = c.player ? c.who.col : '#fff'; ctx.fillText(`${ORD[i]}  ${c.name}`, x, y + i * 19); });
+}
+function drawTouchHUD(c, st, pos, lap) {
+  const stats = c.stats;
   ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(8, 8, 158, 84, 10); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 24px Impact, sans-serif'; ctx.fillText(ORD[pos], 18, 36);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Impact, sans-serif'; ctx.fillText(`LAP ${player.finished ? LAPS : lap}/${LAPS}`, 70, 35);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Impact, sans-serif'; ctx.fillText(`LAP ${c.finished ? LAPS : lap}/${LAPS}`, 70, 35);
   ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#ddd';
-  ctx.fillText(`${fmtTime(player.finished ? player.finishTime : raceTime)}   ${Math.round(Math.abs(player.speed) * KMH)} km/h`, 18, 56);
+  ctx.fillText(`${fmtTime(c.finished ? c.finishTime : raceTime)}   ${Math.round(Math.abs(c.speed) * KMH)} km/h`, 18, 56);
   ctx.fillText(`🚶 ${stats.skittled}  🐑 ${stats.sheep}  🕳 ${stats.potholes}`, 18, 74);
   ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(14, 82, 146, 5);
-  ctx.fillStyle = player.boosting ? '#ffb000' : '#3cc46a'; ctx.fillRect(14, 82, 146 * player.boost, 5);
+  ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; ctx.fillRect(14, 82, 146 * c.boost, 5);
   drawMinimap(104, 140);
-  drawHints();
+  drawHints(c, false);
 }
-function drawMinimap(mw, mh) {
-  const mx = W - mw - 10, my = 10, sc = Math.min((mw - 20) / (MB.x1 - MB.x0), (mh - 20) / (MB.y1 - MB.y0));
+const CAR_DOT = { polo: '#ff7b00', micra: '#d6a6e6', tractor: '#ff2a3a', subaru: '#4a7aff', van: '#2fb14a' };
+function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
+  const sc = Math.min((mw - 20) / (MB.x1 - MB.x0), (mh - 20) / (MB.y1 - MB.y0));
   const M = (x, y) => [mx + 10 + (x - MB.x0) * sc, my + 10 + (y - MB.y0) * sc];
   ctx.fillStyle = 'rgba(20,40,20,.7)'; rr(mx, my, mw, mh, 12); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
@@ -1516,30 +1783,39 @@ function drawMinimap(mw, mh) {
   for (const v of VILLAGES) { const [a, b] = M(v.x, v.y); ctx.fillText(v.name, a, b + (v.y < MB.cy ? -14 : 26)); }
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
-    ctx.fillStyle = { polo: '#ff7b00', micra: '#d6a6e6', tractor: '#ff2a3a', subaru: '#4a7aff' }[c.type];
+    ctx.fillStyle = CAR_DOT[c.type];
     ctx.beginPath(); ctx.arc(a, b, c.player ? 6 : 4.5, 0, 7); ctx.fill(); if (c.player) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+  }
+  if (TWO) for (const c of humans) {   // P1 / P2 labels by the dots
+    const [a, b] = M(c.x, c.y);
+    ctx.font = 'bold 11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('P' + (c.pi + 1), a, b - 9); ctx.fillStyle = c.who.col; ctx.fillText('P' + (c.pi + 1), a, b - 9);
   }
   ctx.font = 'bold 11px system-ui';
 }
-function drawHints() {
+function drawHints(c, padUsed) {
   if (raceTime < 12 && state === 'race' && !TOUCH) {
     ctx.globalAlpha = clamp((12 - raceTime) / 2, 0, 1);
     ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(W / 2 - 170, 14, 340, 36, 8); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(pad.used ? `${padName('yock')} = "Some yock there boys!"   ${padName('horn')} = horn` : 'Y = "Some yock there boys!"   H = horn', W / 2, 37);
+    ctx.fillText(padUsed ? `${padName('yock')} = "${c.who.yock}"   ${padName('horn')} = horn`
+      : !TWO ? 'Y = "Some yock there boys!"   H = horn' : c.pi ? ', = "Special delivery, boys!"   M = horn' : 'Q = "Some yock there boys!"   E = horn', W / 2, 37);
     ctx.globalAlpha = 1;
   }
-  if (player.wrongT > 1.2) bigText('WRONG WAY, DEZZIE!', H * 0.3, 44, '#ff4040');
-  if (hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : pad.used ? `Stuck? Press ${padName('reset')}` : 'Stuck? Press R', H * 0.72, 28, '#fff');
+  if (c.wrongT > 1.2) bigText(`WRONG WAY, ${c.who.nick.toUpperCase()}!`, H * 0.3, 44, '#ff4040');
+  if (c.hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : padUsed ? `Stuck? Press ${padName('reset')}` : TWO && c.pi ? 'Stuck? Press L' : 'Stuck? Press R', H * 0.72, 28, '#fff');
+  if (TWO && lateT > 0 && state === 'race') {   // one's home: the other is on the clock
+    if (c.finished) bigText(`HOME ${ORD[standings().indexOf(c)].toUpperCase()}! WAITING ON ${humans[1 - c.pi].who.nick.toUpperCase()}...`, H * 0.45, 34, c.who.col);
+    else bigText(`${Math.ceil(lateT)} SECONDS TO GET HOME!`, H * 0.14, 34, '#ffd400');
+  }
 }
-function drawPlate(x, y) {
+function drawPlate(x, y, txt = '181-DL-2228') {
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2; rr(0, 0, 190, 44, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#0b3fa8'; rr(1, 1, 26, 42, [5, 0, 0, 5]); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', 14, 17);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('IRL', 14, 35);
   ctx.fillStyle = '#111'; ctx.font = 'bold 7px sans-serif'; ctx.fillText('DÚN NA nGALL', 108, 10);
-  ctx.font = 'bold 27px "Arial Narrow", Arial, sans-serif'; ctx.fillText('181-DL-2228', 108, 38);
+  ctx.font = 'bold 27px "Arial Narrow", Arial, sans-serif'; ctx.fillText(txt, 108, 38);
   ctx.restore();
 }
 function bigText(txt, y, size, col, sub) {
@@ -1583,16 +1859,21 @@ onResize3D = () => {
   camera.aspect = W / H; camera.updateProjectionMatrix();
 };
 const PROPS = []; // street furniture hidden on the lowest tier
+// 2-player draws the world twice, so its tiers are lighter: no bloom, pixel ratio 1 (1.25 on top), shadows only on the
+// top tier (one shadow pass a frame when the two are near each other), blob shadows below. Each mode keeps its own tier.
+const QLM = [QL, QL];
 function setQuality(l) {
-  QL = l;
+  QL = l; QLM[TWO ? 1 : 0] = l;
   for (const o of PROPS) o.visible = l > 0;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.25, 1.5, 2][l]));
-  sun.castShadow = l > 0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (TWO ? [1, 1, 1.25] : [1.25, 1.5, 2])[l]));
+  sun.castShadow = TWO ? l === 2 : l > 0;
+  renderer.shadowMap.autoUpdate = !TWO;
   const ms = l === 2 ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  if (R) for (const v of R.cars.values()) v.sh.visible = l === 0;
+  if (R) for (const v of R.cars.values()) v.sh.visible = !sun.castShadow;
   onResize3D();
 }
+function applyMode() { setQuality(QLM[TWO ? 1 : 0]); slowT = 0; qCool = 6; fpsAvg = 60; }
 setQuality(QL);
 resize();
 
@@ -2365,6 +2646,57 @@ function buildPolo(B, addWheelObj) {
   arm.position.set(-2, 23.5, 13.5); B.add(arm);
   return { arm, tail };
 }
+// ---- Nuala's green post van: a high-roofed little van, same frame as the Polo (+x forward, +z right, right-hand drive)
+function buildVan(B, addWheelObj) {
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); B.add(m); return m; };
+  const box = (x, y, z, sx, sy, sz, mat) => add(new THREE.BoxGeometry(sx, sy, sz), mat, x, y, z);
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#13893a', metalness: 0.2, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.1 });
+  const yellow = stdM({ color: '#ffd400', roughness: 0.5 }), black = stdM({ color: '#141414', roughness: 0.6 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#0d1820', roughness: 0.05, transparent: true, opacity: 0.6, envMapIntensity: 1.8, clearcoat: 1 });
+  const lamp = new THREE.MeshPhysicalMaterial({ color: '#e8eef2', roughness: 0.05, emissive: '#fff4dc', emissiveIntensity: 0.35 });
+  const tail = new THREE.MeshPhysicalMaterial({ color: '#8a0b0b', roughness: 0.1, clearcoat: 1, emissive: '#ff1a0a', emissiveIntensity: 0.4 });
+  // body in side profile: short bonnet, raked windscreen, tall box behind
+  const shp = new THREE.Shape();
+  [[35, 5], [35.6, 16], [33, 21.5], [21, 24.5], [3, 24.5], [3, 45], [-33.6, 45], [-35.4, 43], [-35.4, 5]].forEach((p, i) => i ? shp.lineTo(...p) : shp.moveTo(...p));
+  const bodyG = new THREE.ExtrudeGeometry(shp, { depth: 31, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.8, bevelSegments: 2 }); bodyG.translate(0, 0, -15.5);
+  add(bodyG, paint);
+  const gs = new THREE.Shape(); [[21.4, 24.2], [9.6, 44.4], [3.2, 44.4], [3.2, 24.2]].forEach((p, i) => i ? gs.lineTo(...p) : gs.moveTo(...p));
+  const glassG = new THREE.ExtrudeGeometry(gs, { depth: 31, bevelEnabled: false }); glassG.translate(0, 0, -15.5);
+  add(glassG, glass).renderOrder = 2;
+  box(6.4, 45.2, 0, 7.6, 1.6, 32, paint);                                                   // cab roof
+  for (const zs of [-1, 1]) {
+    const ap = box(15.4, 34.3, zs * 15.7, 1.6, 22.5, 1.2, paint); ap.rotation.z = 0.53;       // A-pillars
+    box(-15, 22, zs * 16.4, 38, 4, 0.4, yellow);                                             // the yellow stripe
+    box(14.5, 29, zs * 16.6, 3.8, 2.6, 3, paint);                                            // mirrors
+    box(34.2, 14.5, zs * 10.5, 1.8, 3.6, 7, lamp); box(-35.6, 16, zs * 12.5, 1, 7, 4, tail);
+  }
+  box(35.5, 8, 0, 1.6, 5, 33, black); box(-35.8, 7, 0, 1.4, 4, 32, black);                   // bumpers
+  box(35.7, 14, 0, 1, 4, 12, black);                                                         // grille
+  for (const zs of [-1, 1]) {   // "POST" down each side of the box
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+    x.fillStyle = '#13893a'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#ffd400'; x.font = 'bold 50px Impact, "Arial Black", sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POST', 128, 34);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const pl = add(new THREE.PlaneGeometry(26, 6.5), stdM({ map: t, roughness: 0.5 }), -16, 34, zs * 16.45); if (zs < 0) pl.rotation.y = Math.PI;
+  }
+  const plate = add(new THREE.PlaneGeometry(17.5, 3.9), new THREE.MeshBasicMaterial({ map: plateTexture('06-DL-POST', true), toneMapped: false }), -36.6, 11, 0);
+  plate.rotation.y = -Math.PI / 2;
+  // Nuala: grey perm, green fleece, glasses on a chain (driver on the right)
+  const skin = stdM({ color: skinC, roughness: 0.75 }), hair = stdM({ color: '#c9c4bc', roughness: 1 });
+  box(9, 27, 8, 6, 8, 9, stdM({ color: '#1d6b35', roughness: 1 }));
+  add(new THREE.SphereGeometry(4.1, 16, 12), skin, 9.5, 34, 8);
+  add(new THREE.SphereGeometry(4.8, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 9, 35.2, 8).scale.set(1, 0.95, 1.05);
+  for (const dz of [-1.8, 1.8]) add(new THREE.TorusGeometry(1.2, 0.25, 6, 14), black, 13.4, 34.2, 8 + dz).rotation.y = Math.PI / 2;
+  const sw = add(new THREE.TorusGeometry(3.3, 0.55, 8, 20), black, 15.5, 29, 8); sw.rotation.y = Math.PI / 2; sw.rotation.x = 0.5;
+  for (const x of [22, -22]) for (const zs of [-1, 1]) { const w = wheelMesh(7.6, 6, '#151515', '#c9ced3'); w.position.set(x, 7.6, zs * 13.6); addWheelObj(w, x > 0); }
+  // her arm out the window (for the "special delivery")
+  const arm = new THREE.Group();
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2, 15, 10), stdM({ color: '#1d6b35', roughness: 1 })); sleeve.position.y = 7.5; arm.add(sleeve);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8), skin); hand.position.y = 16.5; arm.add(hand);
+  const parcel = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 5), stdM({ color: '#b98a52' })); parcel.position.y = 20; arm.add(parcel);
+  arm.position.set(10, 28, 16.5); B.add(arm);
+  return { arm, tail };
+}
 function buildCar(c) {
   const G = new THREE.Group(), B = new THREE.Group(); G.add(B);
   const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + 10, 1, c.wid + 10); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
@@ -2374,6 +2706,9 @@ function buildCar(c) {
   let tail = null;
   if (c.type === 'polo') {
     const r = buildPolo(B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
+    arm = r.arm; tail = r.tail;
+  } else if (c.type === 'van') {
+    const r = buildVan(B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
   } else if (c.type === 'micra') {
     const l = col('#c58fd8');
@@ -2411,7 +2746,7 @@ function buildCar(c) {
   if (m.p.length) B.add(new THREE.Mesh(m.geo(), c.type === 'tractor' ? vcMat({ side: THREE.FrontSide, flatShading: true, roughness: 0.55 })
     : new THREE.MeshPhysicalMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.1 })));
   B.traverse(o => { if (o.material === glassM) o.renderOrder = 1; if (o.isMesh) o.castShadow = true; });
-  sh.visible = QL === 0;
+  sh.visible = !sun.castShadow;
   scene.add(G);
   return { G, B, front, wheels, arm, sh, tail };
 }
@@ -2512,7 +2847,7 @@ function sync3D() {
     if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : 0.4;
     if (v.arm) { v.arm.visible = c.arm > 0; v.arm.rotation.x = Math.sin(now * 0.025) * 0.45 - 0.2; }
     if (c.sunk > 0) { const s = c.sunk / 1.3; v.G.position.y = -(1 - s) * 34; v.G.rotation.z = (1 - s) * 0.4; v.sh.visible = false; }
-    else { v.G.rotation.z = 0; v.sh.visible = QL === 0; }
+    else { v.G.rotation.z = 0; v.sh.visible = !sun.castShadow; }
   }
   peds.forEach((p, i) => {
     const o = R.peds[i], walking = p.state === 'walk' && p.wait <= 0;
@@ -2542,42 +2877,65 @@ function sync3D() {
   updateGlints(); flashBarricades();
 }
 
-// ---- chase camera: always behind Dezzie, so left on the keys is left on the screen
-let camShakeX = 0, camShakeY = 0, camFov = 60, camYawV = 0, camHook = null;
-function updateCamera(dt) {
-  const c = player;
-  if (camYaw === null) { camYaw = c.angle; camYawV = 0; }
+// ---- chase camera: always behind its driver, so left on the keys is left on the screen. One view per human
+// (2-player: P1 top half, P2 bottom half), each with its own camera and its own spring.
+const mkView = cam => ({ cam, car: null, yaw: null, yawV: 0, fov: 60, x: 0, y: 0, w: 1, h: 1 });
+const VIEWS = [mkView(camera), mkView(new THREE.PerspectiveCamera(60, 1, 4, 16000))];
+let camHook = null;
+function updateCamera(dt, v = VIEWS[0]) {
+  const c = v.car || player, cam = v.cam;
+  if (v.yaw === null) { v.yaw = c.angle; v.yawV = 0; }
   // critically damped spring: the camera swings round smoothly instead of copying every twitch of the wheel
-  const w0 = 4.2, err = wrapA(c.angle - camYaw);
-  camYawV += (w0 * w0 * err - 2 * w0 * camYawV) * dt;
-  camYaw += camYawV * dt;
-  if (Math.abs(wrapA(c.angle - camYaw)) > 1.2) camYaw = c.angle - Math.sign(wrapA(c.angle - camYaw)) * 1.2;
-  const sp = Math.hypot(c.vx, c.vy), portrait = H > W;
-  const dist = (portrait ? 175 : 150) + sp * 0.09, hgt = (portrait ? 78 : 66) + sp * 0.024;
-  const fx = Math.cos(camYaw), fy = Math.sin(camYaw);
-  const sh = shake * 0.35;
-  camera.position.set(c.x - fx * dist + rand(-sh, sh), hgt + rand(-sh, sh), c.y - fy * dist + rand(-sh, sh));
-  camera.lookAt(c.x + fx * 140, 20, c.y + fy * 140);
-  const fovT = (portrait ? 74 : 58) + (c.boosting ? 10 : 0) + sp * 0.012;
-  camFov += (fovT - camFov) * Math.min(1, 3 * dt);
-  camera.fov = camFov; camera.updateProjectionMatrix();
-  sky.position.copy(camera.position); sky.position.y = 0;
-  hills.position.set(camera.position.x, 0, camera.position.z);
+  const w0 = 4.2, err = wrapA(c.angle - v.yaw);
+  v.yawV += (w0 * w0 * err - 2 * w0 * v.yawV) * dt;
+  v.yaw += v.yawV * dt;
+  if (Math.abs(wrapA(c.angle - v.yaw)) > 1.2) v.yaw = c.angle - Math.sign(wrapA(c.angle - v.yaw)) * 1.2;
+  const sp = Math.hypot(c.vx, c.vy), portrait = v.h > v.w;
+  // (a split-screen half is short and wide: a touch higher and aimed lower, so the car sits up off the bottom edge;
+  // higher again behind the tall van)
+  const lift = TWO ? 12 + (c.type === 'van' ? 10 : 0) : 0;
+  const dist = (portrait ? 175 : 150) + sp * 0.09, hgt = (portrait ? 78 : 66) + sp * 0.024 + lift;
+  const fx = Math.cos(v.yaw), fy = Math.sin(v.yaw);
+  const sh = (c.shake || 0) * 0.35;
+  cam.position.set(c.x - fx * dist + rand(-sh, sh), hgt + rand(-sh, sh), c.y - fy * dist + rand(-sh, sh));
+  cam.lookAt(c.x + fx * 140, TWO ? 0 : 20, c.y + fy * 140);
+  let fovT = (portrait ? 74 : 58) + (c.boosting ? 10 : 0) + sp * 0.012;
+  // a half-screen view is very wide: narrow the vertical angle so it doesn't turn into a fish-eye
+  const asp = v.w / v.h; if (TWO && asp > 2.3) fovT = 2 * Math.atan(Math.tan(fovT * Math.PI / 360) * 2.3 / asp) * 180 / Math.PI;
+  v.fov += (fovT - v.fov) * Math.min(1, 3 * dt);
+  cam.fov = v.fov; cam.aspect = asp; cam.updateProjectionMatrix();
+  if (!TWO) {
+    skyFollow(cam);
+    // the sun's shadow box follows Dezzie (a little ahead of him)
+    placeSun(c.x + fx * 350, c.y + fy * 350, 950);
+  }
+  if (camHook && v === VIEWS[0]) camHook(cam, c);
+}
+// the sky and far hills ride along with whichever camera is drawing
+function skyFollow(cam) {
+  sky.position.copy(cam.position); sky.position.y = 0;
+  hills.position.set(cam.position.x, 0, cam.position.z);
   sky.material.uniforms.uTime.value = now / 1000;
-  // the sun's shadow box follows Dezzie (a little ahead of him), snapped to whole shadow-map texels so edges don't shimmer
-  const tx = c.x + fx * 350, tz = c.y + fy * 350, texel = 1900 / sun.shadow.mapSize.x;
+}
+// the shadow box: centred on (tx, tz), ext either way, snapped to whole shadow-map texels so edges don't shimmer
+function placeSun(tx, tz, ext) {
+  const sc = sun.shadow.camera;
+  if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.updateProjectionMatrix(); }
+  const texel = 2 * ext / sun.shadow.mapSize.x;
   const sx = Math.round(tx / texel) * texel, sz = Math.round(tz / texel) * texel;
   sun.target.position.set(sx, 0, sz); sun.position.set(sx + SUN_DIR.x * 2000, SUN_DIR.y * 2000, sz + SUN_DIR.z * 2000);
-  if (camHook) camHook(camera, c);
+  sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
 }
 
 // world point -> screen pixels, plus a size factor (px per world unit)
+// (projCam: the camera of the view being drawn; W and H are that view's size while it's drawn)
 const _P = new THREE.Vector3();
+let projCam = camera;
 function proj(x, h, y) {
-  _P.set(x, h, y).applyMatrix4(camera.matrixWorldInverse);
+  _P.set(x, h, y).applyMatrix4(projCam.matrixWorldInverse);
   const depth = -_P.z; if (depth < 8) return null;
-  _P.applyMatrix4(camera.projectionMatrix);
-  const k = (H / 2) / Math.tan(camera.fov * Math.PI / 360) / depth;
+  _P.applyMatrix4(projCam.projectionMatrix);
+  const k = (H / 2) / Math.tan(projCam.fov * Math.PI / 360) / depth;
   return [(_P.x + 1) / 2 * W, (1 - _P.y) / 2 * H, k, depth];
 }
 
@@ -2601,8 +2959,59 @@ function drawParticles() {
 function render(dt) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!cars || !R) return;
-  sync3D(); updateCamera(dt);
+  sync3D();
+  if (TWO) { renderSplit(dt); return; }
+  const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
+  updateCamera(dt, v);
   if (QL === 2) composer.render(); else renderer.render(scene, camera);
+  projCam = camera;
+  drawView(v);
+}
+// 2-player: top half P1, bottom half P2, each through its own camera; then each half's 2D overlay, clipped to it and
+// scaled down (W/H are swapped for the half's own size while it's drawn, so the HUD code needn't know)
+function renderSplit(dt) {
+  const hTop = Math.floor(H / 2), W0 = W, H0 = H;
+  VIEWS.forEach((v, k) => Object.assign(v, { car: humans[k], x: 0, y: k ? hTop : 0, w: W, h: k ? H - hTop : hTop }));
+  for (const v of VIEWS) updateCamera(dt, v);
+  // shadows: one pass covering both cars if they're near each other, otherwise a pass per half
+  let perView = null;
+  if (sun.castShadow) {
+    const pts = VIEWS.map(v => [v.car.x + Math.cos(v.yaw) * 350, v.car.y + Math.sin(v.yaw) * 350]);
+    const ext = Math.max(950, Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) / 2 + 800);
+    if (ext <= SHADOW_SHARED_MAX) { placeSun((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2, ext); renderer.shadowMap.needsUpdate = true; shadowPasses = 1; }
+    else { perView = pts; shadowPasses = 2; }
+  } else shadowPasses = 0;
+  renderer.setScissorTest(true);
+  VIEWS.forEach((v, k) => {
+    const y = H - v.y - v.h;
+    renderer.setViewport(v.x, y, v.w, v.h); renderer.setScissor(v.x, y, v.w, v.h);
+    skyFollow(v.cam);
+    if (perView) { placeSun(perView[k][0], perView[k][1], 950); renderer.shadowMap.needsUpdate = true; }
+    renderer.render(scene, v.cam);
+  });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  const sc = clamp(hTop / 520, 0.45, 1);
+  for (const v of VIEWS) {
+    ctx.save(); ctx.beginPath(); ctx.rect(v.x, v.y, v.w, v.h); ctx.clip();
+    ctx.translate(v.x, v.y); ctx.scale(sc, sc);
+    W = v.w / sc; H = v.h / sc; projCam = v.cam;
+    try { drawView(v); } finally { W = W0; H = H0; ctx.restore(); }
+  }
+  projCam = camera;
+  ctx.fillStyle = '#111'; ctx.fillRect(0, hTop - 2, W, 4);
+  // one shared minimap (both players marked) and the running order, on the right across the divide (same scale as the HUDs)
+  ctx.save(); ctx.scale(sc, sc);
+  const vw = W / sc, mid = hTop / sc, mh = 220, mw = 160, st = standings(), ly = mid + mh / 2 + 22;
+  drawMinimap(mw, mh, vw - mw - 10, mid - mh / 2);
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(vw - 170, ly - 16, 160, st.length * 19 + 8, 8); ctx.fill();
+  drawStandings(st, vw - 18, ly);
+  ctx.restore();
+}
+const SHADOW_SHARED_MAX = 1900;
+let shadowPasses = 1;
+// everything 2D for one view, in that view's coordinates: particles, floating texts, name tags, speech, HUD, banners
+function drawView(v) {
+  const me = v.car;
   drawParticles();
   // dizzy stars over flattened pedestrians
   for (const p of peds) if (p.state === 'down') {
@@ -2618,29 +3027,31 @@ function render(dt) {
   }
   ctx.globalAlpha = 1;
   ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
-  for (const c of cars) if (!c.player && c.sunk <= 0) {
-    const s = proj(c.x, c.type === 'tractor' ? 80 : 56, c.y); if (!s || s[3] > 1800 || s[0] < -50 || s[0] > W + 50) continue;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(c.name, s[0], s[1]); ctx.fillStyle = '#fff'; ctx.fillText(c.name, s[0], s[1]);
+  for (const c of cars) if (c !== me && c.sunk <= 0) {   // name tags over everyone else (in 2-player, the other human too)
+    const s = proj(c.x, c.type === 'tractor' || c.type === 'van' ? 80 : 56, c.y); if (!s || s[3] > 1800 || s[0] < -50 || s[0] > W + 50) continue;
+    const name = c.player ? `P${c.pi + 1} ${c.name}` : c.name;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(name, s[0], s[1]); ctx.fillStyle = c.player ? c.who.col : '#fff'; ctx.fillText(name, s[0], s[1]);
   }
   for (const p of peds) if (p.say && p.state === 'walk') {
     const s = proj(p.x, 52, p.y); if (s && s[3] < 1500 && s[0] > -100 && s[0] < W + 100 && s[1] > -50 && s[1] < H + 50) speechBubble(s[0], s[1], p.say.text, 14, '#fff8e0');
   }
-  const ps = proj(player.x, 46, player.y);
-  if (ps) {
+  for (const h of humans) {
+    if (!h.bubble && !h.quip) continue;
+    const ps = proj(h.x, h.type === 'van' ? 60 : 46, h.y); if (!ps) continue;
     const [px, py] = ps;
-    if (bubble) {
-      const pop = Math.min(1, (2.8 - bubble.t) * 8), wob = Math.sin(now * 0.02) * 2;
+    if (h.bubble) {
+      const pop = Math.min(1, (2.8 - h.bubble.t) * 8), wob = Math.sin(now * 0.02) * 2;
       ctx.save(); ctx.translate(px, py); ctx.scale(pop, pop); ctx.translate(-px, -py + wob);
-      speechBubble(px, py, bubble.text, TOUCH ? 20 : 26, '#fff', '#111', '#111');
+      speechBubble(px, py, h.bubble.text, TOUCH ? 20 : h === me ? 26 : 20, '#fff', '#111', h.pi ? '#1d7a3a' : '#111');
       ctx.restore();
-    } else if (quip) speechBubble(px, py, quip.text, 18, '#fff', '#111');
+    } else speechBubble(px, py, h.quip.text, h === me ? 18 : 15, '#fff', '#111');
   }
-  drawHUD();
+  drawHUD(me);
   if (state === 'countdown') {
     const n = Math.ceil(countdown);
-    bigText(n > 3 ? 'GET READY' : String(n), H * 0.38, n > 3 ? 70 : 140, '#ffd400', n > 3 ? 'Dezzie\'s pension is burnin\' a hole in his pocket' : null);
+    bigText(n > 3 ? 'GET READY' : String(n), H * 0.38, n > 3 ? 70 : 140, '#ffd400', n > 3 ? me.who.ready : null);
   }
-  if (banner) bigText(banner.text, H * 0.25, TOUCH ? 44 : 58, '#ff9a2e', banner.sub);
+  if (me.banner) bigText(me.banner.text, H * 0.25, TOUCH ? 44 : 58, '#ff9a2e', me.banner.sub);
 }
 
 // ---------------------------------------------------------------- loop
@@ -2654,14 +3065,14 @@ function frame(t) {
     if (slowT > 3 && qCool <= 0) { setQuality(QL - 1); slowT = 0; qCool = 6; fpsAvg = 60; }
   }
   pollPad();
-  if (cars && !paused && state !== 'title') update(dt);
-  else if (state === 'title') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
+  if (cars && !paused && state !== 'title' && state !== 'lobby') update(dt);
+  else if (state === 'title' || state === 'lobby') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   render(dt);
   requestAnimationFrame(frame);
 }
 newRace(); state = 'title';
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>
