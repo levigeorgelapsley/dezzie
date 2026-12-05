@@ -17,13 +17,31 @@ R236 beside the Foyle -> St Johnston.
        [out:json][timeout:120]; way["waterway"="river"](54.90,-7.47,54.99,-7.38); out geom tags;
    bld.json    buildings (Overpass):
        [out:json][timeout:120]; way["building"](54.928,-7.468,54.962,-7.420); out geom tags;
+   roads.json  every road round the loop, for the side roads (Overpass):
+       [out:json][timeout:90];
+       way["highway"~"^(primary|secondary|tertiary|unclassified|residential|trunk|service|track|living_street)$"](54.925,-7.475,54.965,-7.415);
+       out geom tags;
+   all.json    POIs, land use, walls, stop signs, poles (Overpass), one query:
+       [out:json][timeout:120]; (
+         way["highway"](54.926,-7.470,54.962,-7.420);
+         nwr["amenity"](54.926,-7.470,54.962,-7.420); nwr["shop"](54.926,-7.470,54.962,-7.420);
+         nwr["tourism"](54.926,-7.470,54.962,-7.420); nwr["leisure"](54.926,-7.470,54.962,-7.420);
+         nwr["craft"](54.926,-7.470,54.962,-7.420); nwr["office"](54.926,-7.470,54.962,-7.420);
+         node["highway"~"street_lamp|bus_stop|traffic_signals|stop|give_way"](54.926,-7.470,54.962,-7.420);
+         node["power"](54.926,-7.470,54.962,-7.420); way["power"](54.926,-7.470,54.962,-7.420);
+         way["barrier"](54.926,-7.470,54.962,-7.420); node["barrier"](54.926,-7.470,54.962,-7.420);
+         node["traffic_sign"](54.926,-7.470,54.962,-7.420);
+         way["landuse"](54.920,-7.480,54.968,-7.410); way["natural"~"wood|scrub|grassland"](54.920,-7.480,54.968,-7.410);
+         relation["landuse"](54.920,-7.480,54.968,-7.410);
+       ); out geom tags;
    (e.g. curl --data-urlencode "data@q.txt" https://overpass-api.de/api/interpreter; retry with a back-off when busy)
 2. python3 tools/bake_osm.py DIR index.html    (needs numpy; matplotlib optional for DIR/bake/baked.png)
 
 It eases bends tighter than RMIN, checks the road ribbon never comes near another part of itself, resamples to
 control points for the game's Catmull-Rom spline, finds the Foyle's real banks along its centreline (a centre and a
-half width per point), collects building footprints within 110 m of the road and rewrites the data block at the top
-of the track section in index.html.
+half width per point), follows every other road out from its junction with the loop (and every street in the
+villages), collects building footprints (with levels, roof shape and POI names where OSM has them), land use, walls,
+stop signs and poles, and rewrites the data block at the top of the track section in index.html.
 """
 import json, sys, math, collections, os
 import numpy as np
@@ -156,23 +174,165 @@ for i in range(len(C)):
 dr = min(float(np.min(np.linalg.norm(P - q, axis=1)) - h) for q, h in zip(C, Hw))
 print('river points', len(C), 'half width (m) min/mean/max', round(Hw.min()), round(Hw.mean()), round(Hw.max()), 'closest road-to-water (m)', round(dr))
 
-# ---------- buildings near the loop
+# ---------- helpers for the village detail
+def rdp(pts, eps):   # Ramer-Douglas-Peucker
+    if len(pts) < 3: return pts
+    a, b = np.array(pts[0]), np.array(pts[-1]); ab = b - a; L2 = float(ab @ ab)
+    best, bi = -1, 0
+    for i in range(1, len(pts) - 1):
+        p = np.array(pts[i])
+        d = abs(ab[0] * (p - a)[1] - ab[1] * (p - a)[0]) / math.sqrt(L2) if L2 > 1e-9 else float(np.linalg.norm(p - a))
+        if d > best: best, bi = d, i
+    if best <= eps: return [pts[0], pts[-1]]
+    return rdp(pts[:bi + 1], eps)[:-1] + rdp(pts[bi:], eps)
+def inpoly(p, poly):
+    x, y = p; c = False; n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]; x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+    return c
+def segdist(p, P):   # distance from p to the closed polyline P
+    a = P; b = np.roll(P, -1, 0); ab = b - a
+    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-9), 0, 1)
+    return float(np.min(np.linalg.norm(a + ab * t[:, None] - p, axis=1)))
+VR = {'carr': (np.array(CARR), 520.0), 'stj': (np.array(STJ), 620.0)}   # how far out each village's streets are drawn
+def in_village(p): return any(np.linalg.norm(np.array(p) - c) < r for c, r in VR.values())
+
+# ---------- side roads: every real road that meets the loop, drawn out from its junction
+# (a road type code per polyline: 0 secondary, 1 tertiary, 2 unclassified, 3 residential, 4 service, 5 track)
+HW = {'secondary': 0, 'primary': 0, 'tertiary': 1, 'unclassified': 2, 'residential': 3, 'living_street': 3, 'service': 4, 'track': 5}
+roads = json.load(open(D + 'osm/roads.json'))['elements']
+Rorig = np.array([xy(la, lo) for lo, la in r['geometry']['coordinates']])
+def route_d(p):
+    a = Rorig[:-1]; b = Rorig[1:]; ab = b - a
+    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-9), 0, 1)
+    return float(np.min(np.linalg.norm(a + ab * t[:, None] - p, axis=1)))
+nkey = lambda g: (round(g['lat'], 7), round(g['lon'], 7))
+npos, adj = {}, collections.defaultdict(list)
+for e in roads:
+    if e['type'] != 'way': continue
+    hw = e['tags'].get('highway')
+    if hw not in HW: continue
+    g = e['geometry']
+    for u, v in zip(g, g[1:]):
+        ku, kv = nkey(u), nkey(v); npos[ku] = np.array(xy(*ku)); npos[kv] = np.array(xy(*kv))
+        adj[ku].append((kv, hw)); adj[kv].append((ku, hw))
+onr = {k: route_d(p) < 3.0 for k, p in npos.items()}
+LMAX = {0: 450, 1: 420, 2: 380, 3: 260, 4: 70, 5: 110}
+seen_edges, SIDE = set(), []
+def walk(start, nxt, hw, first, budget):
+    """follow a chain of edges from start through nxt; returns the polyline and continues into branches"""
+    pts, cur, prev, used = [npos[start]], nxt, start, 0.0
+    code = HW[hw]
+    while True:
+        ek = frozenset((prev, cur))
+        if ek in seen_edges: break
+        seen_edges.add(ek)
+        seg = float(np.linalg.norm(npos[cur] - npos[prev]))
+        if used + seg > budget and not in_village(npos[cur]):
+            t = (budget - used) / max(seg, 1e-9); pts.append(npos[prev] + (npos[cur] - npos[prev]) * t); used = budget; break
+        used += seg; pts.append(npos[cur])
+        if onr[cur]: break                             # came back to the loop
+        if used > 700: break
+        outs = [(v, h) for v, h in adj[cur] if v != prev and frozenset((cur, v)) not in seen_edges]
+        if len(outs) == 1 and HW.get(outs[0][1]) == code:
+            prev, cur = cur, outs[0][0]; continue
+        for v, h in outs:                              # a branch: each way out is its own polyline
+            if onr[v]: continue
+            walk(cur, v, h, False, budget - used if HW[h] >= code else LMAX[HW[h]])
+        break
+    if len(pts) >= 2:
+        SIDE.append((code, first, pts))
+for k in list(npos):
+    if not onr[k]: continue
+    for v, hw in adj[k]:
+        if onr[v] or frozenset((k, v)) in seen_edges: continue
+        if hw == 'track' and not onr[k]: continue
+        walk(k, v, hw, True, LMAX[HW[hw]])
+# village streets that don't touch the loop
+for k in list(npos):
+    if onr[k] or not in_village(npos[k]): continue
+    for v, hw in adj[k]:
+        if hw == 'track' or frozenset((k, v)) in seen_edges or onr[v]: continue
+        walk(k, v, hw, False, 600)
+# snap each junction onto the eased loop, simplify, and drop anything that is really the loop itself
+out = []
+for code, first, pts in SIDE:
+    pts = [np.array(p) for p in pts]
+    if first:
+        j = int(np.argmin(np.linalg.norm(P - pts[0], axis=1))); pts[0] = P[j]
+    pts = rdp([tuple(map(float, p)) for p in pts], 1.5)
+    Lp = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+    if Lp < 12: continue
+    if not first and max(route_d(np.array(p)) for p in pts) < 8: continue
+    out.append((code, int(first), pts))
+SIDE = out
+print('side roads', len(SIDE), 'junctions on the loop', sum(s[1] for s in SIDE), collections.Counter(s[0] for s in SIDE))
+
+# ---------- POIs, land use, walls, stop signs and ESB poles
+ALL = json.load(open(D + 'osm/all.json'))['elements']
+def centre(e):
+    if 'lat' in e: return np.array(xy(e['lat'], e['lon']))
+    g = e.get('geometry') or []; return np.array([xy(p['lat'], p['lon']) for p in g if p]).mean(axis=0)
+def ring(e): return [xy(p['lat'], p['lon']) for p in (e.get('geometry') or []) if p]
+POI = []   # (point, label, kind)
+for e in ALL:
+    t = e['tags']
+    if t.get('amenity') == 'post_office': POI.append((centre(e), t.get('name', 'POST OFFICE').upper(), 'po'))
+    elif t.get('shop') or t.get('amenity') in ('pub', 'bar', 'cafe', 'fast_food', 'restaurant', 'fuel', 'community_centre', 'pharmacy', 'bank'):
+        POI.append((centre(e), t.get('name', '').upper(), 'shop'))
+SCHOOLS = [ring(e) for e in ALL if e['tags'].get('amenity') == 'school' and e['type'] == 'way']
+LU_KIND = {'residential': 1, 'grass': 2, 'meadow': 2, 'village_green': 2, 'forest': 3, 'wood': 3, 'scrub': 3, 'farmyard': 4,
+           'religious': 2, 'grave_yard': 5, 'cemetery': 5, 'pitch': 6, 'parking': 7, 'school': 2, 'brownfield': 4, 'garden': 2}
+LU = []
+for e in ALL:
+    if e['type'] != 'way': continue
+    t = e['tags']; k = t.get('landuse') or t.get('natural') or t.get('leisure') or t.get('amenity')
+    if k not in LU_KIND: continue
+    g = ring(e)
+    if len(g) < 4 or math.dist(g[0], g[-1]) > 1: continue
+    g = rdp(g[:-1], 2.0)
+    if len(g) < 3: continue
+    if min(np.linalg.norm(P - np.array(g).mean(axis=0), axis=1)) > 1600: continue
+    LU.append((LU_KIND[k], g, t.get('sport', '')))
+LU.sort(key=lambda u: u[0] in (6, 7, 5))     # pitches, car parks and graveyards on top
+WALLS = [rdp(ring(e), 1.0) for e in ALL if e['tags'].get('barrier') in ('wall', 'stone_wall') and e['type'] == 'way']
+STOPS = [centre(e) for e in ALL if e['tags'].get('highway') == 'stop']
+POLES = [centre(e) for e in ALL if e['tags'].get('power') == 'pole']
+POLES = [p for p in POLES if np.min(np.linalg.norm(P - p, axis=1)) < 60]
+print('POIs', [(p[1], p[2]) for p in POI], 'schools', len(SCHOOLS), 'land use', collections.Counter(u[0] for u in LU), 'walls', len(WALLS), 'stop signs', len(STOPS), 'poles near the loop', len(POLES))
+
+# ---------- buildings: the villages' whole footprints, and any near the loop out the country
 bld = json.load(open(D + 'osm/bld.json'))['elements']
 B = []
 for e in bld:
-    g = np.array([xy(p['lat'], p['lon']) for p in e['geometry']])
+    t = e.get('tags', {})
+    if t.get('building') in ('construction', 'roof'): continue
+    gl = [xy(p['lat'], p['lon']) for p in e['geometry']]
+    g = np.array(gl)
     if len(g) < 4: continue
     c = g[:-1].mean(axis=0)
-    d = np.linalg.norm(P - c, axis=1); i = int(np.argmin(d))
-    if d[i] > 110: continue
+    d = float(np.min(np.linalg.norm(P - c, axis=1)))
+    if d > 150 and not in_village(c): continue
     ed = np.diff(g, axis=0); k = int(np.argmax(np.linalg.norm(ed, axis=1))); ang = math.atan2(ed[k, 1], ed[k, 0])
     ca, sa = math.cos(ang), math.sin(ang); loc = (g - c) @ np.array([[ca, -sa], [sa, ca]])
     w, h = float(np.ptp(loc[:, 0])), float(np.ptp(loc[:, 1]))
-    if w * h < 25: continue
-    t = e.get('tags', {})
-    kind = 'church' if t.get('building') == 'church' or t.get('amenity') == 'place_of_worship' else ('shed' if t.get('building') in ('shed', 'garage', 'farm_auxiliary') else '')
-    B.append([round(float(c[0]), 1), round(float(c[1]), 1), round(w, 1), round(h, 1), round(ang, 3), kind])
-print('buildings within 110 m of the loop', len(B), collections.Counter(b[5] for b in B))
+    if w * h < 20: continue
+    bt = t.get('building')
+    kind = 'church' if bt == 'church' or t.get('amenity') == 'place_of_worship' else \
+        'shed' if bt in ('shed', 'garage', 'farm_auxiliary', 'industrial', 'digester', 'barn', 'garages') or (w * h > 450 and bt not in ('house', 'detached')) else ''
+    label = t.get('name', '').upper()
+    if kind == 'church' and not label: label = 'CHURCH'
+    if not label and kind != 'shed' and any(len(sp) > 2 and inpoly(tuple(c), sp) for sp in SCHOOLS): label = 'SCHOOL'; kind = 'school'
+    lv = t.get('building:levels'); lv = int(float(lv)) if lv and lv.replace('.', '').isdigit() else 0
+    roof = {'hipped': 1, 'gabled': 0, 'flat': 2}.get(t.get('roof:shape', ''), -1)
+    B.append([round(float(c[0]), 1), round(float(c[1]), 1), round(w, 1), round(h, 1), round(ang, 3), kind, label, lv, roof, round(d)])
+# each named POI goes on one building: the one it is in, or else the nearest within 25 m
+for pp, lab, pk in POI:
+    if not lab: continue
+    cand = sorted(B, key=lambda b: math.dist(b[:2], pp))
+    if cand and math.dist(cand[0][:2], pp) < 25 and not cand[0][6]: cand[0][6] = lab; cand[0][5] = cand[0][5] if cand[0][5] == 'church' else pk
+print('buildings', len(B), collections.Counter(b[5] for b in B), 'labelled', [b[6] for b in B if b[6]])
 
 if plt:
     fig, ax = plt.subplots(1, 2, figsize=(20, 10))
@@ -184,6 +344,8 @@ if plt:
         for sgn in (-1, 1): a.plot(C[:, 0] + sgn * nrm[:, 0] * Hw, -(C[:, 1] + sgn * nrm[:, 1] * Hw), 'b-', lw=1.5)
         for bb in banks[::1]: a.plot([bb[0], bb[2]], [-bb[1], -bb[3]], color='#9cf', lw=0.6)
         for b in B: a.plot(b[0], -b[1], 's', color='m' if b[5] == 'church' else '#a55', ms=2)
+        for code, first, pts in SIDE: a.plot([p[0] for p in pts], [-p[1] for p in pts], '-', color='#f80' if first else '#0a0', lw=1)
+        for kind, g, sp in LU: a.fill([p[0] for p in g], [-p[1] for p in g], alpha=0.25, color='C%d' % kind)
         a.set_aspect('equal'); a.grid(alpha=.3)
     ax[0].set_xlim(-1600, 1800); ax[0].set_ylim(-1200, 2200)
     ax[1].set_xlim(-1200, -400); ax[1].set_ylim(-750, 100)
@@ -191,7 +353,13 @@ if plt:
 
 # ---------- write the data block into the game
 def flat(a): return ','.join('%d' % round(v) for p in a for v in p)
-bl = ','.join('[%s]' % ','.join(['%.1f' % b[0], '%.1f' % b[1], '%.1f' % b[2], '%.1f' % b[3], '%.2f' % b[4], "'%s'" % b[5] if b[5] else '0']) for b in B)
+bl = ','.join('[%s]' % ','.join(['%.1f' % b[0], '%.1f' % b[1], '%.1f' % b[2], '%.1f' % b[3], '%.2f' % b[4], "'%s'" % b[5] if b[5] else '0',
+                                  json.dumps(b[6]) if b[6] else '0', str(b[7]), str(b[8]), str(b[9])]) for b in B)
+def pl(pts): return '[' + ','.join('%.1f,%.1f' % (x, y) for x, y in pts) + ']'
+side = ','.join('[%d,%d,%s]' % (code, first, pl(pts)) for code, first, pts in SIDE)
+lu = ','.join('[%d,%s,%s]' % (k, json.dumps(sp), pl(g)) for k, g, sp in LU)
+walls = ','.join(pl(w) for w in WALLS)
+pts1 = lambda A: ','.join('%.1f,%.1f' % (p[0], p[1]) for p in A)
 riv = ','.join('%d,%d,%d' % (round(x), round(y), round(h)) for (x, y), h in zip(C, Hw))
 js = f"""// Real roads from OpenStreetMap (© OpenStreetMap contributors, ODbL), baked offline by tools/bake_osm.py
 // (route through Levi's waypoints by the OSRM router over OSM data): St Johnston, a jog west through the village,
@@ -202,9 +370,17 @@ const RAW_M = [{flat(RAW)}];
 const MARKS = {json.dumps(MARKS)};
 // River Foyle from its OSM riverbank polygons: centre x, y and half width per point, metres
 const RIVER_M = [{riv}];
-// village centres (OSM place=village) and building footprints near the road: [x, y, w, h, angle, kind]
+// village centres (OSM place=village) and building footprints:
+// [x, y, w, h, angle, kind, label (OSM name or what it is), building:levels (0 = not tagged), roof:shape (-1 not tagged, 0 gable, 1 hipped, 2 flat), metres from the loop]
 const CARRIGANS_M = {[round(c, 1) for c in CARR]}, STJOHNSTON_M = {[round(c, 1) for c in STJ]};
 const OSM_BUILDINGS = [{bl}];
+// every other real road that meets the loop (or runs through a village): [type 0 secondary .. 5 track, starts at the loop?, [x, y, ...]]
+const OSM_SIDE = [{side}];
+// land use polygons: [kind 1 residential, 2 grass, 3 wood, 4 farmyard, 5 graveyard, 6 pitch, 7 car park, sport, [x, y, ...]]
+const OSM_LANDUSE = [{lu}];
+// walls (barrier=wall), stop signs (highway=stop) and ESB poles (power=pole) near the loop
+const OSM_WALLS = [{walls}];
+const OSM_STOPS = [{pts1(STOPS)}], OSM_POLES = [{pts1(POLES)}];
 """
 f = sys.argv[2]; s = open(f).read()
 a = s.index('// Real roads from OpenStreetMap'); b = s.index('const S = ')
