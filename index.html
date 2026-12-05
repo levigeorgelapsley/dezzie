@@ -39,7 +39,7 @@
   .me{color:#ff9a2e;font-weight:bold} .me2{color:#4fe07a;font-weight:bold}
   /* 2-player: mode buttons on the title, the "who's driving" screen, the head-to-head results */
   .onlytouch{display:none} body.touch .onlytouch{display:inline} body.touch .notouch{display:none}
-  button.sel{outline:4px solid #ffd400;outline-offset:3px}
+  button.sel{outline:4px solid #ffd400;outline-offset:3px} body.touch button.sel{outline:none}
   #lobby{z-index:6}
   .pcards{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:8px 0 12px}
   .pcard{flex:1 1 300px;max-width:380px;text-align:left;background:rgba(0,0,0,.45);border:3px solid #ff7b00;border-radius:12px;padding:10px 14px;font-size:15px;line-height:1.45}
@@ -769,7 +769,8 @@ addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; keys['code:'
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let TOUCH = false, touchSteer = 0;
 function buzz(ms, c) { rumble(ms, c); if (TOUCH && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(ms); } catch (_) {} }
-function enableTouch() { if (TOUCH) return; TOUCH = true; document.body.classList.add('touch'); document.getElementById('touch').classList.remove('hidden'); layoutTouch(); }
+function enableTouch() { if (TOUCH || TWO) return;   // (a touchscreen laptop in a 2-player race stays on keys/pads)
+  TOUCH = true; document.body.classList.add('touch'); document.getElementById('touch').classList.remove('hidden'); layoutTouch(); }
 // a controller took over: tuck the touch controls away until the screen is touched again
 function disableTouch() {
   if (!TOUCH) return; TOUCH = false; touchSteer = 0;
@@ -1739,7 +1740,7 @@ function drawHUD(c = player) {
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(bx, by, 190, 34, 8); ctx.fill();
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * c.boost, 24, 5); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif';
-  ctx.fillText(padUsed ? `PENSION BOOST [${padName('boost').split(' ')[0]}]` : !TWO ? 'PENSION BOOST [SHIFT]' : c.pi ? 'PENSION BOOST [R-SHIFT / /]' : 'PENSION BOOST [L-SHIFT]', bx + 12, by + 23);
+  ctx.fillText(padUsed ? `PENSION BOOST [${padName('boost').split(' ')[0]}]` : !TWO ? 'PENSION BOOST [SHIFT]' : c.pi ? 'PENSION BOOST [R-SHIFT]' : 'PENSION BOOST [L-SHIFT]', bx + 12, by + 23);
   if (!TWO) {   // (2-player has one shared minimap and list in the middle of the screen)
     drawMinimap(170, 230);
     drawStandings(st, W - 18, 14 + 230 + 22);

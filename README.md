@@ -4,6 +4,10 @@ A single-file browser racer (three.js): Dezzie Rodgers, pensioner of Carrigans, 
 round a real 6.4 km loop: from St Johnston up the R265 to Coxtown, east by Tonagh to Carrigans and back down the
 R236 beside the Foyle. Open `index.html` through any web server.
 
+- Two players (not on touch screens): press 2 on the title. Split screen, Dezzie on top against Nuala the Post in her
+  green van. P1 drives with WASD (left Shift boost, Space drift, Q shout, E horn, R reset), P2 with the arrows (right
+  Shift or / boost, . drift, , shout, M horn, L reset); N mutes. Controllers go to P1 and P2 in the order they connect;
+  each one can be set up button by button (DirectInput D-pads that come through as a single "hat" axis are handled).
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
   a headless lap test), `?q=low|high` forces a graphics tier.
 - The road, the River Foyle and the village layout come from OpenStreetMap, baked once with `tools/bake_osm.py`
