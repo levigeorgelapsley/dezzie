@@ -30,6 +30,7 @@
   button{font-family:Impact,'Arial Black',sans-serif;font-size:28px;padding:10px 34px;border:0;border-radius:10px;cursor:pointer;
     background:#ff7b00;color:#fff;box-shadow:0 5px 0 #8a3f00;letter-spacing:1px}
   button.small{font-size:16px;padding:6px 14px;box-shadow:0 3px 0 #8a3f00;vertical-align:middle}
+  #padpick{z-index:8;background:rgba(10,20,10,.96)}
   #padsetup{z-index:8;background:rgba(10,20,10,.96)}
   button:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3f00}
   .results{font-size:20px;line-height:1.7;margin:10px 0 18px}
@@ -140,9 +141,9 @@
       <span><kbd>R</kbd> / <kbd>P</kbd> / <kbd>M</kbd></span><span>Back on the road / Pause / Mute</span>
     </div>
     <div class="touchhelp">Left thumb: slide on the steering pad. Right thumb: GO / BRAKE (slide between them). BOOST and DRIFT sit above the pedals. Best played sideways.</div>
-    <div class="padhelp"><b>Controller (Mario Kart style):</b> stick / D-pad steer · <b>A</b> go · <b>B</b> brake/reverse ·
-      <b>RB/RT</b> drift (hold through a bend, let go for a mini-turbo) · <b>LB/LT</b> Pension Boost · Y "yock!" · X horn ·
-      Start pause · Back reset. Press <b>A</b> to start.<br>Buttons wrong? <button id="padSetupBtn" class="small">SET UP CONTROLLER</button> (or press Back here)</div>
+    <div class="padhelp"><span id="padHelpText"></span><br>
+      <button id="padLayoutBtn" class="small">CHANGE A/B LAYOUT</button> <button id="padSetupBtn" class="small">SET UP EVERY BUTTON</button>
+      <div id="padDiag" style="font-size:12px;opacity:.6;margin-top:6px"></div></div>
     <button id="startBtn">AWAY YE GO! (Enter<span class="padonly"> / A</span>)</button>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
   </div>
@@ -162,6 +163,14 @@
 </div>
 
 <div id="toast"></div>
+<div id="padpick" class="overlay hidden">
+  <div class="panel">
+    <h2>CONTROLLER FOUND</h2>
+    <h1 style="transform:none;font-size:clamp(28px,5vw,54px)">PRESS THE BUTTON YOU ACCELERATE WITH</h1>
+    <div class="blurb">Like Mario Kart: the button marked <b>A</b> on your controller.<br>(Switch-style pads have A on the right, Xbox pads have A at the bottom.)</div>
+    <button id="ppNin" class="small">A IS ON THE RIGHT (Switch)</button> <button id="ppXbox" class="small">A IS AT THE BOTTOM (Xbox)</button>
+  </div>
+</div>
 <div id="padsetup" class="overlay hidden">
   <div class="panel">
     <h2>CONTROLLER SET-UP <span id="psStep"></span></h2>
@@ -659,16 +668,47 @@ function toast(msg, ms = 2200) {
 }
 function padList() { try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (_) { return []; } }
 function padKey(g) { return 'dezzie.pad.' + g.id; }
+// Switch-style pads (Nintendo, or third-party ones in XInput mode) have A on the right and B at the bottom.
+// XInput reports buttons by position, so for those the Mario Kart A is the east button (1) and B the south (0).
+let padLayout = localStorage.getItem('dezzie.padLayout');   // 'nintendo' | 'xbox' | null (not asked yet)
+const PAD_NAMES = {
+  nintendo: { gas: 'A', brake: 'B', drift: 'ZR / R', boost: 'ZL / L', yock: 'Y', horn: 'X', pause: '+', reset: '−' },
+  xbox: { gas: 'A', brake: 'B', drift: 'RT / RB', boost: 'LT / LB', yock: 'Y', horn: 'X', pause: 'Start', reset: 'Back' },
+};
+const padName = k => PAD_NAMES[padLayout === 'nintendo' ? 'nintendo' : 'xbox'][k];
 function padMapFor(g) {
   try { const m = JSON.parse(localStorage.getItem(padKey(g)) || 'null'); if (m && m.gas) return m; } catch (_) {}
-  return g.mapping === 'standard' ? PAD_STANDARD : PAD_XPAD_RAW;
+  const base = g.mapping === 'standard' ? PAD_STANDARD : PAD_XPAD_RAW;
+  if (padLayout !== 'nintendo') return base;
+  return Object.assign({}, base, { gas: [B(1)], brake: [B(0)], yock: [B(2)], horn: [B(3)] });
 }
+function updatePadHelp(g) {
+  const n = padName;
+  document.getElementById('padHelpText').innerHTML = `<b>Controller (Mario Kart style):</b> stick / D-pad steer · <b>${n('gas')}</b> go · <b>${n('brake')}</b> brake/reverse ·
+    <b>${n('drift')}</b> drift (hold through a bend, let go for a mini-turbo) · <b>${n('boost')}</b> Pension Boost · ${n('yock')} "yock!" · ${n('horn')} horn ·
+    ${n('pause')} pause · ${n('reset')} back on the road. Press <b>${n('gas')}</b> to start.`;
+  if (g) document.getElementById('padDiag').textContent = `${g.id} · ${g.mapping || 'raw'} mapping · ${padLayout || '?'} layout${localStorage.getItem(padKey(g)) ? ' · custom buttons' : ''}`;
+}
+let padPick = false;
+function openPadPick() { padPick = true; document.getElementById('padpick').classList.remove('hidden'); }
+function setPadLayout(l) {
+  padLayout = l; localStorage.setItem('dezzie.padLayout', l); padPick = false;
+  document.getElementById('padpick').classList.add('hidden');
+  const g = padList().find(g => g.index === pad.idx);
+  if (g) { pad.map = padMapFor(g); const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5; updatePadHelp(g); }
+  toast(l === 'nintendo' ? 'Switch layout: A go, B brake, ZR drift, ZL boost' : 'Xbox layout: A go, B brake, RT drift, LT boost', 3500);
+}
+document.getElementById('ppNin').addEventListener('click', () => setPadLayout('nintendo'));
+document.getElementById('ppXbox').addEventListener('click', () => setPadLayout('xbox'));
+document.getElementById('padLayoutBtn').addEventListener('click', e => { e.stopPropagation(); if (pad.id !== null) openPadPick(); });
 function padConnected(g) {
   if (pad.id !== null) return;
   pad.id = g.id; pad.idx = g.index; pad.map = padMapFor(g); pad.seen = {};
   pad.prev = {}; const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
-  document.body.classList.add('pad');
-  toast(localStorage.getItem(padKey(g)) ? 'Controller connected (your saved buttons)' : 'Controller connected · buttons wrong? Click SET UP CONTROLLER');
+  document.body.classList.add('pad'); updatePadHelp(g);
+  if (/nintendo|switch|pro controller|057e/i.test(g.id) && !padLayout) { padLayout = 'nintendo'; pad.map = padMapFor(g); updatePadHelp(g); }
+  if (!padLayout && !localStorage.getItem(padKey(g))) openPadPick();
+  else toast('Controller connected');
 }
 function padDisconnected() {
   if (pad.id === null) return;
@@ -718,6 +758,11 @@ function pollPad() {
     padConnected(g);
   }
   if (padSetup) { padSetupStep(g); return; }
+  if (padPick) {   // whichever face button they accelerate with tells us the layout
+    const p = g.buttons.map(b => b.pressed);
+    if (p[1] && !pad.pickPrev?.[1]) setPadLayout('nintendo'); else if (p[0] && !pad.pickPrev?.[0]) setPadLayout('xbox');
+    pad.pickPrev = p; return;
+  }
   const st = padRead(g);
   // a trigger bound to the gas/brake is analog; a button is just on
   const trig = v => v < 0.06 ? 0 : (v - 0.06) / 0.94;
@@ -743,8 +788,8 @@ const SETUP_STEPS = [
   ['right', 'STEER RIGHT', 'push the left stick (or D-pad) RIGHT'],
   ['gas', 'ACCELERATE', 'Mario Kart: A'],
   ['brake', 'BRAKE / REVERSE', 'Mario Kart: B'],
-  ['drift', 'DRIFT', 'Mario Kart: R / RB (or the right trigger)'],
-  ['boost', 'PENSION BOOST (your item)', 'Mario Kart: L / LB (or the left trigger)'],
+  ['drift', 'DRIFT', 'Mario Kart: the right trigger (ZR / RT)'],
+  ['boost', 'PENSION BOOST (your item)', 'Mario Kart: the left trigger (ZL / LT)'],
   ['yock', '"SOME YOCK THERE BOYS!"', 'e.g. Y'],
   ['horn', 'HORN', 'e.g. X'],
   ['pause', 'PAUSE', 'Start / Menu'],
@@ -768,7 +813,7 @@ function endPadSetup(save) {
   const g = padList().find(g => g.index === pad.idx);
   if (save && g) {
     const m = padSetup.map;
-    localStorage.setItem(padKey(g), JSON.stringify(m)); pad.map = m; toast('Controller buttons saved');
+    localStorage.setItem(padKey(g), JSON.stringify(m)); pad.map = m; toast('Controller buttons saved'); updatePadHelp(g);
   }
   padSetup = null; document.getElementById('padsetup').classList.add('hidden');
   if (g) { const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5; }
@@ -802,7 +847,7 @@ function padSetupStep(g) {
 document.getElementById('padSetupBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); startPadSetup(); });
 document.getElementById('psCancel').addEventListener('click', () => endPadSetup(false));
 document.getElementById('psReset').addEventListener('click', () => {
-  const g = padList().find(g => g.index === pad.idx); if (g) { localStorage.removeItem(padKey(g)); pad.map = padMapFor(g); }
+  const g = padList().find(g => g.index === pad.idx); if (g) { localStorage.removeItem(padKey(g)); pad.map = padMapFor(g); updatePadHelp(g); }
   endPadSetup(false); toast('Back to the default buttons');
 });
 addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSetup(false); });
@@ -1281,7 +1326,7 @@ function drawHUD() {
   const bx = cx + 90, by = H - 118;
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(bx, by, 190, 34, 8); ctx.fill();
   ctx.fillStyle = player.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * player.boost, 24, 5); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText(pad.used ? 'PENSION BOOST [LB]' : 'PENSION BOOST [SHIFT]', bx + 12, by + 23);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText(pad.used ? `PENSION BOOST [${padName('boost').split(' ')[0]}]` : 'PENSION BOOST [SHIFT]', bx + 12, by + 23);
   drawMinimap(170, 230);
   // standings list
   ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
@@ -1324,11 +1369,11 @@ function drawHints() {
     ctx.globalAlpha = clamp((12 - raceTime) / 2, 0, 1);
     ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(W / 2 - 170, 14, 340, 36, 8); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(pad.used ? 'Y = "Some yock there boys!"   X = horn' : 'Y = "Some yock there boys!"   H = horn', W / 2, 37);
+    ctx.fillText(pad.used ? `${padName('yock')} = "Some yock there boys!"   ${padName('horn')} = horn` : 'Y = "Some yock there boys!"   H = horn', W / 2, 37);
     ctx.globalAlpha = 1;
   }
   if (player.wrongT > 1.2) bigText('WRONG WAY, DEZZIE!', H * 0.3, 44, '#ff4040');
-  if (hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : pad.used ? 'Stuck? Press Back' : 'Stuck? Press R', H * 0.72, 28, '#fff');
+  if (hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : pad.used ? `Stuck? Press ${padName('reset')}` : 'Stuck? Press R', H * 0.72, 28, '#fff');
 }
 function drawPlate(x, y) {
   ctx.save(); ctx.translate(x, y);
