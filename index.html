@@ -29,6 +29,8 @@
   kbd{background:#222;border:1px solid #777;border-bottom-width:3px;border-radius:5px;padding:1px 7px;font:bold 13px monospace;color:#ffd400}
   button{font-family:Impact,'Arial Black',sans-serif;font-size:28px;padding:10px 34px;border:0;border-radius:10px;cursor:pointer;
     background:#ff7b00;color:#fff;box-shadow:0 5px 0 #8a3f00;letter-spacing:1px}
+  button.small{font-size:16px;padding:6px 14px;box-shadow:0 3px 0 #8a3f00;vertical-align:middle}
+  #padsetup{z-index:8;background:rgba(10,20,10,.96)}
   button:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3f00}
   .results{font-size:20px;line-height:1.7;margin:10px 0 18px}
   .results table{margin:0 auto;border-collapse:collapse}
@@ -138,8 +140,9 @@
       <span><kbd>R</kbd> / <kbd>P</kbd> / <kbd>M</kbd></span><span>Back on the road / Pause / Mute</span>
     </div>
     <div class="touchhelp">Left thumb: slide on the steering pad. Right thumb: GO / BRAKE (slide between them). BOOST and DRIFT sit above the pedals. Best played sideways.</div>
-    <div class="padhelp"><b>Controller:</b> left stick / D-pad steer · RT or A go · LT or X brake/reverse · B handbrake ·
-      RB boost · Y "yock!" · LB horn · Start pause · Back reset to road · R3 mute. Press <b>A</b> to start.</div>
+    <div class="padhelp"><b>Controller (Mario Kart style):</b> stick / D-pad steer · <b>A</b> go · <b>B</b> brake/reverse ·
+      <b>RB/RT</b> drift (hold through a bend, let go for a mini-turbo) · <b>LB/LT</b> Pension Boost · Y "yock!" · X horn ·
+      Start pause · Back reset. Press <b>A</b> to start.<br>Buttons wrong? <button id="padSetupBtn" class="small">SET UP CONTROLLER</button> (or press Back here)</div>
     <button id="startBtn">AWAY YE GO! (Enter<span class="padonly"> / A</span>)</button>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</div>
   </div>
@@ -159,6 +162,15 @@
 </div>
 
 <div id="toast"></div>
+<div id="padsetup" class="overlay hidden">
+  <div class="panel">
+    <h2>CONTROLLER SET-UP <span id="psStep"></span></h2>
+    <div class="blurb">Press the button (or push the stick) you want for:</div>
+    <h1 id="psName" style="transform:none"></h1>
+    <div class="blurb" id="psHint"></div>
+    <button id="psCancel" class="small">CANCEL (Esc)</button> <button id="psReset" class="small">DEFAULT BUTTONS</button>
+  </div>
+</div>
 <div id="touch" class="hidden">
   <div id="steer"><div class="mid"></div><div class="arr l">◀</div><div class="arr r">▶</div><div id="knob"></div></div>
   <div id="pedals"><div class="ped brake" data-k="arrowdown">BRAKE</div><div class="ped gas" data-k="arrowup">GO</div></div>
@@ -463,7 +475,7 @@ function newRace() {
     makeCar({ name: 'Big Packie', type: 'tractor', maxSpeed: 760, accel: 330, turn: 2.3, mass: 3, skill: 1.0, len: 64, wid: 30 }),
     makeCar({ name: 'Young Ciarán', type: 'subaru', maxSpeed: 990, accel: 520, turn: 2.7, mass: 1.1, skill: 0.93 }),
     makeCar({ name: 'Bridie', type: 'micra', maxSpeed: 900, accel: 440, turn: 2.6, mass: 0.9, skill: 0.95, len: 60, wid: 32 }),
-    makeCar({ name: 'Dezzie', type: 'polo', maxSpeed: 960, accel: 500, turn: 2.5, mass: 1, player: true }),
+    makeCar({ name: 'Dezzie', type: 'polo', maxSpeed: 960, accel: 500, turn: 2.05, mass: 1, player: true }),
   ];
   placeOnGrid(cars[0], -5, -40); placeOnGrid(cars[1], -5, 40); placeOnGrid(cars[2], -10, 40); placeOnGrid(cars[3], -10, -40);
   player = cars[3];
@@ -622,25 +634,45 @@ document.querySelectorAll('.tb').forEach(b => {
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(ev, end);
   box.addEventListener('contextmenu', e => e.preventDefault());
 })();
-// ---- game controller (standard Gamepad API, polled every frame from frame())
-// left stick / D-pad steer, RT or A gas, LT or X brake, B handbrake, RB boost, Y yock, LB horn,
-// Start pause, Back reset, R3 mute; A also starts, restarts and unpauses
-const PAD_BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
-const pad = { id: null, idx: -1, prev: [], used: false, up: 0, down: 0, steer: 0, hand: false, boost: false };
+// ---- game controller, Mario Kart style (polled every frame from frame())
+// A go · B brake/reverse · RB/RT drift (hold while steering, let go for a mini-turbo) · LB/LT Pension Boost
+// X horn · Y "yock!" · Start pause · Back reset · R3 mute · left stick / D-pad steer
+// Pads the browser doesn't recognise (mapping "") get the Linux xpad layout, and any pad can be set up
+// button by button from the title screen; that mapping is saved per controller.
+// A binding is {t:'b', i} (button) or {t:'a', i, r, s} (axis i, resting at r, pushed in direction s).
+const B = i => ({ t: 'b', i }), AX = (i, r, s) => ({ t: 'a', i, r, s });
+const PAD_STANDARD = {
+  gas: [B(0)], brake: [B(1)], drift: [B(5), B(7)], boost: [B(4), B(6)], horn: [B(2)], yock: [B(3)],
+  pause: [B(9)], reset: [B(8)], mute: [B(11)], left: [B(14)], right: [B(15)], steer: { i: 0, r: 0, s: 1 },
+};
+// Linux xpad seen raw: triggers are axes 2 and 5 resting at -1, D-pad is axes 6/7, Back 6, Start 7
+const PAD_XPAD_RAW = {
+  gas: [B(0)], brake: [B(1)], drift: [B(5), AX(5, -1, 1)], boost: [B(4), AX(2, -1, 1)], horn: [B(2)], yock: [B(3)],
+  pause: [B(7)], reset: [B(6)], mute: [B(10)], left: [AX(6, 0, -1)], right: [AX(6, 0, 1)], steer: { i: 0, r: 0, s: 1 },
+};
+const PAD_ACTIONS = ['gas', 'brake', 'drift', 'boost', 'horn', 'yock', 'pause', 'reset', 'mute'];
+const pad = { id: null, idx: -1, map: null, prev: {}, used: false, up: 0, down: 0, steer: 0, hand: false, boost: false, seen: {} };
 let toastT = 0;
-function toast(msg) {
+function toast(msg, ms = 2200) {
   const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200);
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
 }
 function padList() { try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (_) { return []; } }
+function padKey(g) { return 'dezzie.pad.' + g.id; }
+function padMapFor(g) {
+  try { const m = JSON.parse(localStorage.getItem(padKey(g)) || 'null'); if (m && m.gas) return m; } catch (_) {}
+  return g.mapping === 'standard' ? PAD_STANDARD : PAD_XPAD_RAW;
+}
 function padConnected(g) {
   if (pad.id !== null) return;
-  pad.id = g.id; pad.idx = g.index; pad.prev = g.buttons.map(b => b.pressed);   // held buttons don't fire on connect
-  document.body.classList.add('pad'); toast('Controller connected');
+  pad.id = g.id; pad.idx = g.index; pad.map = padMapFor(g); pad.seen = {};
+  pad.prev = {}; const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
+  document.body.classList.add('pad');
+  toast(localStorage.getItem(padKey(g)) ? 'Controller connected (your saved buttons)' : 'Controller connected · buttons wrong? Click SET UP CONTROLLER');
 }
 function padDisconnected() {
   if (pad.id === null) return;
-  pad.id = null; pad.idx = -1; pad.prev = []; pad.used = false;
+  pad.id = null; pad.idx = -1; pad.prev = {}; pad.used = false;
   pad.up = pad.down = pad.steer = 0; pad.hand = pad.boost = false;
   document.body.classList.remove('pad'); toast('Controller disconnected');
   if ((state === 'race' || state === 'countdown') && !paused) onPress('p');
@@ -654,6 +686,28 @@ function rumble(ms) {
     va.playEffect('dual-rumble', { startDelay: 0, duration: 60 + ms * 3, strongMagnitude: Math.min(1, ms / 40), weakMagnitude: 0.6 }).catch(() => {});
   } catch (_) {}
 }
+// how far (0..1) one binding is pressed
+function bindVal(g, bd) {
+  if (bd.t === 'b') { const x = g.buttons[bd.i]; if (!x) return 0; return x.value > 0 ? Math.min(1, x.value) : x.pressed ? 1 : 0; }
+  let v = g.axes[bd.i]; if (v === undefined) return 0;
+  // some browsers report a trigger axis as 0 (not -1) until it is first touched
+  if (bd.r !== 0) { const key = bd.i; if (v !== 0) pad.seen[key] = true; if (!pad.seen[key]) return 0; }
+  const span = bd.s > 0 ? 1 - bd.r : bd.r + 1;
+  return clamp((v - bd.r) * bd.s / Math.max(0.3, span), 0, 1);
+}
+function padRead(g) {
+  const m = pad.map || PAD_STANDARD, out = {};
+  for (const k of PAD_ACTIONS.concat(['left', 'right'])) out[k] = Math.max(0, ...(m[k] || []).map(bd => bindVal(g, bd)));
+  // analog stick: dead zone 0.18, then a soft curve so small nudges are small
+  let sx = 0;
+  if (m.steer) {
+    const raw = g.axes[m.steer.i]; let v = raw === undefined ? 0 : (raw - m.steer.r) * m.steer.s;
+    const a = Math.abs(v), dz = 0.18;
+    sx = a < dz ? 0 : Math.sign(v) * Math.pow(Math.min(1, (a - dz) / (1 - dz)), 1.7);
+  }
+  out.steer = clamp(sx + (out.right > 0.5 ? 1 : 0) - (out.left > 0.5 ? 1 : 0), -1, 1);
+  return out;
+}
 function pollPad() {
   const list = padList();
   let g = pad.id !== null ? list.find(g => g.index === pad.idx && g.connected !== false) : null;
@@ -663,32 +717,95 @@ function pollPad() {
     if (!g) return;
     padConnected(g);
   }
-  const b = i => g.buttons[i] || { pressed: false, value: 0 };
-  // analog value if the pad gives one (pressed goes true early on a trigger), else 0/1
-  const val = i => { const x = b(i); return x.value > 0 ? Math.min(1, x.value) : x.pressed ? 1 : 0; };
-  // triggers are analog: small dead zone at the bottom, then 0..1
-  const trig = i => { const v = val(i); return v < 0.06 ? 0 : (v - 0.06) / 0.94; };
-  // stick X: dead zone 0.15, rescaled to 0..1 and eased a little like the touch pad
-  let sx = g.axes[0] || 0; const a = Math.abs(sx), dz = 0.15;
-  sx = a < dz ? 0 : Math.sign(sx) * Math.pow(Math.min(1, (a - dz) / (1 - dz)), 1.3);
-  const dpad = (b(PAD_BTN.RIGHT).pressed ? 1 : 0) - (b(PAD_BTN.LEFT).pressed ? 1 : 0);
-  pad.steer = clamp(sx + dpad, -1, 1);
-  pad.up = Math.max(trig(PAD_BTN.RT), b(PAD_BTN.A).pressed ? 1 : 0, b(PAD_BTN.UP).pressed ? 1 : 0);
-  pad.down = Math.max(trig(PAD_BTN.LT), b(PAD_BTN.X).pressed ? 1 : 0, b(PAD_BTN.DOWN).pressed ? 1 : 0);
-  pad.hand = b(PAD_BTN.B).pressed; pad.boost = b(PAD_BTN.RB).pressed;
-  // edge-detected presses: onPress fires once per press
-  const pressed = g.buttons.map(x => x.pressed), any = pressed.some(Boolean) || pad.steer !== 0;
-  const edge = pressed.map((p, i) => p && !pad.prev[i]), hit = i => edge[i];
-  pad.prev = pressed;
+  if (padSetup) { padSetupStep(g); return; }
+  const st = padRead(g);
+  // a trigger bound to the gas/brake is analog; a button is just on
+  const trig = v => v < 0.06 ? 0 : (v - 0.06) / 0.94;
+  pad.steer = st.steer; pad.up = trig(st.gas); pad.down = trig(st.brake);
+  pad.hand = st.drift > 0.5; pad.boost = st.boost > 0.5;
+  const now1 = {}; for (const k of PAD_ACTIONS) now1[k] = st[k] > 0.5;
+  const hit = k => now1[k] && !pad.prev[k];
+  const any = PAD_ACTIONS.some(k => now1[k]) || pad.steer !== 0;
   if (any && !pad.used) { pad.used = true; disableTouch(); }
-  if (edge.some(Boolean)) initAudio();
-  if (hit(PAD_BTN.A)) { if (paused) onPress('p'); else onPress('enter'); }
-  if (hit(PAD_BTN.START)) onPress((state === 'title' || state === 'finished') ? 'enter' : 'p');
-  if (hit(PAD_BTN.Y)) onPress('y');
-  if (hit(PAD_BTN.LB)) onPress('h');
-  if (hit(PAD_BTN.BACK)) onPress('r');
-  if (hit(PAD_BTN.R3)) onPress('m');
+  if (PAD_ACTIONS.some(hit)) initAudio();
+  if (hit('gas')) { if (paused) onPress('p'); else if (state === 'title' || state === 'finished') onPress('enter'); }
+  if (hit('pause')) onPress((state === 'title' || state === 'finished') ? 'enter' : 'p');
+  if (hit('reset') && state === 'title') startPadSetup();
+  else if (hit('reset')) onPress('r');
+  if (hit('yock')) onPress('y');
+  if (hit('horn')) onPress('h');
+  if (hit('mute')) onPress('m');
+  pad.prev = now1;
 }
+// ---- controller set-up: press each control when asked
+const SETUP_STEPS = [
+  ['left', 'STEER LEFT', 'push the left stick (or D-pad) LEFT'],
+  ['right', 'STEER RIGHT', 'push the left stick (or D-pad) RIGHT'],
+  ['gas', 'ACCELERATE', 'Mario Kart: A'],
+  ['brake', 'BRAKE / REVERSE', 'Mario Kart: B'],
+  ['drift', 'DRIFT', 'Mario Kart: R / RB (or the right trigger)'],
+  ['boost', 'PENSION BOOST (your item)', 'Mario Kart: L / LB (or the left trigger)'],
+  ['yock', '"SOME YOCK THERE BOYS!"', 'e.g. Y'],
+  ['horn', 'HORN', 'e.g. X'],
+  ['pause', 'PAUSE', 'Start / Menu'],
+  ['reset', 'BACK ON THE ROAD', 'Back / Select / View'],
+];
+let padSetup = null;
+function startPadSetup() {
+  const g = padList().find(g => g.index === pad.idx);
+  if (!g) { toast('Plug in a controller and press a button first'); return; }
+  padSetup = { step: 0, map: { mute: [] }, rest: null, wait: true, t: performance.now(), last: null };
+  document.getElementById('padsetup').classList.remove('hidden');
+  showSetupStep();
+}
+function showSetupStep() {
+  const [, name, hint] = SETUP_STEPS[padSetup.step];
+  document.getElementById('psStep').textContent = `${padSetup.step + 1} / ${SETUP_STEPS.length}`;
+  document.getElementById('psName').textContent = name;
+  document.getElementById('psHint').textContent = hint;
+}
+function endPadSetup(save) {
+  const g = padList().find(g => g.index === pad.idx);
+  if (save && g) {
+    const m = padSetup.map;
+    localStorage.setItem(padKey(g), JSON.stringify(m)); pad.map = m; toast('Controller buttons saved');
+  }
+  padSetup = null; document.getElementById('padsetup').classList.add('hidden');
+  if (g) { const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5; }
+}
+function padSetupStep(g) {
+  const S = padSetup, axes = [...g.axes], btn = g.buttons.map(b => b.pressed || b.value > 0.5);
+  // wait until everything is let go (and the last thing pressed is back), then remember where the axes rest
+  if (S.wait) {
+    const lastHeld = S.last && S.last.t === 'a' && (axes[S.last.i] - S.last.r) * S.last.s > 0.4;
+    if (btn.some(Boolean) || lastHeld) { S.t = performance.now(); return; }
+    if (performance.now() - S.t < 300) return;
+    S.wait = false; S.rest = axes.map(v => Math.abs(v) < 0.3 ? 0 : v); return;
+  }
+  let bd = null;
+  const bi = btn.findIndex(Boolean);
+  if (bi >= 0) bd = B(bi);
+  else {
+    let best = -1, bv = 0.6;
+    axes.forEach((v, i) => { const d = Math.abs(v - S.rest[i]); if (d > bv) { bv = d; best = i; } });
+    if (best >= 0) bd = AX(best, S.rest[best], Math.sign(axes[best] - S.rest[best]));
+  }
+  if (!bd) return;
+  const key = SETUP_STEPS[S.step][0];
+  if (key === 'right' && bd.t === 'a' && S.map.left && S.map.left[0].t === 'a' && S.map.left[0].i === bd.i && S.map.left[0].r === 0) {
+    S.map.steer = { i: bd.i, r: 0, s: bd.s }; S.map.left = []; S.map.right = [];   // same stick both ways: analog steering
+  } else S.map[key] = [bd];
+  tone(660 + S.step * 40, 0.08, 'square', 0.06);
+  S.step++; S.wait = true; S.last = bd; S.t = performance.now();
+  if (S.step >= SETUP_STEPS.length) endPadSetup(true); else showSetupStep();
+}
+document.getElementById('padSetupBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); startPadSetup(); });
+document.getElementById('psCancel').addEventListener('click', () => endPadSetup(false));
+document.getElementById('psReset').addEventListener('click', () => {
+  const g = padList().find(g => g.index === pad.idx); if (g) { localStorage.removeItem(padKey(g)); pad.map = padMapFor(g); }
+  endPadSetup(false); toast('Back to the default buttons');
+});
+addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSetup(false); });
 addEventListener('touchstart', () => { pad.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', () => { if (paused) onPress('p'); });
 document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
@@ -766,7 +883,22 @@ function updateCar(c, inp, dt) {
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 20;
   if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 * dt); else c.boost = Math.min(1, c.boost + 0.035 * dt);
-  const maxSp = c.maxSpeed * (onRoad ? 1 : 0.5) * (c.boosting ? 1.45 : 1);
+  if (c.turbo > 0) c.turbo -= dt;
+  if (c.player) {
+    const sliding = inp.hand && Math.abs(c.speed) > 380 && Math.abs(inp.steer) > 0.3;
+    if (sliding) {
+      c.driftT = (c.driftT || 0) + dt;
+      if (Math.random() < 0.6) puff(c.x - Math.cos(c.angle) * 30, c.y - Math.sin(c.angle) * 30, 1, c.driftT > 1.4 ? '#ff7b00' : c.driftT > 0.7 ? '#5ab4ff' : '#ffffff', 60, 4, 0.3, 0, 'star', 4);
+    } else if (!inp.hand) {
+      if ((c.driftT || 0) > 0.7) {
+        c.turbo = c.driftT > 1.4 ? 1.1 : 0.6; tone(c.driftT > 1.4 ? 980 : 760, 0.25, 'sawtooth', 0.07, 1400);
+        addText(c.x, c.y, c.driftT > 1.4 ? 'SUPER PENSION TURBO!' : 'MINI-TURBO!', c.driftT > 1.4 ? '#ff9a2e' : '#5ab4ff', 26, 1);
+      }
+      c.driftT = 0;
+    }
+  }
+  const maxSp = c.maxSpeed * (onRoad ? 1 : 0.5) * (c.boosting ? 1.45 : 1) * (c.turbo > 0 ? 1.2 : 1);
+  if (c.turbo > 0 && inp.up) c.speed += 700 * dt;
   // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
   const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
   if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * dt;
@@ -778,7 +910,7 @@ function updateCar(c, inp, dt) {
     // the wheel winds on gently (about 0.6 s to full lock, slower still at speed) and comes back faster
     const back = Math.abs(inp.steer) < Math.abs(c.steer) || inp.steer * c.steer < 0;
     const sp01 = clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1);
-    const rate = back ? 5 : 1.9 - 0.5 * sp01;
+    const rate = back ? 4 : 1.5 - 0.45 * sp01;
     const want = clamp(inp.steer - c.steer, -rate * dt, rate * dt);
     // and the last bit of the way is eased, so it doesn't snap onto full lock
     c.steer += want * (back ? 1 : 0.55 + 0.45 * (1 - Math.abs(c.steer)));
@@ -788,15 +920,15 @@ function updateCar(c, inp, dt) {
   let steerEff = c.steer, speedSoft = 1;
   if (c.player) {
     const s = clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1);
-    speedSoft = 1 - 0.5 * s * s;
-    steerEff = c.steer * (0.6 + 0.4 * Math.abs(c.steer));
+    speedSoft = 1 - 0.45 * s * s;
+    steerEff = c.steer * (0.5 + 0.5 * Math.abs(c.steer));
   }
-  c.angle += steerEff * c.turn * turnF * speedSoft * dt * (inp.hand ? 1.5 : 1);
+  c.angle += steerEff * c.turn * turnF * speedSoft * dt * (inp.hand ? (c.player ? 1.45 : 1.5) : 1);
   const hx = Math.cos(c.angle), hy = Math.sin(c.angle);
-  const grip = inp.hand ? 1.3 : (onRoad ? 7.5 : 3.5);
+  const grip = inp.hand ? (c.player ? 2.4 : 1.3) : (onRoad ? 7.5 : 3.5);
   const g = Math.min(1, grip * dt);
   c.vx += (hx * c.speed - c.vx) * g; c.vy += (hy * c.speed - c.vy) * g;
-  if (inp.hand) c.speed *= (1 - 0.7 * dt);
+  if (inp.hand) c.speed *= (1 - (c.player ? 0.3 : 0.7) * dt);
   c.x += c.vx * dt; c.y += c.vy * dt;
 
   // skids
@@ -1149,7 +1281,7 @@ function drawHUD() {
   const bx = cx + 90, by = H - 118;
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(bx, by, 190, 34, 8); ctx.fill();
   ctx.fillStyle = player.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * player.boost, 24, 5); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText(pad.used ? 'PENSION BOOST [RB]' : 'PENSION BOOST [SHIFT]', bx + 12, by + 23);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif'; ctx.fillText(pad.used ? 'PENSION BOOST [LB]' : 'PENSION BOOST [SHIFT]', bx + 12, by + 23);
   drawMinimap(170, 230);
   // standings list
   ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
@@ -1192,7 +1324,7 @@ function drawHints() {
     ctx.globalAlpha = clamp((12 - raceTime) / 2, 0, 1);
     ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(W / 2 - 170, 14, 340, 36, 8); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(pad.used ? 'Y = "Some yock there boys!"   LB = horn' : 'Y = "Some yock there boys!"   H = horn', W / 2, 37);
+    ctx.fillText(pad.used ? 'Y = "Some yock there boys!"   X = horn' : 'Y = "Some yock there boys!"   H = horn', W / 2, 37);
     ctx.globalAlpha = 1;
   }
   if (player.wrongT > 1.2) bigText('WRONG WAY, DEZZIE!', H * 0.3, 44, '#ff4040');
