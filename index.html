@@ -174,7 +174,7 @@
 <div id="padsetup" class="overlay hidden">
   <div class="panel">
     <h2>CONTROLLER SET-UP <span id="psStep"></span></h2>
-    <div class="blurb">Press the button (or push the stick) you want for:</div>
+    <div class="blurb">Every controller numbers its buttons differently, so press each one when asked. You only do this once.<br>Press the button (or push the stick) you want for:</div>
     <h1 id="psName" style="transform:none"></h1>
     <div class="blurb" id="psHint"></div>
     <button id="psCancel" class="small">CANCEL (Esc)</button> <button id="psReset" class="small">DEFAULT BUTTONS</button>
@@ -667,7 +667,7 @@ function toast(msg, ms = 2200) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
 }
 function padList() { try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (_) { return []; } }
-function padKey(g) { return 'dezzie.pad.' + g.id; }
+function padKey(g) { return 'dezzie.pad2.' + g.id; }
 // Switch-style pads (Nintendo, or third-party ones in XInput mode) have A on the right and B at the bottom.
 // XInput reports buttons by position, so for those the Mario Kart A is the east button (1) and B the south (0).
 let padLayout = localStorage.getItem('dezzie.padLayout');   // 'nintendo' | 'xbox' | null (not asked yet)
@@ -675,7 +675,7 @@ const PAD_NAMES = {
   nintendo: { gas: 'A', brake: 'B', drift: 'ZR / R', boost: 'ZL / L', yock: 'Y', horn: 'X', pause: '+', reset: '−' },
   xbox: { gas: 'A', brake: 'B', drift: 'RT / RB', boost: 'LT / LB', yock: 'Y', horn: 'X', pause: 'Start', reset: 'Back' },
 };
-const padName = k => PAD_NAMES[padLayout === 'nintendo' ? 'nintendo' : 'xbox'][k];
+const padName = k => PAD_NAMES[padLayout === 'xbox' ? 'xbox' : 'nintendo'][k];
 function padMapFor(g) {
   try { const m = JSON.parse(localStorage.getItem(padKey(g)) || 'null'); if (m && m.gas) return m; } catch (_) {}
   const base = g.mapping === 'standard' ? PAD_STANDARD : PAD_XPAD_RAW;
@@ -707,8 +707,9 @@ function padConnected(g) {
   pad.prev = {}; const st = padRead(g); for (const k of PAD_ACTIONS) pad.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
   document.body.classList.add('pad'); updatePadHelp(g);
   if (/nintendo|switch|pro controller|057e/i.test(g.id) && !padLayout) { padLayout = 'nintendo'; pad.map = padMapFor(g); updatePadHelp(g); }
-  if (!padLayout && !localStorage.getItem(padKey(g))) openPadPick();
-  else toast('Controller connected');
+  // controllers report their buttons in all sorts of orders, so the first time we see one, ask for each control
+  if (!localStorage.getItem(padKey(g))) startPadSetup(g);
+  else toast('Controller connected (your buttons)');
 }
 function padDisconnected() {
   if (pad.id === null) return;
@@ -786,19 +787,20 @@ function pollPad() {
 const SETUP_STEPS = [
   ['left', 'STEER LEFT', 'push the left stick (or D-pad) LEFT'],
   ['right', 'STEER RIGHT', 'push the left stick (or D-pad) RIGHT'],
-  ['gas', 'ACCELERATE', 'Mario Kart: A'],
-  ['brake', 'BRAKE / REVERSE', 'Mario Kart: B'],
+  ['gas', 'ACCELERATE', 'Mario Kart: A (on a Switch pad, the right-hand button)'],
+  ['brake', 'BRAKE / REVERSE', 'Mario Kart: B (on a Switch pad, the bottom button)'],
   ['drift', 'DRIFT', 'Mario Kart: the right trigger (ZR / RT)'],
   ['boost', 'PENSION BOOST (your item)', 'Mario Kart: the left trigger (ZL / LT)'],
   ['yock', '"SOME YOCK THERE BOYS!"', 'e.g. Y'],
   ['horn', 'HORN', 'e.g. X'],
-  ['pause', 'PAUSE', 'Start / Menu'],
-  ['reset', 'BACK ON THE ROAD', 'Back / Select / View'],
+  ['pause', 'PAUSE', '+ / Start / Menu'],
+  ['reset', 'BACK ON THE ROAD', '− / Back / Select / View'],
 ];
 let padSetup = null;
-function startPadSetup() {
-  const g = padList().find(g => g.index === pad.idx);
+function startPadSetup(g0) {
+  const g = g0 || padList().find(g => g.index === pad.idx);
   if (!g) { toast('Plug in a controller and press a button first'); return; }
+  if ((state === 'race' || state === 'countdown') && !paused) onPress('p');
   padSetup = { step: 0, map: { mute: [] }, rest: null, wait: true, t: performance.now(), last: null };
   document.getElementById('padsetup').classList.remove('hidden');
   showSetupStep();
