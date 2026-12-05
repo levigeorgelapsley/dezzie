@@ -17,7 +17,7 @@ window.botRun = function ({ laps = 1, maxT = 400, touch = false } = {}) {
     let mc = 0;
     for (let k = 2; k < 34; k += 2) { const a = T[(p.idx + k) % N].a - T[p.idx].a; mc = Math.max(mc, Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))); }
     const tgt = p.maxSpeed * Math.max(0.4, 1 - mc * 0.85);
-    K.arrowup = p.speed < tgt; K.arrowdown = p.speed > tgt + 120;
+    K.arrowup = p.speed < tgt; K.arrowdown = p.speed > tgt + 60;
     DZ.update(dt); t += dt; frames++;
     if (p.rd > 85) off++;
     if (p.rd > maxRd) { maxRd = p.rd; worst = p.idx; }
