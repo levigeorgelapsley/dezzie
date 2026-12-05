@@ -128,7 +128,7 @@
     </svg>
     <div><div class="plate"><div class="eu">★<b>IRL</b></div><div class="num"><small>DÚN NA nGALL</small><span class="reg">181-DL-2228</span></div></div></div>
     <div class="blurb">Dezzie Rodgers, pensioner of Carrigans, has his pension in his pocket and his orange Polo warmed up.
-      Three laps from St Johnston: up the R265 to Coxtown, across by Tonagh to Carrigans and back down the Foyle road. Beat Big Packie's tractor, Bridie's Micra and
+      Two laps from St Johnston: up the R265 to Coxtown, across by Tonagh to Carrigans and back down the Foyle road. Beat Big Packie's tractor, Bridie's Micra and
       Young Ciarán's boy-racer. Mind the potholes. Don't mind the pedestrians.</div>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>W</kbd></span><span>Accelerate</span>
@@ -250,8 +250,8 @@ const OSM_LANDUSE = [[4,"",[1068.2,503.8,997.3,484.0,977.9,552.8,1009.0,562.0,99
 // walls (barrier=wall), stop signs (highway=stop) and ESB poles (power=pole) near the loop
 const OSM_WALLS = [[1413.3,-1235.3,1415.9,-1237.5,1421.0,-1237.0,1461.9,-1220.0,1464.8,-1216.8,1467.4,-1209.8,1464.6,-1206.5],[1359.1,-1244.2,1351.6,-1251.7,1319.9,-1249.1,1315.6,-1244.9],[1381.7,-1278.7,1375.2,-1278.2,1372.3,-1273.8,1370.6,-1274.0,1367.6,-1266.0,1362.9,-1263.7],[1365.0,-1244.8,1371.6,-1252.9,1388.5,-1250.3,1404.4,-1244.0,1407.8,-1236.9],[1051.0,-1219.7,1062.1,-1215.0,1059.3,-1208.3,1092.8,-1196.0,1106.7,-1194.0],[1128.6,-1274.0,1133.6,-1292.1],[1112.8,-1251.7,1126.5,-1298.9],[1108.2,-1269.0,1117.8,-1297.8],[1720.5,-894.3,1715.7,-805.8,1567.2,-832.7],[950.1,-1439.5,940.1,-1436.4,913.3,-1387.6]];
 const OSM_STOPS = [-174.9,-1572.3,-199.9,-1581.1,-1153.0,612.8,-1082.7,593.5,-1256.2,1006.2], OSM_POLES = [];
-const S = 7.5, ROAD_HALF = 85, STEP = 24, LAPS = 3;
-const KMH = 0.19; // speedo: game units/s to km/h on the dial (the Polo tops out at about 90, 130 on the Pension Boost)
+const S = 7.5, ROAD_HALF = 85, STEP = 24, LAPS = 2;
+const KMH = 0.19; // speedo: game units/s to km/h on the dial (the Polo tops out at about 120, 170 on the Pension Boost)
 const RAW = RAW_M;
 const T = (() => {
   const P = [], n = RAW.length / 2, dense = [];
@@ -621,10 +621,10 @@ function newPedTarget(p) {
 function newRace() {
   cars = [
     // speeds are game units/s (the road is 7.5 units to the metre); accel is set so 0 to top speed takes the same time as ever
-    makeCar({ name: 'Big Packie', type: 'tractor', maxSpeed: 380, accel: 165, turn: 2.3, mass: 3, skill: 1.0, len: 64, wid: 30 }),
-    makeCar({ name: 'Young Ciarán', type: 'subaru', maxSpeed: 495, accel: 260, turn: 2.7, mass: 1.1, skill: 0.93 }),
-    makeCar({ name: 'Bridie', type: 'micra', maxSpeed: 450, accel: 220, turn: 2.6, mass: 0.9, skill: 0.95, len: 60, wid: 32 }),
-    makeCar({ name: 'Dezzie', type: 'polo', maxSpeed: 480, accel: 250, turn: 2.05, mass: 1, player: true }),
+    makeCar({ name: 'Big Packie', type: 'tractor', maxSpeed: 495, accel: 165, turn: 2.3, mass: 3, skill: 1.0, len: 64, wid: 30 }),
+    makeCar({ name: 'Young Ciarán', type: 'subaru', maxSpeed: 645, accel: 260, turn: 2.7, mass: 1.1, skill: 0.93 }),
+    makeCar({ name: 'Bridie', type: 'micra', maxSpeed: 585, accel: 220, turn: 2.6, mass: 0.9, skill: 0.95, len: 60, wid: 32 }),
+    makeCar({ name: 'Dezzie', type: 'polo', maxSpeed: 625, accel: 250, turn: 2.05, mass: 1, player: true }),
   ];
   placeOnGrid(cars[0], -5, -40); placeOnGrid(cars[1], -5, 40); placeOnGrid(cars[2], -10, 40); placeOnGrid(cars[3], -10, -40);
   player = cars[3];
@@ -653,7 +653,7 @@ function newRace() {
     bales.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, alive: true, a: q.a });
   }
   potholes = [];
-  for (let k = 0; k < 64; k++) {
+  for (let k = 0; k < 22; k++) {
     let i; do { i = Math.floor(Math.random() * N); } while (i < 40 || i > N - 20);
     const q = T[i], lat = rand(-65, 65);
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
@@ -1170,10 +1170,10 @@ function updateCar(c, inp, dt) {
   // potholes
   if (c.potCd <= 0 && Math.abs(c.speed) > 60) for (const ph of potholes) {
     if (Math.abs(c.x - ph.x) < 30 && Math.abs(c.y - ph.y) < 30 && Math.hypot(c.x - ph.x, c.y - ph.y) < ph.r + 12) {
-      c.potCd = 0.6; c.speed *= 0.75; c.vx *= 0.8; c.vy *= 0.8; c.angle += rand(-0.35, 0.35);
+      c.potCd = 0.6; c.speed *= 0.95; c.angle += rand(-0.04, 0.04);   // just a jolt: a little speed, barely any swerve
       puff(ph.x, ph.y, 10, 'rgba(90,80,70,.7)', 120, 6, 0.6);
       if (c.player) {
-        stats.potholes++; shake = 14; buzz(30); tone(90, 0.25, 'square', 0.15, 50); tone(600, 0.25, 'sine', 0.06, 1200);
+        stats.potholes++; shake = 5; buzz(15); tone(90, 0.25, 'square', 0.15, 50); tone(600, 0.25, 'sine', 0.06, 1200);
         addText(c.x, c.y - 50, pick(['POTHOLE!', 'COUNCIL!!', 'Me suspension!', 'Ooft!', 'Bring back the Celtic Tiger!']), '#ffd400', 34);
       }
       break;
@@ -1468,7 +1468,7 @@ function drawHUD() {
   const cx = 92, cy = H - 92;
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(cx, cy, 74, 0, 7); ctx.fill();
   ctx.strokeStyle = '#444'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(cx, cy, 60, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
-  const frac = clamp(kmh / 150, 0, 1);
+  const frac = clamp(kmh / 190, 0, 1);
   ctx.strokeStyle = frac > 0.75 ? '#ff4a2a' : '#ff9a2e'; ctx.beginPath(); ctx.arc(cx, cy, 60, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * frac)); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 34px Impact, sans-serif'; ctx.fillText(kmh, cx, cy + 10);
   ctx.font = '13px system-ui'; ctx.fillStyle = '#bbb'; ctx.fillText('km/h', cx, cy + 30);
