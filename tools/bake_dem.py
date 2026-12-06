@@ -6,16 +6,17 @@ Source: Copernicus GLO-30 DEM (30 m), free and open, one 1x1 degree tile from th
 Produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018,
 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
-    python3 tools/bake_dem.py DIR/N54W008.tif index.html [PLOTDIR]     (needs numpy and Pillow; matplotlib for the plots)
+    python3 tools/bake_dem.py DIR/N54W008.tif maps/donegal.js [PLOTDIR]     (needs numpy and Pillow; matplotlib for the plots)
+    (Cape Town: tile S34E018, python3 tools/bake_dem.py DIR/S34E018.tif maps/capetown.js PLOTDIR capetown)
 
-Run it after tools/bake_osm.py (it reads the loop and the river from index.html). It
+Run it after tools/bake_osm.py (it reads the loop and the river from the map's module). It
 1. crops the tile round the loop (track bounds + MARGIN) and takes the buildings and trees out of the surface model
    (GLO-30 is a DSM: a 3x3 grey-scale opening, then a light blur), then resamples it to a STEP metre grid;
 2. sinks the River Foyle to one flat water level (the median of the DEM over the river) and keeps the land beside it
    just above that level;
 3. builds the road's own height profile: the terrain sampled every 5 m along the loop and smoothed (roads aren't jagged),
    plus any SCULPT bumps, and stores it at each RAW_M control point;
-4. rewrites the terrain block in index.html (between '// ---- terrain heights' and '// ---- end of terrain heights'):
+4. rewrites the terrain block in the map's module (between '// ---- terrain heights' and '// ---- end of terrain heights'):
    the grid as base64 little-endian Int16 decimetres, row by row (y south), and the road profile in decimetres.
 """
 import sys, re, json, math, base64, os
@@ -31,7 +32,8 @@ SMOOTH = 22.0                       # road profile smoothing (Gaussian sigma), m
 # hand-sculpted changes to the road profile: (metres along the lap from the start line, height change m, half width m).
 # Empty: the 30 m DEM already shows the dip past Fleming's Steel (see the report printed below).
 SCULPT = []
-LAT0, LON0 = 54.94, -7.445
+MAPN = sys.argv[4] if len(sys.argv) > 4 else 'donegal'    # capetown: python3 tools/bake_dem.py DIR/S34E018.tif maps/capetown.js PLOTDIR capetown
+LAT0, LON0 = (54.94, -7.445) if MAPN == 'donegal' else (-33.914, 18.390)
 KX = 111320 * math.cos(math.radians(LAT0)); KY = 110574
 
 tif, html = sys.argv[1], sys.argv[2]
@@ -107,18 +109,20 @@ print('road profile (m): min %.1f max %.1f; max smoothing change %.1f m' % (hs.m
 grade = np.gradient(hs, 5.0) * 100
 print('steepest grade along the lap: %.1f%% up, %.1f%% down (real heights)' % (grade.max(), -grade.min()))
 
-# features Levi knows: the St Johnston main street climb, the dip past Fleming's Steel, the R265 to Coxtown
-def at(m): return float(np.interp(m % L, sd, hs))
-def lo_hi(a, b):
-    m = (sd >= a) & (sd <= b); i, j = np.argmin(hs[m]), np.argmax(hs[m]); return (sd[m][i], hs[m][i]), (sd[m][j], hs[m][j])
-(ml, mh_) = lo_hi(0, 300)
-print('main street: %.1f m at %d m -> %.1f m at %d m (%.1f m climb)' % (ml[1], ml[0], mh_[1], mh_[0], mh_[1] - ml[1]))
-(fl, _), (_, fh) = lo_hi(300, 470), lo_hi(470, 900)
-pre = lo_hi(200, 400)[1]
-print("Fleming's dip: %.1f m at %d m, down to %.1f m at %d m, up to %.1f m at %d m" % (pre[1], pre[0], fl[1], fl[0], fh[1], fh[0]))
-r265, cox = MARKS['r265'] * L, MARKS['coxtown'] * L
-print('R265: %.1f m at the junction (%d m), %.1f m at Coxtown (%d m), highest %.1f m' % (at(r265), r265, at(cox), cox, lo_hi(r265, cox)[1][1]))
-print('R236 by the Foyle (Carrigans to St Johnston): %.1f .. %.1f m' % (hs[sd > MARKS['carrigans'] * L].min(), hs[sd > MARKS['carrigans'] * L].max()))
+if MAPN == 'donegal':
+    # features Levi knows: the St Johnston main street climb, the dip past Fleming's Steel, the R265 to Coxtown
+    def at(m): return float(np.interp(m % L, sd, hs))
+    def lo_hi(a, b):
+        m = (sd >= a) & (sd <= b); i, j = np.argmin(hs[m]), np.argmax(hs[m]); return (sd[m][i], hs[m][i]), (sd[m][j], hs[m][j])
+    (ml, mh_) = lo_hi(0, 300)
+    print('main street: %.1f m at %d m -> %.1f m at %d m (%.1f m climb)' % (ml[1], ml[0], mh_[1], mh_[0], mh_[1] - ml[1]))
+    (fl, _), (_, fh) = lo_hi(300, 470), lo_hi(470, 900)
+    pre = lo_hi(200, 400)[1]
+    print("Fleming's dip: %.1f m at %d m, down to %.1f m at %d m, up to %.1f m at %d m" % (pre[1], pre[0], fl[1], fl[0], fh[1], fh[0]))
+    r265, cox = MARKS['r265'] * L, MARKS['coxtown'] * L
+    print('R265: %.1f m at the junction (%d m), %.1f m at Coxtown (%d m), highest %.1f m' % (at(r265), r265, at(cox), cox, lo_hi(r265, cox)[1][1]))
+    print('R236 by the Foyle (Carrigans to St Johnston): %.1f .. %.1f m' % (hs[sd > MARKS['carrigans'] * L].min(), hs[sd > MARKS['carrigans'] * L].max()))
+
 
 if plt and plotdir:
     os.makedirs(plotdir, exist_ok=True)
@@ -126,10 +130,11 @@ if plt and plotdir:
     ax[0].plot(sd, h0, color='#bbb', lw=1, label='terrain under the road (opened DSM)')
     ax[0].plot(sd, gridh(PX, PY) * 0 + terrain(PX, PY, crop), color='#e9c', lw=0.6, label='raw surface model')
     ax[0].plot(sd, hs, 'k', lw=2, label='road profile (smoothed)')
-    for name, f in [('start', 0), ('R265', MARKS['r265']), ('Coxtown', MARKS['coxtown']), ('Carrigans', MARKS['carrigans'])]:
+    for name, f in [('start', 0)] + [(k, v) for k, v in MARKS.items()]:
         ax[0].axvline(f * L, color='#888', ls=':'); ax[0].text(f * L + 15, hs.max() + 1, name)
-    ax[0].annotate('main street', (mh_[0], mh_[1]), (mh_[0] + 60, mh_[1] + 4), arrowprops=dict(arrowstyle='->'))
-    ax[0].annotate("Fleming's dip", (fl[0], fl[1]), (fl[0] + 80, fl[1] - 3), arrowprops=dict(arrowstyle='->'))
+    if MAPN == 'donegal':
+        ax[0].annotate('main street', (mh_[0], mh_[1]), (mh_[0] + 60, mh_[1] + 4), arrowprops=dict(arrowstyle='->'))
+        ax[0].annotate("Fleming's dip", (fl[0], fl[1]), (fl[0] + 80, fl[1] - 3), arrowprops=dict(arrowstyle='->'))
     ax[0].set_xlim(0, L); ax[0].set_ylabel('m above sea level'); ax[0].set_xlabel('metres along the lap'); ax[0].legend(loc='upper right'); ax[0].grid(alpha=.3)
     im2 = ax[1].imshow(Z, extent=[x0, x1, y1, y0], cmap='terrain', vmin=WL - 3, vmax=max(60, Z.max() * 0.8))
     ax[1].plot(RAW[:, 0], RAW[:, 1], 'k-', lw=1)
@@ -154,6 +159,8 @@ a = s.find('// ---- terrain heights'); b = s.find('// ---- end of terrain height
 if a >= 0 and b >= 0:
     b = s.index('\n', b) + 1; s = s[:a] + js + s[b:]
 else:
-    i = s.index('\n', s.index('const KMH = ')) + 1; s = s[:i] + js + s[i:]
+    s = s.rstrip('\n') + '\n' + js
+s = s.replace('\nconst DEM_GRID', '\nexport const DEM_GRID').replace('\nconst ROAD_HDM', '\nexport const ROAD_HDM')
+if MAPN != 'donegal': s = s.replace('the Foyle flat at its level', 'the sea flat at its level')
 open(html, 'w').write(s)
 print('wrote', len(b64) // 1024, 'KB of heights and', len(road), 'road heights into', html)

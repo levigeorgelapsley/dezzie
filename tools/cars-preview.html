@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cape Town cars preview</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fb6dd; font: 13px system-ui, sans-serif; }
+  #hud { position: fixed; left: 8px; top: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 9px; border-radius: 6px; white-space: pre; }
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js","three/addons/":"../vendor/three/jsm/"}}</script>
+</head>
+<body>
+<div id="hud"></div>
+<script type="module">
+// Preview of maps/capetown-cars.js. Query: ?only=cortina  ?az=30&el=12&d=140 (fixed camera, degrees)  ?spin=0 (stop the turntable)
+// Drag to orbit, wheel to zoom.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeCapeTownCars, CAR_SPECS } from '../maps/capetown-cars.js';
+
+// ---- minimal copies of the index.html helpers
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const stdM = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0 }, o));
+class Mesher {
+  constructor() { this.p = []; this.c = []; this.xf = null; }
+  tri(a, b, c, col) { if (this.xf) { a = this.xf(a); b = this.xf(b); c = this.xf(c); } this.p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b); }
+  quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
+  box(cx, cy, cz, sx, sy, sz, col, top = true, bottom = false) {
+    const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy - sy / 2, y1 = cy + sy / 2, z0 = cz - sz / 2, z1 = cz + sz / 2;
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col);
+    this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], col);
+    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], col);
+    this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], col);
+    if (top) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], col);
+    if (bottom) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col);
+  }
+  geo() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.computeVertexNormals(); return g;
+  }
+}
+const col = h => new THREE.Color(h);
+const skinC = '#f0c4a0';
+function plateTexture(txt, irish) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 56; const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 56); x.strokeStyle = '#111'; x.lineWidth = 4; x.strokeRect(2, 2, 252, 52);
+  x.fillStyle = '#111'; x.font = 'bold 38px "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, irish ? 142 : 128, 30);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function wheelMesh(r, w, tyre = '#151515', hub = '#aaa') {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 14).rotateX(Math.PI / 2), stdM({ color: tyre })));
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.6, 10).rotateX(Math.PI / 2), stdM({ color: hub })));
+  return g;
+}
+
+// ---- renderer, sky, lights (same tone mapping and light levels as the game)
+const Q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'varying vec3 vP; void main(){ float h = vP.y; vec3 top = vec3(0.25,0.47,0.76), mid = vec3(0.56,0.71,0.87), hor = vec3(0.79,0.85,0.89), gr = vec3(0.34,0.41,0.25);' +
+    'vec3 c = h > 0.0 ? mix(hor, mix(mid, top, smoothstep(0.2, 0.8, h)), smoothstep(0.0, 0.25, h)) : mix(hor, gr, smoothstep(0.0, 0.1, -h)); gl_FragColor = vec4(c, 1.0); }',
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), skyMat));
+{ const env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat));
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, 0.02, 0.1, 1000).texture; scene.environmentIntensity = 0.4; }
+scene.add(new THREE.HemisphereLight('#dbe9ff', '#6b7a4e', 2.1));
+const sun = new THREE.DirectionalLight('#fff0d8', 3.0); sun.position.set(-160, 220, -120); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -200, right: 200, top: 200, bottom: -200, near: 1, far: 800 }); sun.shadow.mapSize.set(2048, 2048);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(260, 48).rotateX(-Math.PI / 2), stdM({ color: '#5d5a55', roughness: 0.95 }));
+ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(500, 50, '#777', '#6a6762'); grid.position.y = 0.05; scene.add(grid);
+
+// ---- the cars on a turntable
+const H = { THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries };
+const builders = makeCapeTownCars(H);
+const names = Q.get('only') ? Q.get('only').split(',') : ['cortina', 'kombi', 'beetle', 'bakkie', 'valiant'];
+const table = new THREE.Group(); scene.add(table);
+const info = [], built = {};
+names.forEach((n, i) => {
+  const G = new THREE.Group(), B = new THREE.Group(); G.add(B);
+  const wheels = [];
+  const r = builders[n](B, (w, isFront) => { B.add(w); wheels.push(w); });
+  if (r.arm && Q.get('arm') !== '0') r.arm.visible = true;
+  B.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  const a = names.length > 1 ? i / names.length * Math.PI * 2 : 0, rad = names.length > 1 ? 95 : 0;
+  G.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad); G.rotation.y = -a - Math.PI / 2 * (names.length > 1 ? 1 : 0);
+  table.add(G);
+  let tris = 0, meshes = 0; B.traverse(o => { if (o.isMesh) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  const box = new THREE.Box3().setFromObject(B);
+  info.push(`${n.padEnd(8)} ${String(Math.round(tris)).padStart(6)} tris ${String(meshes).padStart(3)} meshes  len ${(box.max.x - box.min.x).toFixed(1)} wid ${(box.max.z - box.min.z).toFixed(1)} hgt ${box.max.y.toFixed(1)} minY ${box.min.y.toFixed(2)}  spec ${JSON.stringify(CAR_SPECS[n])}`);
+  built[n] = { G, B, wheels, arm: r.arm, tail: r.tail };
+});
+document.getElementById('hud').textContent = info.join('\n');
+window.built = built; window.THREE = THREE; window.scene = scene;
+
+// ---- camera: slow orbit, or fixed from the query; drag / wheel to move it
+const camera = new THREE.PerspectiveCamera(Number(Q.get('fov') || 40), innerWidth / innerHeight, 1, 10000);
+let az = Q.has('az') ? Number(Q.get('az')) : 30, el = Number(Q.get('el') || 16), dist = Number(Q.get('d') || (names.length > 1 ? 330 : 120));
+const spin = Q.get('spin') !== '0' && !Q.has('az'), tgt = new THREE.Vector3(0, Number(Q.get('ty') || 14), 0);
+let drag = null;
+addEventListener('pointerdown', e => drag = [e.clientX, e.clientY]);
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => { if (!drag) return; az -= (e.clientX - drag[0]) * 0.3; el = clamp(el + (e.clientY - drag[1]) * 0.3, -5, 85); drag = [e.clientX, e.clientY]; });
+addEventListener('wheel', e => dist = clamp(dist * (1 + Math.sign(e.deltaY) * 0.1), 30, 1500));
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+let t0 = performance.now();
+window.setView = (a, e, d, ty) => { az = a; el = e; if (d) dist = d; if (ty != null) tgt.y = ty; };
+renderer.setAnimationLoop(now => {
+  const dt = (now - t0) / 1000; t0 = now;
+  if (spin && !drag) az += dt * 8;
+  const A = az * Math.PI / 180, E = el * Math.PI / 180;
+  camera.position.set(tgt.x + Math.cos(A) * Math.cos(E) * dist, tgt.y + Math.sin(E) * dist, tgt.z + Math.sin(A) * Math.cos(E) * dist);
+  camera.lookAt(tgt);
+  const brake = Math.sin(now / 700) > 0.6;
+  for (const n in built) {
+    const c = built[n];
+    for (const w of c.wheels) w.rotation.z -= dt * 3 * Math.sign(w.scale.z);
+    if (c.tail) c.tail.emissiveIntensity = brake ? 4 : 0.4;
+    if (c.arm) c.arm.rotation.x = Math.sin(now * 0.0025) * 0.45 - 0.2;
+  }
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
