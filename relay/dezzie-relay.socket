@@ -1,0 +1,9 @@
+[Unit]
+Description=Dezzie's Donegal Dash online relay (listening socket: starts the relay on the first connection)
+
+[Socket]
+ListenStream=127.0.0.1:8091
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

@@ -8,6 +8,17 @@ R236 beside the Foyle. Open `index.html` through any web server.
   green van. P1 drives with WASD (left Shift boost, Space drift, Q shout, E horn, R reset), P2 with the arrows (right
   Shift or / boost, . drift, , shout, M horn, L reset); N mutes. Controllers go to P1 and P2 in the order they connect;
   each one can be set up button by button (DirectInput D-pads that come through as a single "hat" axis are handled).
+- Online (title: ONLINE, or O): one player hosts and drives Dezzie, the other joins with a four-letter code (or the
+  host's `?join=CODE` link) and drives Nuala; works on phones too. Each browser drives its own car and sends it 30 times
+  a second; the host also sends the AI cars and the clock (15 a second). Both build the race from the host's seed, and
+  pedestrians, sheep and cows then run at each end on their own. If someone drops out, the computer drives their car home.
+  Messages go through a tiny relay on the Pi (`relay/relay.py`, standard-library Python, no game logic) at
+  `wss://levi.tail9b8b4d.ts.net/dezzie` (Tailscale Funnel path `/dezzie` → 127.0.0.1:8091). systemd socket activation
+  starts it on the first connection and it exits after 10 idle minutes, so it uses nothing when nobody's playing; it also
+  has a memory cap, rate limits, at most 30 rooms and only accepts this site's (and localhost's) pages.
+  `relay/deploy.sh [pi address]` installs it. Testing: run the relay locally (`python3 relay/relay.py --port 8091`) and open
+  `tools/online-test.html` (host and guest side by side), or add `?relay=ws://localhost:8091` to the game's address.
+  Bump `NET_V` in `index.html` when the race setup or the messages change: the relay only pairs matching versions.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
   a headless lap test), `?q=low|high` forces a graphics tier.
 - The road, the River Foyle and the village layout come from OpenStreetMap, baked once with `tools/bake_osm.py`

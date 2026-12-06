@@ -49,6 +49,12 @@
   .onlytouch{display:none} body.touch .onlytouch{display:inline} body.touch .notouch{display:none}
   button.sel{outline:4px solid #ffd400;outline-offset:3px} body.touch button.sel{outline:none}
   #lobby{z-index:6}
+  #online{z-index:6} #online .hidden{display:none}
+  .netjoin{margin:14px 0 4px} #netCode{font:34px Impact,'Arial Black',sans-serif;letter-spacing:8px;width:5.2em;text-align:center;
+    padding:6px 8px;border-radius:10px;border:3px solid #ffd400;background:#111;color:#ffd400;text-transform:uppercase;vertical-align:middle}
+  .netstatus{font-size:18px;margin:12px 0;min-height:1.4em} .netstatus.bad{color:#ff7070}
+  .netcode{font:clamp(54px,12vw,110px) Impact,'Arial Black',sans-serif;letter-spacing:14px;color:#ffd400;line-height:1.1}
+  .netlink{font-size:13px;opacity:.7;margin:6px 0 10px;word-break:break-all}
   .pcards{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:8px 0 12px}
   .pcard{flex:1 1 300px;max-width:380px;text-align:left;background:rgba(0,0,0,.45);border:3px solid #ff7b00;border-radius:12px;padding:10px 14px;font-size:15px;line-height:1.45}
   .pcard.p2{border-color:#2fb14a}
@@ -167,6 +173,7 @@
       <div id="padDiag" style="font-size:12px;opacity:.6;margin-top:6px"></div></div>
     <button id="startBtn" class="sel"><span class="onlytouch">AWAY YE GO!</span><span class="notouch">1 PLAYER</span> (Enter<span class="padonly"> / A</span>)</button>
     <button id="twoBtn" class="notouch">2 PLAYERS (2)</button>
+    <button id="netBtn">ONLINE (O)</button>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)<br>
       Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA</div>
   </div>
@@ -204,6 +211,27 @@
     <div class="blurb" style="font-size:14px"><kbd>P</kbd> pause · <kbd>N</kbd> mute (in two-player <kbd>M</kbd> is Nuala's horn) · <kbd>Tab</kbd> swap the controllers round<br>
       Controllers: the first one in is P1, the second P2. Press <b>A</b> to join, push left / right to swap sides, <b>Start</b> to go.</div>
     <button id="lobbyGo">AWAY YE GO! (Enter)</button> <button id="lobbyBack" class="small">BACK (Esc)</button>
+  </div>
+</div>
+<div id="online" class="overlay hidden">
+  <div class="panel">
+    <h1 style="font-size:clamp(34px,6vw,70px)">ONLINE DASH</h1>
+    <h2>DEZZIE v NUALA THE POST · OVER THE INTERNET</h2>
+    <div class="blurb">One of you hosts and drives Dezzie; the other joins with the race code and drives Nuala's van.
+      Works on phones, laptops and anything with a decent browser.</div>
+    <div id="netMenu">
+      <button id="netHost">HOST A RACE</button>
+      <div class="netjoin"><input id="netCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="netJoin">JOIN</button></div>
+    </div>
+    <div id="netStatus" class="netstatus"></div>
+    <div id="netRoom" class="hidden">
+      <div class="netcode" id="netCodeBig"></div>
+      <button id="netCopy" class="small">COPY THE LINK</button>
+      <div id="netLink" class="netlink"></div>
+    </div>
+    <button id="netGo" class="hidden">START THE RACE (Enter<span class="padonly"> / A</span>)</button>
+    <div><button id="netBack" class="small">BACK (Esc<span class="padonly"> / B</span>)</button></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -719,6 +747,9 @@ let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 
 // two players: split screen, Dezzie (P1, top) and Nuala the Post (P2, bottom). humans = the cars people drive.
 // Each human car carries its own stats, banner, speech bubble, quip, camera shake and lap/village/stuck trackers.
 let TWO = false, humans = [], lateT = 0;
+// online (see "online" below): NET.on while connected to someone; role 'host' (drives Dezzie, the AI and the clock) or
+// 'guest' (drives Nuala). A car with c.remote is the other person's: it comes from their messages.
+const NET = { on: false, role: null, ws: null, seed: 1, owd: 0.05, peer: false, code: '', sendT: 0, worldT: 0, pingT: 0, kaT: 0, wanted: null };
 
 function placeOnGrid(c, i, lane) {
   const p = T[(i + N) % N];
@@ -765,6 +796,12 @@ function newPedTarget(p) {
 }
 
 function newRace() {
+  // online: both ends build the same race from the host's seed (pedestrians, sheep, bales, potholes all match at the start)
+  const mathRandom = Math.random;
+  if (NET.on) { seed = NET.seed; Math.random = srnd; }
+  try { newRace0(); } finally { Math.random = mathRandom; }
+}
+function newRace0() {
   cars = [
     // speeds are game units/s (the road is 7.5 units to the metre); accel is set so 0 to top speed takes the same time as ever
     makeCar({ name: 'Big Packie', type: 'tractor', maxSpeed: 495, accel: 165, turn: 2.3, mass: 3, skill: 1.0, len: 64, wid: 30 }),
@@ -773,11 +810,12 @@ function newRace() {
     makeCar({ name: 'Dezzie', type: 'polo', maxSpeed: 625, accel: 250, turn: 2.05, mass: 1, player: true }),
   ];
   placeOnGrid(cars[0], -5, -40); placeOnGrid(cars[1], -5, 40); placeOnGrid(cars[2], -10, 40); placeOnGrid(cars[3], -10, -40);
-  if (TWO) {   // Nuala lines up beside Dezzie; Bridie drops to the back row
+  if (TWO || NET.on) {   // Nuala lines up beside Dezzie; Bridie drops to the back row
     cars.push(makeCar({ name: 'Nuala', type: 'van', maxSpeed: 625, accel: 250, turn: 2.05, mass: 1.1, player: true, len: 70, wid: 34 }));
     placeOnGrid(cars[2], -15, 0); placeOnGrid(cars[4], -10, 40);
   }
-  player = cars[3]; humans = TWO ? [cars[3], cars[4]] : [cars[3]];
+  player = NET.on && NET.role === 'guest' ? cars[4] : cars[3]; humans = TWO || NET.on ? [cars[3], cars[4]] : [cars[3]];
+  if (NET.on) for (const h of humans) h.remote = h !== player;
   humans.forEach((c, k) => Object.assign(c, { pi: k, who: WHO[c.type], stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
     banner: null, bubble: null, quip: null, hintT: 0, lastLap: 1, lastVillage: -2, shake: 0 }));
   peds = [];
@@ -879,6 +917,11 @@ function say(text, pitch = 0.75, rate = 0.95) {
 const keys = {};
 // keys[e.key] as ever, plus keys['code:' + e.code] for player 2's keys (where Shift would change e.key) and left/right Shift
 addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') {
+    if (e.key === 'Enter') { e.preventDefault(); netJoin(); }
+    else if (e.key === 'Escape') e.target.blur();
+    return;
+  }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key) || ['Slash', 'Quote'].includes(e.code) || (e.key === 'Tab' && state === 'lobby')) e.preventDefault();
   const k = e.key.toLowerCase(), c = 'code:' + e.code;
   initAudio();
@@ -1053,6 +1096,7 @@ addEventListener('gamepadconnected', e => { if (!padOrder.has(e.gamepad.index)) 
 addEventListener('gamepaddisconnected', e => { const P = pads.find(P => P.id !== null && P.idx === e.gamepad.index); if (P) padDisconnected(P); padOrder.delete(e.gamepad.index); });
 // rumble goes to whoever's car it is (in 1-player, Dezzie's pad)
 function rumble(ms, c) {
+  if (c && c.remote) return;
   const P = c && c.player && TWO ? pads[c.pi] : pad;
   if (P.id === null) return;
   const g = padOf(P), va = g && g.vibrationActuator;
@@ -1131,7 +1175,7 @@ function padStep(P, g) {
   // left / right flicks on the menus
   const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
   if (state === 'title') {
-    if (flick && !TOUCH) setTitleSel(flick > 0 ? 1 : 0);
+    if (flick && !TOUCH) setTitleSel(clamp(titleSel + flick, 0, 2));
     if (hit('gas') || hit('pause')) onPress('enter');
     if (hit('reset')) startPadSetup(P);
   } else if (state === 'lobby') {
@@ -1140,6 +1184,10 @@ function padStep(P, g) {
     else if (hit('brake')) { if (P.joined) { P.joined = false; updateLobby(); } else closeLobby(); }
     else if (hit('reset')) startPadSetup(P);
     else if (flick && (flick > 0) === (P.slot === 0)) swapPads();
+  } else if (state === 'online') {
+    if (padSetup) { /* nothing */ }
+    else if (hit('gas') || hit('pause')) netEnter();
+    else if (hit('brake')) closeOnline();
   } else if (state === 'finished') {
     if (hit('gas') || hit('pause')) onPress('enter');
     else if (hit('brake') && !TOUCH) goTitle();
@@ -1260,7 +1308,7 @@ addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSet
 addEventListener('touchstart', () => { for (const P of pads) P.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', () => { if (paused) onPress('p'); });
 document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
-document.getElementById('againBtn').onclick = () => { initAudio(); startRace(); };
+document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 
 // ---- modes: the title picks 1 or 2 players; 2 goes through the "who's driving" screen (state 'lobby')
 let titleSel = 0;
@@ -1268,9 +1316,10 @@ function setTitleSel(k) {
   titleSel = TOUCH ? 0 : k;
   document.getElementById('startBtn').classList.toggle('sel', titleSel === 0);
   document.getElementById('twoBtn').classList.toggle('sel', titleSel === 1);
+  document.getElementById('netBtn').classList.toggle('sel', titleSel === 2);
 }
 function startRace(two = TWO) {
-  for (const id of ['title', 'finish', 'lobby']) document.getElementById(id).classList.add('hidden');
+  for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
   if (TOUCH) two = false;   // no split screen on phones
   if (two !== TWO) { TWO = two; applyMode(); }
   newRace(); state = 'countdown';
@@ -1286,7 +1335,8 @@ function closeLobby() {
 }
 // back to the title from the results (and back to 1-player)
 function goTitle() {
-  document.getElementById('finish').classList.add('hidden');
+  if (NET.ws || NET.on) netLeave();
+  document.getElementById('finish').classList.add('hidden'); document.getElementById('online').classList.add('hidden');
   if (TWO) { TWO = false; applyMode(); }
   newRace(); state = 'title'; setTitleSel(0);
   document.getElementById('title').classList.remove('hidden');
@@ -1310,27 +1360,35 @@ document.getElementById('lobbyBack').onclick = () => closeLobby();
 document.getElementById('menuBtn').onclick = () => goTitle();
 function onPress(k) {
   if (state === 'title') {
-    if (k === 'enter') { if (titleSel === 1 && !TOUCH) openLobby(); else startRace(false); return; }
+    if (k === 'enter') { if (titleSel === 1 && !TOUCH) openLobby(); else if (titleSel === 2) openOnline(); else startRace(false); return; }
     if (k === '1') { startRace(false); return; }
     if (k === '2' && !TOUCH) { openLobby(); return; }
-    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(k === 'arrowright' ? 1 : 0);
+    if (k === 'o') { openOnline(); return; }
+    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(clamp(titleSel + (k === 'arrowright' ? 1 : -1), 0, 2));
+  } else if (state === 'online') {
+    if (padSetup) return;
+    if (k === 'enter') { if (document.activeElement === document.getElementById('netCode')) netJoin(); else netEnter(); return; }
+    if (k === 'escape') { closeOnline(); return; }
   } else if (state === 'lobby') {
     if (padSetup) return;
     if (k === 'enter') { startRace(true); return; }
     if (k === 'escape') { closeLobby(); return; }
     if (k === 'tab') swapPads();
   } else if (state === 'finished') {
-    if (k === 'enter') { startRace(); return; }
+    if (k === 'enter') { goAgain(); return; }
     if (k === 'escape' && !TOUCH && !padSetup) { goTitle(); return; }
   }
   if ((k === 'm' && !TWO) || k === 'n') toggleMute();
   if (state !== 'race' && state !== 'countdown') return;
+  if (k === 'p' && NET.on) { toast('No pausing in an online race!'); return; }
   if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); }
   if (paused) return;
   const p1 = humans[0], p2 = TWO ? humans[1] : null;
   if (!TWO) {
-    if (k === 'y') yock(p1);
-    if (k === 'h') horn(p1);
+    if (k === 'y') yock(player);
+    if (k === 'h') horn(player);
+    if (k === 'r' && state === 'race') resetHuman(player);
+    return;
   } else {
     if (k === 'q' || k === 'y') yock(p1);
     if (k === 'e' || k === 'h') horn(p1);
@@ -1340,10 +1398,235 @@ function onPress(k) {
   }
   if (k === 'r' && state === 'race') resetHuman(p1);
 }
+// ---------------------------------------------------------------- online
+// A tiny relay on Levi's Pi (relay/relay.py) pairs two browsers by a four-letter code and passes their messages along.
+// Each end drives its own car and sends where it is 30 times a second; the host also drives the AI cars and keeps the
+// clock (15 times a second). Pedestrians, sheep, cows, bales and potholes are built at both ends from the host's seed
+// and then run at each end on their own: a car knocks over whatever is in front of it on that screen.
+// The other person's car is driven here with their buttons and nudged towards where they say it is (so it moves
+// smoothly between messages), and the guest does the same with the AI cars. ?relay=ws://localhost:8091 for testing.
+const NET_V = 'dz-net-1';   // bump when the race setup or the messages change: the relay only pairs matching versions
+const RELAY = (() => { const m = location.search.match(/[?&]relay=([^&]+)/); return m ? decodeURIComponent(m[1]) : 'wss://levi.tail9b8b4d.ts.net/dezzie'; })();
+const NET_STATS = ['skittled', 'potholes', 'sheep', 'yocks', 'swims', 'cows'];
+const el$ = id => document.getElementById(id);
+const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
+function netStatus(msg, bad) { const e = el$('netStatus'); e.textContent = msg; e.classList.toggle('bad', !!bad); }
+function openOnline(code) {
+  state = 'online';
+  for (const id of ['title', 'finish', 'lobby']) el$(id).classList.add('hidden');
+  el$('online').classList.remove('hidden');
+  netShowMenu();
+  if (code) { el$('netCode').value = code; netJoin(); }
+}
+function closeOnline() { netLeave(); goTitle(); }
+// the menu (host / join) while not connected; the room code while hosting
+function netShowMenu() {
+  el$('netMenu').classList.toggle('hidden', !!NET.ws);
+  el$('netRoom').classList.toggle('hidden', !(NET.ws && NET.role === 'host' && NET.code));
+  el$('netGo').classList.toggle('hidden', !(NET.role === 'host' && NET.peer));
+  if (!NET.ws) netStatus('');
+}
+function netConnect(hello) {
+  netLeave();
+  let ws;
+  try { ws = new WebSocket(RELAY); } catch (_) { netStatus('Couldn\'t reach the race server.', true); return; }
+  NET.ws = ws; NET.code = hello.code || '';
+  netShowMenu(); netStatus('Ringing the race server...');
+  ws.onopen = () => ws.send(JSON.stringify(Object.assign({ v: NET_V }, hello)));
+  ws.onmessage = e => { if (ws === NET.ws) netMsg(e.data); };
+  ws.onclose = () => { if (ws === NET.ws) netLost(NET.peer ? `Lost the connection to ${netOther()}.` : 'Couldn\'t reach the race server. Is the internet on?'); };
+}
+function netHost() { initAudio(); NET.role = 'host'; netConnect({ t: 'host' }); }
+function netJoin() {
+  initAudio();
+  const inp = el$('netCode'), code = inp.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  inp.value = code;
+  if (code.length !== 4) { netStatus('The race code is four letters.', true); inp.focus(); return; }
+  inp.blur(); NET.role = 'guest'; netConnect({ t: 'join', code });
+}
+function netEnter() {   // Enter / A on the online screen: host (or start, once someone's in)
+  if (NET.role === 'host' && NET.peer && NET.ws) netStart();
+  else if (!NET.ws) netHost();
+}
+const netOther = () => NET.role === 'host' ? 'Nuala' : 'Dezzie';
+function netSend(o) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); }
+// hang up (back to the menu, or the host's gone)
+function netLeave() {
+  const ws = NET.ws; NET.ws = null; NET.peer = false; NET.on = false; NET.code = '';
+  if (ws) try { ws.close(); } catch (_) {}
+  if (humans) for (const h of humans) if (h.remote) { h.remote = false; h.bot = true; h.skill = 0.97; }
+}
+// the connection went: mid-race, the computer drives their car home; on the online screen, say so
+function netLost(msg) {
+  const racing = NET.on && (state === 'race' || state === 'countdown');
+  netLeave();
+  if (state === 'online') { netShowMenu(); netStatus(msg, true); }
+  else if (racing) toast(msg + ' The computer\'s driving for them now.', 4500);
+  else if (state === 'finished') toast(msg, 3500);
+}
+function netStart() {   // host: a new race for both
+  NET.seed = 1 + Math.floor(Math.random() * 2147483000);
+  netSend({ t: 'start', seed: NET.seed });
+  netBegin(NET.seed, 0);
+}
+function netBegin(seed, late) {
+  NET.on = true; NET.seed = seed; NET.sendT = NET.worldT = 0;
+  paused = false; el$('pause').classList.add('hidden');
+  startRace(false);
+  countdown = Math.max(0.5, countdown - late);   // the guest hears "go" a little after the host: start that much closer
+}
+// GO AGAIN at the results: the host starts the next one, the guest asks the host to
+function goAgain() {
+  if (NET.on && NET.ws) {
+    if (NET.role === 'host') netStart();
+    else { netSend({ t: 'again' }); toast('Asked Dezzie for another go...'); }
+  } else startRace();
+}
+function packCar(c, inp) {
+  return [r1(c.x), r1(c.y), r3(wrapA(c.angle)), r1(c.speed), r1(c.vx), r1(c.vy), r3(c.steer), r3(c.boost), c.boosting ? 1 : 0,
+    r3(Math.max(0, c.sunk)), c.prog, c.finished ? 1 : 0, r3(c.finishTime),
+    inp ? (inp.up ? 1 : 0) + (inp.down ? 2 : 0) + (inp.hand ? 4 : 0) + (inp.boost ? 8 : 0) : 0, inp ? r3(inp.steer) : 0,
+    r1(c.lane || 0), r3(Math.max(0, c.turbo || 0)), inp ? r3(inp.upAmt ?? 1) : 1];
+}
+const unpackCar = a => ({ x: a[0], y: a[1], a: a[2], v: a[3], vx: a[4], vy: a[5], st: a[6], bst: a[7], bo: a[8], su: a[9], pr: a[10],
+  fi: a[11], ft: a[12], b: a[13], si: a[14], lane: a[15], tu: a[16], ua: a[17], t: performance.now() });
+function netMsg(raw) {
+  let m; try { m = JSON.parse(raw); } catch (_) { return; }
+  if (!m || typeof m !== 'object') return;
+  const other = humans && humans.find(h => h.remote);
+  switch (m.t) {
+    case 'room':
+      NET.code = m.code; netShowMenu();
+      el$('netCodeBig').textContent = m.code;
+      el$('netLink').textContent = netLink();
+      netStatus('Waiting for Nuala... Send your mate the code or the link.');
+      break;
+    case 'peer':
+      NET.peer = true; netShowMenu(); tone(660, 0.12, 'square', 0.08); setTimeout(() => tone(880, 0.15, 'square', 0.08), 120);
+      netStatus('Nuala\'s here! Start whenever you\'re ready.');
+      break;
+    case 'joined':
+      NET.peer = true; netShowMenu(); tone(660, 0.12, 'square', 0.08);
+      netStatus(`You're in race ${NET.code}, driving Nuala's van. Waiting on Dezzie to start it...`);
+      break;
+    case 'err': {
+      const ws = NET.ws; NET.ws = null; NET.peer = false; if (ws) try { ws.close(); } catch (_) {}
+      if (state === 'online') { netShowMenu(); netStatus(m.msg, true); } else toast(m.msg, 4000);
+      break;
+    }
+    case 'left':
+      if (NET.role === 'host' && state === 'online') { NET.peer = false; netShowMenu(); netStatus('Nuala left. Waiting for someone else... (same code)'); }
+      else netLost(`${netOther()} left.`);
+      break;
+    case 'start':
+      if (NET.role === 'guest' && Number.isFinite(m.seed)) netBegin(m.seed, NET.owd);
+      break;
+    case 'again':
+      if (NET.role === 'host' && state === 'finished') netStart();
+      else if (NET.role === 'host') toast('Nuala wants another go!');
+      break;
+    case 's':   // the other human's car
+      if (NET.on && other && m.r === NET.seed && Array.isArray(m.c)) {
+        other.net = unpackCar(m.c);
+        if (Array.isArray(m.k)) NET_STATS.forEach((k, i) => { if (Number.isFinite(m.k[i])) other.stats[k] = m.k[i]; });
+      }
+      break;
+    case 'w':   // the host's AI cars and clock
+      if (NET.on && NET.role === 'guest' && m.r === NET.seed && Array.isArray(m.c)) {
+        const ai = cars.filter(c => !c.player);
+        m.c.forEach((a, i) => { if (ai[i] && Array.isArray(a)) ai[i].net = unpackCar(a); });
+        if (state === 'race' && Number.isFinite(m.rt)) {
+          const target = m.rt + NET.owd;
+          if (Math.abs(target - raceTime) > 0.4) raceTime = target; else raceTime += (target - raceTime) * 0.1;
+        }
+      }
+      break;
+    case 'e':
+      if (NET.on && other && !paused) { if (m.k === 'yock') yock(other); else if (m.k === 'horn') horn(other); }
+      break;
+    case 'pi': netSend({ t: 'po', c: m.c }); break;
+    case 'po':
+      if (Number.isFinite(m.c)) { const owd = clamp((performance.now() - m.c) / 2000, 0, 0.5); NET.owd += (owd - NET.owd) * 0.3; }
+      break;
+  }
+}
+function netLink() {
+  const rl = location.search.match(/[?&]relay=[^&]+/);
+  return location.origin + location.pathname + '?join=' + NET.code + (rl ? '&' + rl[0].slice(1) : '');
+}
+// drive a car that's run from the other end: their buttons (or the AI, for the guest's AI cars), then nudge it towards
+// where they last said it was, moved on by how old that news is
+function netDrive(c, dt) {
+  const n = c.net;
+  const inp = !n ? { up: false, down: false, steer: 0, hand: false, boost: false }
+    : c.remote ? { up: !!(n.b & 1), down: !!(n.b & 2), hand: !!(n.b & 4), boost: !!(n.b & 8), steer: n.si, upAmt: n.ua, downAmt: 1 }
+    : aiInput(c);
+  updateCar(c, inp, dt);
+  if (n) {
+    const age = Math.min(0.35, (performance.now() - n.t) / 1000 + NET.owd);
+    const tx = n.x + n.vx * age, ty = n.y + n.vy * age, ex = tx - c.x, ey = ty - c.y;
+    if (n.su > 0.2 && c.sunk <= 0) { c.sunk = n.su; c.x = n.x; c.y = n.y; }   // in the Foyle at their end
+    else if (c.sunk <= 0) {
+      if (ex * ex + ey * ey > 260 * 260) { c.x = tx; c.y = ty; c.angle = n.a; c.vx = n.vx; c.vy = n.vy; c.speed = n.v; }   // way off (a reset): jump
+      else {
+        const k = Math.min(1, dt * 6), kv = Math.min(1, dt * 8);
+        c.x += ex * k; c.y += ey * k; c.angle += wrapA(n.a - c.angle) * k;
+        c.vx += (n.vx - c.vx) * kv; c.vy += (n.vy - c.vy) * kv; c.speed += (n.v - c.speed) * kv;
+      }
+    }
+    c.steer = n.st; c.boost = n.bst; c.boosting = !!n.bo; c.turbo = n.tu;
+    if (!c.remote) c.lane = n.lane;
+  }
+  // where it is on the road (minimap, standings); its progress and finish come from the other end
+  const [i, d] = nearestIdx(c.x, c.y, c.idx); c.idx = i; c.rd = d;
+  if (!n) return;
+  c.prog = n.pr;
+  if (n.fi && !c.finished) {
+    c.finished = true; c.finishTime = n.ft;
+    if (c.player && state === 'race') {
+      if (humans.every(h => h.finished)) { finishDelay = 2.2; lateT = 0; }
+      else if (lateT <= 0) { lateT = 40; c.banner = null; toast(`${c.who.nick} is home! 40 seconds to get back yourself.`, 3000); }
+    }
+  }
+}
+// send my car (30 a second) and, from the host, the AI cars and the clock (15 a second)
+function netTick(dt) {
+  if (!NET.ws || !player) return;
+  NET.sendT -= dt; NET.worldT -= dt;
+  if (state !== 'countdown' && state !== 'race' && state !== 'finished') return;
+  if (NET.sendT <= 0) {
+    NET.sendT += 1 / 30; if (NET.sendT < 0) NET.sendT = 0;
+    const inp = player.finished || state !== 'race' ? null : humanInput(player);
+    netSend({ t: 's', r: NET.seed, c: packCar(player, inp), k: NET_STATS.map(k => player.stats[k]) });
+  }
+  if (NET.role === 'host' && NET.worldT <= 0) {
+    NET.worldT += 1 / 15; if (NET.worldT < 0) NET.worldT = 0;
+    netSend({ t: 'w', r: NET.seed, rt: r3(raceTime), c: cars.filter(c => !c.player).map(c => packCar(c)) });
+  }
+}
+// keep the line open, and time it (a background tab still gets this once a second)
+let netKa = 0;
+setInterval(() => {
+  if (!NET.ws) return;
+  if (++netKa % 15 === 0) netSend({ t: 'ka' });
+  if (NET.peer && netKa % 2 === 0) netSend({ t: 'pi', c: performance.now() });
+}, 1000);
+el$('netBtn').onclick = () => { initAudio(); openOnline(); };
+el$('netHost').onclick = () => netHost();
+el$('netJoin').onclick = () => netJoin();
+el$('netGo').onclick = () => { initAudio(); netStart(); };
+el$('netBack').onclick = () => closeOnline();
+el$('netCopy').onclick = () => {
+  const url = netLink();
+  if (TOUCH && navigator.share) navigator.share({ title: 'Race me in Dezzie\'s Donegal Dash', text: `Race code ${NET.code}`, url }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Link copied: send it to your mate'), () => toast(url, 6000));
+  else toast(url, 6000);
+};
 function resetHuman(h) { resetToRoad(h, `Back on the road, ${h.who.nick}`); }
 function yock(h = player) {
   if (h.bubble && h.bubble.t > 2.2) return;
   h.bubble = { text: h.who.yock, t: 2.8 };
+  if (NET.on && h === player) netSend({ t: 'e', k: 'yock' });
   h.arm = 2.8; h.stats.yocks++;
   say(h.who.yock, h.who.pitch);
   const f = h.pi ? 1.2 : 1;
@@ -1354,6 +1637,7 @@ function yock(h = player) {
   for (const c of cars) if (!c.player && Math.hypot(c.x - h.x, c.y - h.y) < 450) c.wobble = 1.2;
 }
 function horn(h = player) {
+  if (NET.on && h === player) netSend({ t: 'e', k: 'horn' });
   if (h.pi) { tone(330, 0.4, 'square', 0.1); tone(415, 0.4, 'square', 0.08); }   // the van's horn is a bit lower
   else { tone(392, 0.35, 'square', 0.1); tone(494, 0.35, 'square', 0.08); }
   for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - h.x, p.y - h.y) < 420) { p.flee = 2; p.fleeC = h; }
@@ -1414,7 +1698,7 @@ function updateCar(c, inp, dt) {
       if (Math.random() < 0.6) puff(c.x - Math.cos(c.angle) * 30, c.y - Math.sin(c.angle) * 30, 1, c.driftT > 1.4 ? '#ff7b00' : c.driftT > 0.7 ? '#5ab4ff' : '#ffffff', 60, 4, 0.3, 0, 'star', 4);
     } else if (!inp.hand) {
       if ((c.driftT || 0) > 0.7) {
-        c.turbo = c.driftT > 1.4 ? 1.1 : 0.6; tone(c.driftT > 1.4 ? 980 : 760, 0.25, 'sawtooth', 0.07, 1400);
+        c.turbo = c.driftT > 1.4 ? 1.1 : 0.6; if (!c.remote) tone(c.driftT > 1.4 ? 980 : 760, 0.25, 'sawtooth', 0.07, 1400);
         addText(c.x, c.y, c.driftT > 1.4 ? 'SUPER PENSION TURBO!' : 'MINI-TURBO!', c.driftT > 1.4 ? '#ff9a2e' : '#5ab4ff', 26, 1);
       }
       c.driftT = 0;
@@ -1470,7 +1754,7 @@ function updateCar(c, inp, dt) {
       c[key] = [rx, ry];
     }
     if (onRoad && Math.random() < 0.4) puff(c.x - hx * 25, c.y - hy * 25, 1, 'rgba(230,230,230,.6)', 30, 10, 0.8);
-    if (c.player && Math.random() < 0.15) tone(rand(700, 900), 0.06, 'sawtooth', 0.025);
+    if (c.player && !c.remote && Math.random() < 0.15) tone(rand(700, 900), 0.06, 'sawtooth', 0.025);
   } else { c.lsk = null; c.rsk = null; }
   if (skids.length > 1200) skids.splice(0, skids.length - 1200);
   if (!onRoad && vmag > 100 && Math.random() < 0.5) puff(c.x - hx * 25, c.y - hy * 25, 1, 'rgba(120,90,50,.5)', 40, 9, 0.7);
@@ -1505,7 +1789,8 @@ function updateCar(c, inp, dt) {
     if (Math.abs(c.x - ph.x) < 30 && Math.abs(c.y - ph.y) < 30 && Math.hypot(c.x - ph.x, c.y - ph.y) < ph.r + 12) {
       c.potCd = 0.6; c.speed *= 0.95; c.angle += rand(-0.04, 0.04);   // just a jolt: a little speed, barely any swerve
       puff(ph.x, ph.y, 10, 'rgba(90,80,70,.7)', 120, 6, 0.6);
-      if (c.player) {
+      if (c.player && c.remote) c.stats.potholes++;
+      else if (c.player) {
         c.stats.potholes++; c.shake = 5; buzz(15, c); tone(90, 0.25, 'square', 0.15, 50); tone(600, 0.25, 'sine', 0.06, 1200);
         addText(c.x, c.y - 50, pick(['POTHOLE!', 'COUNCIL!!', 'Me suspension!', 'Ooft!', 'Bring back the Celtic Tiger!']), '#ffd400', 34);
       }
@@ -1547,7 +1832,7 @@ function bounce(c, nx, ny, msg) {
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
     if (-vn > 125) {
       puff(c.x - nx * c.r, c.y - ny * c.r, 12, '#ddd', 150, 5, 0.5);
-      if (c.player) { c.shake = Math.min(25, -vn / 12.5); noise(0.25, 0.35, 300); buzz(40, c); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
+      if (c.player && !c.remote) { c.shake = Math.min(25, -vn / 12.5); noise(0.25, 0.35, 300); buzz(40, c); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
     }
   }
 }
@@ -1619,7 +1904,8 @@ function launchPed(p, c, sp) {
   p.state = 'fly'; p.vx = Math.cos(a) * f; p.vy = Math.sin(a) * f; p.vz = 380 + sp * 0.9; p.z = 1; p.spin = rand(-14, 14); p.say = null;
   c.speed *= 0.93; p.hitBy = c;
   puff(p.x, p.y, 8, '#fff6a0', 160, 4, 0.6, 0, 'star');
-  if (c.player) {
+  if (c.remote) { c.stats.skittled++; addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!']), '#ff5050', 30); }
+  else if (c.player) {
     const stats = c.stats;
     stats.skittled++; c.shake = 8; buzz(20, c); c.boost = Math.min(1, c.boost + 0.2);
     tone(300, 0.35, 'square', 0.1, 1200); noise(0.15, 0.3, 1200);
@@ -1648,7 +1934,7 @@ function updateSheep(dt) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9);
-          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(['BAAAA!', 'Mutton!', 'Woolly bully!', 'BAA-BOOM!']), '#fff', 34); tone(500, 0.4, 'sawtooth', 0.08, 380); }
+          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(['BAAAA!', 'Mutton!', 'Woolly bully!', 'BAA-BOOM!']), '#fff', 34); if (!c.remote) tone(500, 0.4, 'sawtooth', 0.08, 380); }
         }
         break;
       }
@@ -1679,7 +1965,7 @@ function updateProgress(c, dt) {
     if (c.player) {
       c.banner = { text: 'CHEQUERED FLAG!', sub: c.who.home, t: 2.2 };
       // 2-player: the results come up when both are home, or 40 s after the first one (no waiting all night)
-      if (!TWO || humans.every(h => h.finished)) { finishDelay = 2.2; lateT = 0; } else lateT = 40;
+      if (humans.length < 2 || humans.every(h => h.finished)) { finishDelay = 2.2; lateT = 0; } else lateT = 40;
       tone(523, 0.2); setTimeout(() => tone(659, 0.2), 180); setTimeout(() => tone(784, 0.4), 360); }
   }
 }
@@ -1694,6 +1980,7 @@ function standings() {
 // what a human is pressing. 1-player: arrows or WASD, either Shift, touch, and either controller (as ever).
 // 2-player: P1 = WASD, left Shift, Space + controller 1; P2 = arrows, right Shift or /, . (or right Ctrl) + controller 2.
 function humanInput(c) {
+  if (c.bot) return aiInput(c);   // (online: the other person dropped out, the computer drives their car home)
   if (!TWO) {
     const P = pads[1].id !== null && (pads[1].up || pads[1].down || pads[1].steer || pads[1].hand || pads[1].boost) ? pads[1] : pad;
     const kUp = keys.arrowup || keys.w || (TOUCH && keys.shift), kDown = keys.arrowdown || keys.s;
@@ -1728,6 +2015,7 @@ function update(dt) {
   if (state === 'race' || state === 'finished') {
     if (state === 'race') raceTime += dt;
     for (const c of cars) {
+      if (NET.on && (c.remote || (NET.role === 'guest' && !c.player))) { netDrive(c, dt); continue; }
       let inp;
       if (c.player) {
         if (c.finished) inp = { up: false, down: true, steer: 0, hand: false, boost: false };
@@ -1751,6 +2039,7 @@ function update(dt) {
     }
   }
   updatePeds(dt); updateSheep(dt); updateCows(dt);
+  if (NET.on) netTick(dt);
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0, p.z + p.vz * dt); p.vz -= (p.grav || 0) * dt; p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt); p.life -= dt; p.rot += dt * 4; }
   particles = particles.filter(p => p.life > 0);
   for (const t of texts) { t.life -= dt; t.h += 40 * dt; }
@@ -1766,7 +2055,7 @@ function update(dt) {
   // engine (one engine note: whichever human is revving harder)
   if (AC && engOsc) {
     const t = AC.currentTime, racing = state === 'race' || state === 'countdown' || state === 'finished';
-    let h = player; for (const o of humans) if (Math.abs(o.speed) / o.maxSpeed > Math.abs(h.speed) / h.maxSpeed) h = o;
+    let h = player; if (!NET.on) for (const o of humans) if (Math.abs(o.speed) / o.maxSpeed > Math.abs(h.speed) / h.maxSpeed) h = o;
     const rev = Math.abs(h.speed) / h.maxSpeed, gear = (rev * 4) % 1;
     engOsc.frequency.setTargetAtTime(48 + gear * 70 + rev * 60 + (h.boosting ? 40 : 0), t, 0.05);
     engFilt.frequency.setTargetAtTime(350 + rev * 900, t, 0.1);
@@ -1778,7 +2067,7 @@ function showFinish() {
   state = 'finished'; lateT = 0;
   const st = standings(), pos = st.indexOf(player);
   const fmt = c => c.finished ? fmtTime(c.finishTime) : 'still on the road';
-  if (TWO) { showFinish2(st, fmt); return; }
+  if (humans.length > 1) { showFinish2(st, fmt); return; }
   const lines = ['DEZZIE WINS! Pints in Carrigans are on him.', 'SECOND! Not bad for a man of 84.', 'THIRD. Must\'ve been the potholes.', 'LAST. Beaten by a tractor. Shocking stuff.'];
   document.getElementById('finTitle').textContent = pos === 0 ? 'CHAMPION O\' THE FOYLE!' : 'FINISHED ' + ORD[pos].toUpperCase();
   document.getElementById('finSub').textContent = lines[pos];
@@ -1915,7 +2204,7 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
     ctx.fillStyle = CAR_DOT[c.type];
     ctx.beginPath(); ctx.arc(a, b, c.player ? 6 : 4.5, 0, 7); ctx.fill(); if (c.player) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
   }
-  if (TWO) for (const c of humans) {   // P1 / P2 labels by the dots
+  if (humans.length > 1) for (const c of humans) {   // P1 / P2 labels by the dots
     const [a, b] = M(c.x, c.y);
     ctx.font = 'bold 11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('P' + (c.pi + 1), a, b - 9); ctx.fillStyle = c.who.col; ctx.fillText('P' + (c.pi + 1), a, b - 9);
   }
@@ -1932,7 +2221,7 @@ function drawHints(c, padUsed) {
   }
   if (c.wrongT > 1.2) bigText(`WRONG WAY, ${c.who.nick.toUpperCase()}!`, H * 0.3, 44, '#ff4040');
   if (c.hintT > 2.5) bigText(TOUCH ? 'Stuck? Tap R' : padUsed ? `Stuck? Press ${padName('reset')}` : TWO && c.pi ? 'Stuck? Press L' : 'Stuck? Press R', H * 0.72, 28, '#fff');
-  if (TWO && lateT > 0 && state === 'race') {   // one's home: the other is on the clock
+  if (humans.length > 1 && lateT > 0 && state === 'race') {   // one's home: the other is on the clock
     if (c.finished) bigText(`HOME ${ORD[standings().indexOf(c)].toUpperCase()}! WAITING ON ${humans[1 - c.pi].who.nick.toUpperCase()}...`, H * 0.45, 34, c.who.col);
     else bigText(`${Math.ceil(lateT)} SECONDS TO GET HOME!`, H * 0.14, 34, '#ffd400');
   }
@@ -3147,7 +3436,7 @@ function updateCamera(dt, v = VIEWS[0]) {
   const sp = Math.hypot(c.vx, c.vy), portrait = v.h > v.w;
   // (a split-screen half is short and wide: a touch higher and aimed lower, so the car sits up off the bottom edge;
   // higher again behind the tall van)
-  const lift = TWO ? 12 + (c.type === 'van' ? 10 : 0) : 0;
+  const lift = TWO ? 12 + (c.type === 'van' ? 10 : 0) : c.type === 'van' ? 8 : 0;
   const dist = (portrait ? 175 : 150) + sp * 0.09, hgt = (portrait ? 78 : 66) + sp * 0.024 + lift;
   const fx = Math.cos(v.yaw), fy = Math.sin(v.yaw);
   const sh = (c.shake || 0) * 0.35;
@@ -3334,14 +3623,16 @@ function frame(t) {
     if (slowT > 3 && qCool <= 0) { setQuality(QL - 1); slowT = 0; qCool = 6; fpsAvg = 60; }
   }
   pollPad();
-  if (cars && !paused && state !== 'title' && state !== 'lobby') update(dt);
-  else if (state === 'title' || state === 'lobby') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
+  if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online') update(dt);
+  else if (state === 'title' || state === 'lobby' || state === 'online') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   render(dt);
   requestAnimationFrame(frame);
 }
 newRace(); state = 'title';
+{ const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
+  if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>

@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<!-- Online test: host (left) and guest (right) side by side, both against a local relay
+     (python3 relay/relay.py --port 8091). Serve the game folder and open tools/online-test.html.
+     Each frame has ?debug=1, so the console can reach frames[0].DZ / frames[1].DZ. -->
+<html><head><meta charset="utf-8"><title>Dezzie online test</title>
+<style>body{margin:0;display:flex;height:100vh;background:#111}iframe{flex:1;border:0;border-right:2px solid #444}</style></head>
+<body>
+<iframe id="h" src="../index.html?debug=1&q=low&relay=ws%3A%2F%2Flocalhost%3A8091"></iframe>
+<iframe id="g" src="../index.html?debug=1&q=low&relay=ws%3A%2F%2Flocalhost%3A8091"></iframe>
+</body></html>

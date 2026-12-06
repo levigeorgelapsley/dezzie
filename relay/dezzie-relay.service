@@ -1,0 +1,9 @@
+[Unit]
+Description=Dezzie's Donegal Dash online relay (started by dezzie-relay.socket, exits after 10 idle minutes)
+Requires=dezzie-relay.socket
+
+[Service]
+ExecStart=/usr/bin/python3 %h/dezzie-relay/relay.py
+MemoryMax=80M
+CPUQuota=50%
+Nice=10
