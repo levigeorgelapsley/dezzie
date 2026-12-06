@@ -26,7 +26,7 @@ R236 beside the Foyle. Open `index.html` through any web server.
   loop is drawn and closed off with roadworks a short way in; the villages' buildings, streets, POIs, land use and
   walls are all from OSM too. Anything OSM doesn't have (most shop names, street lights, bus stops) is left generic.
 - The hills are real too: heights from the Copernicus GLO-30 DEM (30 m), baked once with `tools/bake_dem.py` (run it after
-  `bake_osm.py`; it reads the loop and the river from `index.html`). Buildings and trees are taken out of the surface model,
+  `bake_osm.py`; it reads the loop and the river from the map module). Buildings and trees are taken out of the surface model,
   the Foyle is flat at its level and the road gets its own smoothed profile. Heights are drawn at twice their real size
   (`VEX` in `index.html`): the loop itself only spans about 2 to 18 m above the Foyle. The St Johnston main street climb and
   the dip past Fleming's Steel are in the data as they are, nothing is sculpted by hand. `groundH(x, y)` is the terrain
@@ -38,6 +38,37 @@ R236 beside the Foyle. Open `index.html` through any web server.
   and vaccination certs at them and says "I'm yer granda!" (`voice/imyouregranda.m4a`); the child answers "No you're not."
   (`voice/noyourenot.m4a`) once he's done. It's looks and sound only (`updateGranda` in `index.html`): no stats, no effect
   on the race, nothing sent online. Each child is skipped for 25 s afterwards and Dezzie waits 7 s between children.
+
+## Maps
+
+Each map is a module in `maps/` (`donegal.js`, `capetown.js`) holding the baked loop, marks, water band, buildings,
+side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown` or the
+title screen's map picker (C toggles; the choice is kept in localStorage and switching reloads the page). Everything that
+differs per map in the game itself (names, villages, signs, AI drivers, animals, lines, colours) is in `THEMES` in
+`index.html`. Online races only pair players on the same map (`NET_V` gets the map name).
+
+- **Cape Town, 1970s** ("Dezzie's Cape Town Caper"): a young Dezzie, working in Cape Town in the 70s, races a mustard
+  Ford Cortina Mk III round a 4.3 km loop of Sea Point: along Beach Road on the Atlantic promenade from Three Anchor Bay,
+  up through the flats to Main Road and back. P2 drives a VW Kombi; the AI are a bakkie, a Chrysler Valiant and a Beetle
+  (`maps/capetown-cars.js`, preview in `tools/cars-preview.html`). Sheep are seagulls, cows are penguins, hay bales are
+  dustbins; Lion's Head, Signal Hill and Table Mountain stand on the skyline. The sea is the "river" band, fitted to the
+  OSM coastline along the loop's axis. Modern shop and building names from OSM are left out.
+- Baking a map (data under `~/claude/dezzie-racer-data/<map>/`, not in the repo):
+  `python3 tools/bake_osm.py <data dir> maps/<map>.js <map>` then
+  `python3 tools/bake_dem.py <dem.tif> maps/<map>.js <bake dir> <map>`. Waypoints, origin and village spots for each map are
+  at the top of `bake_osm.py`.
+
+## Accounts, quid and the garage
+
+Optional: anyone can race as a guest, with no account and nothing sent anywhere. Logging in (title screen: G) only adds
+quid for finished races (placing, beating the clock, top speed, sheep/seagulls, pedestrians, the daily first race,
+challenges) and the garage, where quid buy upgrades for the single-player car (turbo, engine, tyres, a bigger boost tank,
+boost juice, bull bar, horn). The server (`accounts/server.py`, stdlib Python + SQLite, scrypt passwords, bearer tokens)
+holds the reward rules, the catalogue and the balance; the game (`accounts/client.js`) only applies the multipliers.
+Two-player and online races earn quid but run without upgrades. Rewards have sanity limits (minimum lap times per map,
+caps per race and per day). See `accounts/README.md` for the API, deployment to the Pi (socket-activated on
+127.0.0.1:8092, Funnel path `/dezzie-api`) and tests (`python3 accounts/test_server.py`). For local testing run the server
+with `--port 8092` and add `?api=http://localhost:8092` to the game's address.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence (ODbL).
 Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
