@@ -1,0 +1,10 @@
+[Unit]
+Description=Dezzie's Donegal Dash accounts API (started by dezzie-accounts.socket, exits after 10 idle minutes)
+Requires=dezzie-accounts.socket
+
+[Service]
+ExecStart=/usr/bin/python3 %h/dezzie-accounts/server.py
+Environment=DEZZIE_DB=%h/dezzie-accounts/dezzie.db
+MemoryMax=64M
+CPUQuota=50%
+Nice=10
