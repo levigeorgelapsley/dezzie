@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v3';
+const CACHE = 'dezzie-v4';
 const CORE = [
   './',
   'index.html',
@@ -9,6 +9,8 @@ const CORE = [
   'icons/icon-512.png',
   'icons/icon-180.png',
   'voice/yock.mp3',
+  'voice/imyouregranda.m4a',
+  'voice/noyourenot.m4a',
   "vendor/three/jsm/postprocessing/EffectComposer.js",
   "vendor/three/jsm/postprocessing/MaskPass.js",
   "vendor/three/jsm/postprocessing/OutputPass.js",

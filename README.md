@@ -34,6 +34,10 @@ R236 beside the Foyle. Open `index.html` through any web server.
   downhill (`HILL_G`, `HILL_TOP`).
 - Dezzie's "Some yock there boys!" is Levi's own recording (`voice/yock.mp3`). More lines can be added to `VOICE_FILES`
   (the line's text to a file under `voice/`); any line without a file is spoken by the browser's speech synthesis.
+- Some pedestrians are children. When Dezzie's Polo comes within reach of one he leans out the window, flings €50 notes
+  and vaccination certs at them and says "I'm yer granda!" (`voice/imyouregranda.m4a`); the child answers "No you're not."
+  (`voice/noyourenot.m4a`) once he's done. It's looks and sound only (`updateGranda` in `index.html`): no stats, no effect
+  on the race, nothing sent online. Each child is skipped for 25 s afterwards and Dezzie waits 7 s between children.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence (ODbL).
 Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided

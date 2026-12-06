@@ -762,7 +762,7 @@ const COMPLAINTS = ['Ya header ye!', 'Dezzie Rodgers! I\'m tellin\' yer sister!'
 const DEZ_QUIPS = ['Sorry now!', 'Ach, ye were in the road!', 'Didn\'t see ye there, son!', 'I\'ve me pension to lift!',
   'Mind yerself!', 'Ye\'ll be grand!', 'Shouldn\'t be standin\' there!', 'Bump in the road...', 'Still got it!'];
 const STARTLED = ['Jeepers!', 'Holy God!', 'Wha?!', 'Some yock alright!', 'Dezzie\'s lost it!', 'Lord save us!'];
-const PED_KINDS = ['granny', 'lad', 'farmer', 'priest', 'woman', 'man'];
+const PED_KINDS = ['granny', 'lad', 'farmer', 'priest', 'woman', 'man', 'child'];
 // Nuala the Post (made up, like everyone else here): the green van, the Carrigans round, everybody's business
 const NUALA_COMPLAINTS = COMPLAINTS.filter(t => !/Dezzie|POLO/.test(t)).concat(['Nuala! Where\'s me pension?!', 'Is that the POST VAN?!',
   'Not again, Nuala!', 'Me parcel! ME PARCEL!', 'I\'m tellin\' the postmaster!']);
@@ -779,9 +779,9 @@ function makePed(vi, i, side, wanderer) {
   const kind = pick(PED_KINDS);
   const p = { kind, vi, idx: i, side, wanderer, state: 'walk', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, spin: 0, t: rand(0, 5),
     tx: 0, ty: 0, wait: 0, lieA: 0, downT: 0, flee: 0, jump: 0,
-    shirt: kind === 'lad' ? '#1f8a3a' : kind === 'priest' ? '#151515' : kind === 'granny' ? pick(['#7a3e8a', '#3e5a8a', '#8a3e4e']) : pick(['#c33', '#36c', '#d90', '#4a4', '#a5a', '#e70', '#678']),
+    shirt: kind === 'child' ? pick(['#e33', '#2a8ae0', '#f2c500', '#e05ab0', '#3cb04a']) : kind === 'lad' ? '#1f8a3a' : kind === 'priest' ? '#151515' : kind === 'granny' ? pick(['#7a3e8a', '#3e5a8a', '#8a3e4e']) : pick(['#c33', '#36c', '#d90', '#4a4', '#a5a', '#e70', '#678']),
     legs: kind === 'farmer' ? '#2a3a2a' : kind === 'priest' ? '#151515' : pick(['#223', '#334', '#543', '#111']),
-    speed: kind === 'granny' ? rand(22, 32) : rand(35, 55), hit: 0 };
+    speed: kind === 'granny' ? rand(22, 32) : kind === 'child' ? rand(45, 65) : rand(35, 55), hit: 0 };
   const q = T[i], lat = side * (ROAD_HALF + 14 + Math.random() * 35);
   p.x = q.x + q.nx * lat; p.y = q.y + q.ny * lat;
   newPedTarget(p); return p;
@@ -870,7 +870,8 @@ function initAudio() {
 }
 // real recordings for some lines (text -> file under voice/); a line with no file (or one that didn't load) is
 // spoken by the browser's speech synthesis as ever. Levi says Dezzie's yock himself.
-const VOICE_FILES = { 'Some yock there boys!': 'voice/yock.mp3' };
+const GRANDA = 'I\'m yer granda!', NOT_GRANDA = 'No you\'re not.';
+const VOICE_FILES = { 'Some yock there boys!': 'voice/yock.mp3', [GRANDA]: 'voice/imyouregranda.m4a', [NOT_GRANDA]: 'voice/noyourenot.m4a' };
 const voiceBufs = {};
 function loadVoices() {
   for (const [text, file] of Object.entries(VOICE_FILES))
@@ -1405,7 +1406,7 @@ function onPress(k) {
 // and then run at each end on their own: a car knocks over whatever is in front of it on that screen.
 // The other person's car is driven here with their buttons and nudged towards where they say it is (so it moves
 // smoothly between messages), and the guest does the same with the AI cars. ?relay=ws://localhost:8091 for testing.
-const NET_V = 'dz-net-1';   // bump when the race setup or the messages change: the relay only pairs matching versions
+const NET_V = 'dz-net-2';   // bump when the race setup or the messages change: the relay only pairs matching versions
 const RELAY = (() => { const m = location.search.match(/[?&]relay=([^&]+)/); return m ? decodeURIComponent(m[1]) : 'wss://levi.tail9b8b4d.ts.net/dezzie'; })();
 const NET_STATS = ['skittled', 'potholes', 'sheep', 'yocks', 'swims', 'cows'];
 const el$ = id => document.getElementById(id);
@@ -1635,6 +1636,36 @@ function yock(h = player) {
     p.jump = 0.6; p.wait = 1.2; if (Math.random() < 0.5) p.say = { text: pick(h.who.startled), t: 1.8 };
   }
   for (const c of cars) if (!c.player && Math.hypot(c.x - h.x, c.y - h.y) < 450) c.wobble = 1.2;
+}
+// Dezzie and the children: when the Polo comes near a child he leans out, flings €50 notes and vaccination certs at
+// them and tells them he's their granda ("No you're not."). Looks and sounds only: no stats, no effect on the race,
+// nothing sent online (each end does it for its own pedestrians).
+function updateGranda(dt) {
+  for (const c of cars) {
+    if (c.type !== 'polo') continue;
+    if (c.grandaCd > 0) c.grandaCd -= dt;
+    if (c.throwT > 0) {   // still flinging (about 0.8 s worth), from the window towards the child
+      c.throwT -= dt; c.throwAcc = (c.throwAcc || 0) + dt * 14;
+      for (; c.throwAcc >= 1; c.throwAcc--) {
+        const k = c.throwTo, dx = k.x - c.x, dy = k.y - c.y, d = Math.hypot(dx, dy) || 1, sp = d * 1.5 * rand(0.7, 1.25), a = Math.atan2(dy, dx) + rand(-0.35, 0.35);
+        const note = Math.random() < 0.6;
+        particles.push({ x: c.x, y: c.y, z: 34, vx: Math.cos(a) * sp + c.vx * 0.35, vy: Math.sin(a) * sp + c.vy * 0.35, vz: rand(110, 230), grav: 320, flut: rand(35, 60),
+          life: rand(3, 4.5), max: 4.5, size: note ? 11 : 9, col: '', type: note ? 'note' : 'vax', rot: rand(0, 7), spin: rand(-6, 6) });
+      }
+      if (c.throwT <= 0) c.throwTo = null;
+    }
+    if (state !== 'race' || c.sunk > 0 || c.grandaCd > 0) continue;
+    let kid = null, best = 190;
+    for (const p of peds) if (p.kind === 'child' && p.state === 'walk' && !(p.grandaCd > 0)) { const d = Math.hypot(p.x - c.x, p.y - c.y); if (d < best) { best = d; kid = p; } }
+    if (!kid) continue;
+    // heard only if this Dezzie is near someone playing here (online, the other end's Dezzie may be miles away)
+    const loud = humans.some(h => !h.remote && Math.hypot(h.x - c.x, h.y - c.y) < 1100);
+    const delay = (voiceBufs[GRANDA] ? voiceBufs[GRANDA].duration : 1.6) + 0.25;
+    c.grandaCd = 7; kid.grandaCd = 25; c.throwT = 0.8; c.throwTo = kid; c.arm = Math.max(c.arm || 0, 2);
+    if (!c.bubble || c.bubble.t < 1) c.bubble = { text: GRANDA, t: 2.8 };
+    kid.reply = delay; kid.replyLoud = loud; kid.wait = Math.max(kid.wait, delay + 2.4); kid.say = null; kid.flee = 0;
+    if (loud) { say(GRANDA, c.who.pitch); noise(0.35, 0.1, 3800); setTimeout(() => noise(0.3, 0.08, 4200), 220); tone(1568, 0.12, 'triangle', 0.05); setTimeout(() => tone(2093, 0.2, 'triangle', 0.05), 90); }
+  }
 }
 function horn(h = player) {
   if (NET.on && h === player) netSend({ t: 'e', k: 'horn' });
@@ -1868,6 +1899,8 @@ function updatePeds(dt) {
   for (const p of peds) {
     if (p.say) { p.say.t -= dt; if (p.say.t <= 0) p.say = null; }
     if (p.jump > 0) p.jump -= dt;
+    if (p.grandaCd > 0) p.grandaCd -= dt;
+    if (p.reply > 0 && (p.reply -= dt) <= 0 && p.state === 'walk') { p.say = { text: NOT_GRANDA, t: 2.8 }; if (p.replyLoud) say(NOT_GRANDA, 1.7, 1.05); }
     if (p.state === 'walk') {
       if (p.wait > 0) { p.wait -= dt; }
       else {
@@ -2038,9 +2071,9 @@ function update(dt) {
       if (wantsGo(h) && Math.abs(h.speed) < 25 && state === 'race') h.hintT += dt; else h.hintT = 0;
     }
   }
-  updatePeds(dt); updateSheep(dt); updateCows(dt);
+  updatePeds(dt); updateGranda(dt); updateSheep(dt); updateCows(dt);
   if (NET.on) netTick(dt);
-  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0, p.z + p.vz * dt); p.vz -= (p.grav || 0) * dt; p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt); p.life -= dt; p.rot += dt * 4; }
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0, p.z + p.vz * dt); p.vz -= (p.grav || 0) * dt; if (p.flut) { p.vz = Math.max(p.vz, -p.flut); if (p.z > 0) p.rot += dt * p.spin; } else p.rot += dt * 4; p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt); p.life -= dt; }
   particles = particles.filter(p => p.life > 0);
   for (const t of texts) { t.life -= dt; t.h += 40 * dt; }
   texts = texts.filter(t => t.life > 0);
@@ -3286,6 +3319,7 @@ function buildCar(c) {
 
 // ---- pedestrians as sprites (the original drawings), sheep and cows as little models
 function drawFigure(x, p, pose) {
+  if (p.kind === 'child') { x.save(); x.scale(0.66, 0.66); drawFigure(x, Object.assign({}, p, { kind: 'kid' }), pose); x.restore(); return; }
   const sw = pose === 'a' ? 4 : pose === 'b' ? -4 : 0;
   x.lineCap = 'round';
   x.strokeStyle = p.legs; x.lineWidth = 3.5;
@@ -3306,6 +3340,7 @@ function drawFigure(x, p, pose) {
   else if (p.kind === 'farmer') { x.fillStyle = '#5a4a37'; x.beginPath(); x.roundRect(-6.5, -36, 13, 5, 2); x.fill(); x.fillRect(2, -33, 7, 2.5); }
   else if (p.kind === 'priest') { x.fillStyle = '#999'; x.beginPath(); x.arc(0, -32, 4.5, Math.PI, 0); x.fill(); }
   else if (p.kind === 'woman') { x.fillStyle = '#8a4a20'; x.beginPath(); x.arc(0, -31, 6, Math.PI * 0.9, Math.PI * 2.1); x.fill(); x.fillRect(-6, -31, 3, 8); x.fillRect(3, -31, 3, 8); }
+  else if (p.kind === 'kid') { x.fillStyle = '#c8902a'; x.beginPath(); x.arc(0, -31, 6, Math.PI, 0); x.fill(); x.fillRect(-6, -31, 2.5, 4); }
   else { x.fillStyle = '#4a3020'; x.beginPath(); x.arc(0, -31, 5, Math.PI, 0); x.fill(); }
 }
 const pedTexCache = new Map();
@@ -3507,6 +3542,18 @@ function drawParticles() {
     const a = clamp(p.life / p.max, 0, 1), sz = Math.min(26, p.size * s[2] * 0.8);
     ctx.globalAlpha = a * (p.type === 'puff' ? 0.75 : 1);
     if (p.type === 'star') star(s[0], s[1], sz, p.col);
+    else if (p.type === 'note' || p.type === 'vax') {   // a €50 note or a vaccination cert, tumbling (squashed as it turns over)
+      const w = sz * 1.1, h = p.type === 'note' ? sz * 0.55 : sz * 1.4, flip = p.z > 0 ? Math.cos(p.rot * 1.7) : 1;
+      ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(p.rot); ctx.scale(1, Math.abs(flip) < 0.12 ? 0.12 : flip);
+      if (p.type === 'note') {
+        ctx.fillStyle = '#ef8a3c'; ctx.fillRect(-w / 2, -h / 2, w, h); ctx.fillStyle = '#b85a1a'; ctx.fillRect(-w / 2, -h / 2, w * 0.28, h);
+        if (w > 9) { ctx.fillStyle = '#fff3d8'; ctx.font = `bold ${Math.round(h * 0.7)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('50', w * 0.15, 0); ctx.textBaseline = 'alphabetic'; }
+      } else {
+        ctx.fillStyle = '#fbfbf6'; ctx.fillRect(-w / 2, -h / 2, w, h); ctx.fillStyle = '#2f62c8'; ctx.fillRect(-w / 2, -h / 2, w, h * 0.2);
+        ctx.fillStyle = '#9aa'; for (let k = 1; k <= 3; k++) ctx.fillRect(-w * 0.35, -h / 2 + h * (0.2 + k * 0.18), w * 0.7, Math.max(0.6, h * 0.04));
+      }
+      ctx.restore();
+    }
     else if (p.type === 'straw') { ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(p.rot); ctx.fillStyle = p.col; ctx.fillRect(-sz, -1, sz * 2, 2); ctx.restore(); }
     else { ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(s[0], s[1], Math.max(0.5, sz * (p.type === 'puff' ? (1.6 - a) : a)), 0, 7); ctx.fill(); }
   }
@@ -3632,7 +3679,7 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>
