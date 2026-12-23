@@ -2280,6 +2280,7 @@ function launchPed(p, c, sp) {
   const a = Math.atan2(c.vy, c.vx) + rand(-0.6, 0.6), f = sp * 1.5 + 120;   // (sp is half what it used to be: same flight as ever)
   p.state = 'fly'; p.vx = Math.cos(a) * f; p.vy = Math.sin(a) * f; p.vz = 380 + sp * 0.9; p.z = 1; p.spin = rand(-14, 14); p.say = null;
   c.speed *= 0.93; p.hitBy = c;
+  sfx('scream', { x: p.x, y: p.y, wait: 0.05, gap: 0.35 });   // (the Wilhelm)
   puff(p.x, p.y, 8, '#fff6a0', 160, 4, 0.6, 0, 'star');
   if (c.remote) { c.stats.skittled++; addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!']), '#ff5050', 30); }
   else if (c.player) {

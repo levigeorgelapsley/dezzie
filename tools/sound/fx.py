@@ -61,6 +61,8 @@ for k,(s,e,q) in enumerate(((107.2,108.25,.46),(83.33,84.4,.44))):
     x=cut('cattle',s,e,.03,.1,120); n=int(len(x)/q); g=1+.10*np.sin(np.pi*np.linspace(0,1,n))**1.0; pos=np.cumsum(g); pos*=(len(x)-1)/pos[-1]; y=np.interp(pos,np.arange(len(x)),lp(x,9000)); y=bp(y,70,2600); tt=np.linspace(0,1,n); y*=np.interp(tt,[0,.12,.75,1],[0,1,.85,0]); put(f'cow{k}',room(y,.35,.08,1500),.85)
 for k,(n,s,e) in enumerate((('gull1',.05,3.1),('gull1',6.25,7.35),('gull1',7.85,9.0))): put(f'gull{k}',cut(n,s,e,.03,.1,500),.8)
 for k,(s,e) in enumerate(((1.3,3.5),(6.7,9.2),(13.7,16.1),(21.5,23.8))): put(f'bird{k}',cut('blackbird',s,e,.03,.15,1000),.7)
+# the Wilhelm scream: all six takes of it from the 1951 session
+for k,(s,e) in enumerate(((13.86,14.95),(16.64,17.75),(22.68,23.62),(27.23,28.45),(30.73,32.0),(34.49,35.75))): put(f'scream{k}',cut('wilhelm',s,e,.004,.12,120),.8)
 # ---- horns: a held middle to loop, start and end as recorded
 def steady(n,s,e,f): return load(n)[int(s*SR):int(e*SR)]
 def hold(n,s0,e0,ls,le,L,h=200,x=.03):   # one press of the horn, its steady middle repeated (joined where the wave matches) to last L seconds

@@ -15,9 +15,9 @@ const ENG = {
   valiant: { bank: 'lada', lo: 24, hi: 108, g: 1.15, top: 3000, gears: 3 }, bakkie: { bank: 'lada', lo: 26, hi: 124, g: 1, top: 3700, gears: 4 },
 };
 // how loud each one-off is, and how much its pitch may wander so no two are the same
-const LOUD = { crash: 0.95, bump: 0.6, scrape: 0.42, pothole: 0.8, thud: 0.8, straw: 0.7, bin: 0.6, splash: 0.95, paper: 0.5, valve: 0.4, tick: 0.22, ok: 0.3, lap: 0.4,
+const LOUD = { crash: 0.95, bump: 0.6, scrape: 0.42, pothole: 0.8, thud: 0.8, scream: 0.62, straw: 0.7, bin: 0.6, splash: 0.95, paper: 0.5, valve: 0.4, tick: 0.22, ok: 0.3, lap: 0.4,
   count: 0.34, go: 0.4, finish: 0.45, cheer: 0.5, sheep: 0.5, cow: 0.85, gull: 0.4, penguin: 0.6, bird: 0.3, horn_polo: 0.55, horn_van: 0.5, horn_old: 0.5, horn_big: 0.6, start: 0.6 };
-const WANDER = { crash: 0.12, bump: 0.14, scrape: 0.12, pothole: 0.1, thud: 0.12, straw: 0.1, bin: 0.12, splash: 0.06, sheep: 0.1, cow: 0.08, gull: 0.05, penguin: 0.08, bird: 0.04, valve: 0.05 };
+const WANDER = { crash: 0.12, bump: 0.14, scrape: 0.12, pothole: 0.1, thud: 0.12, scream: 0.04, straw: 0.1, bin: 0.12, splash: 0.06, sheep: 0.1, cow: 0.08, gull: 0.05, penguin: 0.08, bird: 0.04, valve: 0.05 };
 
 export function makeSound(AC, out, map) {
   const bufs = {}, last = {}, kinds = {};
