@@ -47,6 +47,12 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   the dip past Fleming's Steel are in the data as they are, nothing is sculpted by hand. `groundH(x, y)` is the terrain
   mesh exactly; the ground layers are cut along its triangles. Slopes pull the cars back a little uphill and let them run on
   downhill (`HILL_G`, `HILL_TOP`).
+- Sound (`sound/sound.js`): each car has its own engine, made of steady loops cut from a real recording (with a modelled exhaust note
+  underneath) and cross-faded by revs, through a pretend gearbox. Tyres, road, grass, wind and boost are loops faded up as needed;
+  knocks, animals and horns are one-offs that vary each time. Other cars and things get quieter, duller and further to one side with
+  distance, and cars drop in pitch as they pass. The clips sit in three mp3s (`clips.js` says where). Recordings are from Wikimedia
+  Commons and must stay credited (`sound/credits.html`, linked on the title screen; `sound/CREDITS.md`). `tools/sound/` made them:
+  `get.py` (downloads), `track.py`, `eng.py`, `eng2.py` (engines), `fx.py` (the rest), `pack.py` (the mp3s), `credits.py`.
 - Dezzie's "Some yock there boys!" is Levi's own recording (`voice/yock.mp3`). More lines can be added to `VOICE_FILES`
   (the line's text to a file under `voice/`); any line without a file is spoken by the browser's speech synthesis.
 - Some pedestrians are children. When Dezzie's Polo comes within reach of one he leans out the window, flings €50 notes

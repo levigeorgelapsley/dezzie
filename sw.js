@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v12';
+const CACHE = 'dezzie-v13';
 const CORE = [
   './',
   'index.html',
@@ -11,6 +11,12 @@ const CORE = [
   'voice/yock.mp3',
   'voice/imyouregranda.m4a',
   'voice/noyourenot.m4a',
+  'sound/sound.js',
+  'sound/clips.js',
+  'sound/fx.mp3',
+  'sound/donegal.mp3',
+  'sound/capetown.mp3',
+  'sound/credits.html',
   'maps/donegal.js',
   'maps/capetown.js',
   'maps/capetown-cars.js',

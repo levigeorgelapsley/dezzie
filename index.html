@@ -191,7 +191,8 @@
     <div class="acctline"><span id="acctLine">Racing as a guest</span> <button id="acctBtn" class="small">GARAGE &amp; ACCOUNT (G)</button></div>
     <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button></div>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)<br>
-      Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA</div>
+      Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA<br>
+      <a href="sound/credits.html" target="_blank" rel="noopener">Sound credits</a></div>
   </div>
 </div>
 
@@ -324,6 +325,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeSound } from './sound/sound.js';   // every sound but the voices
 import * as ACC from './accounts/client.js';   // accounts: quid and upgrades (see accounts/README.md)
 // ---------------------------------------------------------------- basics
 const cv = document.getElementById('hud');
@@ -1056,53 +1058,53 @@ function newRace0() {
 }
 
 // ---------------------------------------------------------------- audio
-let AC = null, master, engOsc, engGain, engFilt, muted = false, voice = null;
+const VOLUME = 0.62;
+let AC = null, master, SND = null, muted = false, voice = null;
 function initAudio() {
-  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  if (AC) { if (AC.state === 'suspended' && !document.hidden) AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    master = AC.createGain(); master.gain.value = 0.45; master.connect(AC.destination);
-    engOsc = AC.createOscillator(); engOsc.type = 'sawtooth';
-    engFilt = AC.createBiquadFilter(); engFilt.type = 'lowpass'; engFilt.frequency.value = 500;
-    engGain = AC.createGain(); engGain.gain.value = 0;
-    engOsc.connect(engFilt); engFilt.connect(engGain); engGain.connect(master); engOsc.start();
+    master = AC.createGain(); master.gain.value = muted ? 0 : VOLUME; master.connect(AC.destination);
+    SND = makeSound(AC, master, MAP_ID);
     loadVoices();
-  } catch (e) { AC = null; }
+  } catch (e) { AC = SND = null; }
 }
+// a one-off sound (sound/sound.js). Given a place (x, y) it is as loud, and as far to one side, as it would be from the nearest player here
+const ears = () => humans.filter(h => !h.remote && !h.bot);   // (a mate who dropped out is driven by the computer: not our ears)
+function sfx(name, o = {}) {
+  if (!SND || muted) return;
+  if (o.x !== undefined) { const p = SND.place(o.x, o.y, ears()); if (p.g < 0.02) return; o = Object.assign({}, o, { g: (o.g === undefined ? 1 : o.g) * p.g, pan: p.pan, far: p.far }); }
+  SND.play(name, o);
+}
+// away in another tab: no engines droning on behind it (but the online screen still chimes when your mate joins)
+document.addEventListener('visibilitychange', () => { if (AC) { if (!document.hidden) AC.resume(); else if (state !== 'online') AC.suspend(); } });
 // real recordings for some lines (text -> file under voice/); a line with no file (or one that didn't load) is
 // spoken by the browser's speech synthesis as ever. Levi says Dezzie's yock himself.
 const GRANDA = 'I\'m yer granda!', NOT_GRANDA = 'No you\'re not.';
 const VOICE_FILES = { 'Some yock there boys!': 'voice/yock.mp3', [GRANDA]: 'voice/imyouregranda.m4a', [NOT_GRANDA]: 'voice/noyourenot.m4a' };
-const voiceBufs = {};
+const voiceBufs = {}, voiceSpan = {};
+// when the talking in a recording starts and stops (they have silence either end), so the engines only drop back under the words
+function speechSpan(buf) {
+  const d = buf.getChannelData(0), n = Math.floor(buf.sampleRate / 50), lv = []; let top = 0;
+  for (let i = 0; i + n <= d.length; i += n) { let e = 0; for (let k = i; k < i + n; k++) e += d[k] * d[k]; e = Math.sqrt(e / n); lv.push(e); top = Math.max(top, e); }
+  const loud = v => v > top * 0.04; let a = lv.findIndex(loud), b = lv.length - 1; while (b > a && !loud(lv[b])) b--;
+  return [Math.max(0, a / 50 - 0.15), (b + 1) / 50 + 0.05];
+}
+const talking = () => { if (!voiceSrc) return false; const s = voiceSrc.span, t = AC.currentTime - voiceSrc.t0; return !s || (t >= s[0] && t < s[1]); };
 function loadVoices() {
   for (const [text, file] of Object.entries(VOICE_FILES))
     fetch(file).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-      .then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(buf => { voiceBufs[text] = buf; }).catch(() => {});
+      .then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(buf => { voiceBufs[text] = buf; voiceSpan[text] = speechSpan(buf); }).catch(() => {});
 }
 let voiceSrc = null;
-function tone(f, d, type = 'square', v = 0.12, f2) {
-  if (!AC || muted) return;
-  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
-  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + d + 0.02);
-}
-function noise(d, v = 0.2, freq = 900) {
-  if (!AC || muted) return;
-  const t = AC.currentTime, len = Math.floor(AC.sampleRate * d), buf = AC.createBuffer(1, len, AC.sampleRate), data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
-  s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = v;
-  s.connect(f); f.connect(g); g.connect(master); s.start(t);
-}
 function say(text, pitch = 0.75, rate = 0.95) {
   if (muted) return;
   if (AC && voiceBufs[text]) {   // a recording: through master, so mute and volume apply (one at a time, like the speech)
     try {
       if (voiceSrc) voiceSrc.stop();
       if ('speechSynthesis' in window) speechSynthesis.cancel();
-      const src = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1.6;
-      src.buffer = voiceBufs[text]; src.connect(g); g.connect(master); src.start(); voiceSrc = src;
+      const src = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1.16;
+      src.buffer = voiceBufs[text]; src.connect(g); g.connect(master); src.start(); src.t0 = AC.currentTime; src.span = voiceSpan[text]; voiceSrc = src;
       src.onended = () => { if (voiceSrc === src) voiceSrc = null; };
       return;
     } catch (e) {}
@@ -1382,7 +1384,7 @@ function padStep(P, g) {
     if (hit('gas') || hit('pause')) onPress('enter');
     if (hit('reset')) startPadSetup(P);
   } else if (state === 'lobby') {
-    if (hit('gas')) { if (P.joined) startRace(true); else { P.joined = true; tone(660, 0.1, 'square', 0.08); toast(`P${P.slot + 1} (${SLOT_NAME[P.slot]}) is in!`); updateLobby(); } }
+    if (hit('gas')) { if (P.joined) startRace(true); else { P.joined = true; sfx('ok'); toast(`P${P.slot + 1} (${SLOT_NAME[P.slot]}) is in!`); updateLobby(); } }
     else if (hit('pause')) startRace(true);
     else if (hit('brake')) { if (P.joined) { P.joined = false; updateLobby(); } else closeLobby(); }
     else if (hit('reset')) startPadSetup(P);
@@ -1408,7 +1410,7 @@ function padStep(P, g) {
 // swap the two controllers between P1 and P2 (on the "who's driving" screen)
 function swapPads() {
   const a = Object.assign({}, pads[0]); Object.assign(pads[0], pads[1], { slot: 0 }); Object.assign(pads[1], a, { slot: 1 });
-  tone(520, 0.08, 'square', 0.06); updateLobby(); updatePadHelp();
+  sfx('tick'); updateLobby(); updatePadHelp();
   if (pads[0].id !== null || pads[1].id !== null) toast(pads.map((P, k) => `P${k + 1}: ${P.id === null ? 'keyboard' : 'controller ' + (padOrder.get(P.idx) + 1)}`).join(' · '));
 }
 // ---- controller set-up: press each control when asked (one pad at a time; a second one waits its turn)
@@ -1493,7 +1495,7 @@ function padSetupStep(g) {
   if (key === 'right' && bd.t === 'a' && S.map.left && S.map.left[0].t === 'a' && S.map.left[0].i === bd.i && S.map.left[0].r === 0) {
     S.map.steer = { i: bd.i, r: 0, s: bd.s }; S.map.left = []; S.map.right = [];   // same stick both ways: analog steering
   } else S.map[key] = [bd];
-  tone(660 + S.step * 40, 0.08, 'square', 0.06);
+  sfx('tick', { rate: 1 + S.step * 0.05 });
   toast(`${SETUP_STEPS[S.step][1]} → ${bd.t === 'b' ? 'button ' + bd.i : bd.t === 'h' ? 'D-pad (hat axis ' + bd.i + ' = ' + bd.v.toFixed(2) + ')' : 'stick/axis ' + bd.i + (bd.s < 0 ? ' −' : ' +')}`, 1200);
   S.step++; S.wait = true; S.last = bd; S.t = performance.now();
   if (S.step >= SETUP_STEPS.length) endPadSetup(true); else showSetupStep();
@@ -1681,7 +1683,7 @@ function updateLobby() {
   document.querySelectorAll('#lobby [data-setup]').forEach(b => b.onclick = e => { e.stopPropagation(); initAudio(); startPadSetup(pads[+b.dataset.setup]); });
 }
 function toggleMute() {
-  muted = !muted; if (master) master.gain.value = muted ? 0 : 0.45; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
+  muted = !muted; if (master) master.gain.value = muted ? 0 : VOLUME; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
   document.getElementById('tbMute').textContent = muted ? '🔇' : '🔊';
 }
 document.getElementById('twoBtn').onclick = () => { initAudio(); openLobby(); };
@@ -1837,11 +1839,11 @@ function netMsg(raw) {
       netStatus(`Waiting for ${P2N}... Send your mate the code or the link.`);
       break;
     case 'peer':
-      NET.peer = true; netShowMenu(); tone(660, 0.12, 'square', 0.08); setTimeout(() => tone(880, 0.15, 'square', 0.08), 120);
+      NET.peer = true; netShowMenu(); sfx('ok');
       netStatus(`${P2N}'s here! Start whenever you're ready.`);
       break;
     case 'joined':
-      NET.peer = true; netShowMenu(); tone(660, 0.12, 'square', 0.08);
+      NET.peer = true; netShowMenu(); sfx('ok');
       netStatus(`You're in race ${NET.code}, driving ${P2N}'s ${MAP_ID === 'capetown' ? 'Kombi' : 'van'}. Waiting on Dezzie to start it...`);
       break;
     case 'err': {
@@ -1965,8 +1967,6 @@ function yock(h = player) {
   if (NET.on && h === player) netSend({ t: 'e', k: 'yock' });
   h.arm = 2.8; h.stats.yocks++;
   say(h.who.yock, h.who.pitch);
-  const f = h.pi ? 1.2 : 1;
-  tone(220 * f, 0.12, 'square', 0.08, 330 * f); setTimeout(() => tone(330 * f, 0.15, 'square', 0.08, 440 * f), 120);
   for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - h.x, p.y - h.y) < 500) {
     p.jump = 0.6; p.wait = 1.2; if (Math.random() < 0.5) p.say = { text: pick(h.who.startled), t: 1.8 };
   }
@@ -1998,15 +1998,13 @@ function updateGranda(dt) {
     const delay = (voiceBufs[GRANDA] ? voiceBufs[GRANDA].duration : 1.6) + 0.25;
     c.grandaCd = 7; kid.grandaCd = 25; c.throwT = 0.8; c.throwTo = kid; c.arm = Math.max(c.arm || 0, 2);
     kid.reply = delay; kid.replyLoud = loud; kid.wait = Math.max(kid.wait, delay + 2.4); kid.say = null; kid.flee = 0;
-    if (loud) { say(GRANDA, c.who.pitch); noise(0.35, 0.1, 3800); setTimeout(() => noise(0.3, 0.08, 4200), 220); tone(1568, 0.12, 'triangle', 0.05); setTimeout(() => tone(2093, 0.2, 'triangle', 0.05), 90); }
+    if (loud) { say(GRANDA, c.who.pitch); sfx('paper', { x: c.x, y: c.y }); }
   }
 }
 function horn(h = player) {
   if (NET.on && h === player) netSend({ t: 'e', k: 'horn' });
   const big = h.fx && h.fx.horn > 1;   // the big horn from the garage: a five-note fanfare that clears the road further out
-  if (big) [523, 659, 784, 659, 1047].forEach((f, k) => setTimeout(() => { tone(f, 0.16, 'square', 0.1); tone(f * 1.26, 0.16, 'square', 0.06); }, k * 130));
-  else if (h.pi) { tone(330, 0.4, 'square', 0.1); tone(415, 0.4, 'square', 0.08); }   // the van's horn is a bit lower
-  else { tone(392, 0.35, 'square', 0.1); tone(494, 0.35, 'square', 0.08); }
+  sfx(big ? 'horn_big' : THEME.sea ? 'horn_old' : h.pi ? 'horn_van' : 'horn_polo', { x: h.x, y: h.y, rate: THEME.sea && h.pi ? 0.88 : 1, gap: 0.12 });
   for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - h.x, p.y - h.y) < (big ? 700 : 420)) { p.flee = 2; p.fleeC = h; }
   for (const s of sheep) if (s.state === 'walk' && Math.hypot(s.x - h.x, s.y - h.y) < 420) { s.tx = s.x + (s.x - h.x) * 1.5; s.ty = s.y + (s.y - h.y) * 1.5; s.wait = 0; }
 }
@@ -2055,7 +2053,7 @@ function updateCar(c, inp, dt) {
   if (c.potCd > 0) c.potCd -= dt;
   const onRoad = (HWV ? c.rd < 95 && roadEdge(c.x, c.y) < 8 : c.rd < ROAD_HALF + 8) || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y));
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
-  c.braking = !!inp.down && c.speed > 10;
+  c.braking = !!inp.down && c.speed > 10; c.gas = !!inp.up || (!!inp.down && c.speed < 5); c.offRoad = !onRoad;   // (for the sound)
   if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + 0.035 * dt);
   if (c.turbo > 0) c.turbo -= dt;
   if (c.player) {
@@ -2065,7 +2063,7 @@ function updateCar(c, inp, dt) {
       if (Math.random() < 0.6) puff(c.x - Math.cos(c.angle) * 30, c.y - Math.sin(c.angle) * 30, 1, c.driftT > 1.4 ? '#ff7b00' : c.driftT > 0.7 ? '#5ab4ff' : '#ffffff', 60, 4, 0.3, 0, 'star', 4);
     } else if (!inp.hand) {
       if ((c.driftT || 0) > 0.7) {
-        c.turbo = c.driftT > 1.4 ? 1.1 : 0.6; if (!c.remote) tone(c.driftT > 1.4 ? 980 : 760, 0.25, 'sawtooth', 0.07, 1400);
+        c.turbo = c.driftT > 1.4 ? 1.1 : 0.6; if (!c.remote && !c.bot) sfx('valve', { rate: c.driftT > 1.4 ? 1 : 1.18 });
         addText(c.x, c.y, c.driftT > 1.4 ? (THEME.sea ? 'SUPER CORTINA TURBO!' : 'SUPER PENSION TURBO!') : 'MINI-TURBO!', c.driftT > 1.4 ? '#ff9a2e' : '#5ab4ff', 26, 1);
       }
       c.driftT = 0;
@@ -2122,7 +2120,6 @@ function updateCar(c, inp, dt) {
       c[key] = [rx, ry];
     }
     if (onRoad && Math.random() < 0.4) puff(c.x - hx * 25, c.y - hy * 25, 1, 'rgba(230,230,230,.6)', 30, 10, 0.8);
-    if (c.player && !c.remote && Math.random() < 0.15) tone(rand(700, 900), 0.06, 'sawtooth', 0.025);
   } else { c.lsk = null; c.rsk = null; }
   if (skids.length > 1200) skids.splice(0, skids.length - 1200);
   if (!onRoad && vmag > 100 && Math.random() < 0.5) puff(c.x - hx * 25, c.y - hy * 25, 1, 'rgba(120,90,50,.5)', 40, 9, 0.7);
@@ -2133,7 +2130,7 @@ function updateCar(c, inp, dt) {
 
   // river
   if (inRiver(c.x, c.y, -10)) {
-    c.sunk = 1.3; puff(c.x, c.y, 30, '#bfe3ff', 200, 7, 0.9, 300, 'drop'); noise(0.6, 0.35, 500);
+    c.sunk = 1.3; puff(c.x, c.y, 30, '#bfe3ff', 200, 7, 0.9, 300, 'drop'); sfx('splash', { x: c.x, y: c.y });
     if (c.player) { c.stats.swims++; c.banner = { text: c.who.nick.toUpperCase() + '\'S IN ' + THEME.water + '!', sub: THEME.swimSub, t: 2 }; }
     return;
   }
@@ -2149,7 +2146,7 @@ function updateCar(c, inp, dt) {
     const dx = c.x - w.x, dy = c.y - w.y, d = Math.hypot(dx, dy), m = w.r + c.r;
     if (d < m && d > 0.01) {
       c.x = w.x + dx / d * m; c.y = w.y + dy / d * m; bounce(c, dx / d, dy / d, null);
-      if (w.mooT <= 0) { w.mooT = 1.5; addText(w.x, w.y - 40, THEME.cowSay, '#fff', 34); tone(140, 0.6, 'sawtooth', 0.12, 110); if (c.player) c.stats.cows++; }
+      if (w.mooT <= 0) { w.mooT = 1.5; addText(w.x, w.y - 40, THEME.cowSay, '#fff', 34); sfx('thud', { x: w.x, y: w.y }); sfx(THEME.sea ? 'penguin' : 'cow', { x: w.x, y: w.y, wait: 0.12 }); if (c.player) c.stats.cows++; }
     }
   }
   // potholes
@@ -2159,7 +2156,7 @@ function updateCar(c, inp, dt) {
       puff(ph.x, ph.y, 10, 'rgba(90,80,70,.7)', 120, 6, 0.6);
       if (c.player && c.remote) c.stats.potholes++;
       else if (c.player) {
-        c.stats.potholes++; c.shake = 5; buzz(15, c); tone(90, 0.25, 'square', 0.15, 50); tone(600, 0.25, 'sine', 0.06, 1200);
+        c.stats.potholes++; c.shake = 5; buzz(15, c); if (!c.remote) sfx('pothole', { g: clamp(0.45 + Math.abs(c.speed) / 700, 0.5, 1.2) });
         addText(c.x, c.y - 50, pick(THEME.potQuips), '#ffd400', 34);
       }
       break;
@@ -2167,7 +2164,7 @@ function updateCar(c, inp, dt) {
   }
   // bales
   for (const b of bales) if (b.alive && Math.hypot(c.x - b.x, c.y - b.y) < c.r + 18) {
-    b.alive = false; c.speed *= 0.8; puff(b.x, b.y, 40, THEME.sea ? '#b8bcc0' : '#e8cf6a', 260, 5, 1.2, 0, 'straw'); noise(0.3, 0.25, 2000);
+    b.alive = false; c.speed *= 0.8; puff(b.x, b.y, 40, THEME.sea ? '#b8bcc0' : '#e8cf6a', 260, 5, 1.2, 0, 'straw'); sfx(THEME.sea ? 'bin' : 'straw', { x: b.x, y: b.y });
     if (c.player) addText(b.x, b.y - 40, THEME.baleSay, '#ffe680', 30);
   }
   // stuck AI
@@ -2198,9 +2195,10 @@ function bounce(c, nx, ny, msg) {
   if (vn < 0) {
     c.vx -= 1.5 * vn * nx; c.vy -= 1.5 * vn * ny;
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
+    if (-vn > 60) sfx(-vn > 330 ? 'crash' : 'bump', { x: c.x, y: c.y, g: clamp(-vn / 420, 0.25, 1.1), gap: 0.12 });
     if (-vn > 125) {
       puff(c.x - nx * c.r, c.y - ny * c.r, 12, '#ddd', 150, 5, 0.5);
-      if (c.player && !c.remote) { c.shake = Math.min(25, -vn / 12.5); noise(0.25, 0.35, 300); buzz(40, c); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
+      if (c.player && !c.remote) { c.shake = Math.min(25, -vn / 12.5); buzz(40, c); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
     }
   }
 }
@@ -2217,10 +2215,10 @@ function carCollisions() {
         const ka = a.fx ? a.fx.knockback : 1, kb = b.fx ? b.fx.knockback : 1;   // (the bull bar: shoved less)
         a.vx -= jj * nx / a.mass * ka; a.vy -= jj * ny / a.mass * ka; b.vx += jj * nx / b.mass * kb; b.vy += jj * ny / b.mass * kb;
         for (const c of [a, b]) c.speed = c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle);
+        if (-rv > 45) sfx(-rv > 300 ? 'crash' : Math.abs((b.vx - a.vx) * ny - (b.vy - a.vy) * nx) > -rv * 1.5 ? 'scrape' : 'bump', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, g: clamp(-rv / 300, 0.25, 1), gap: 0.16 });
         if (-rv > 100 && (a.player || b.player)) {
           const other = a.player ? b : a;
           for (const c of [a, b]) if (c.player) c.shake = 12;
-          noise(0.2, 0.3, 400);
           addText((a.x + b.x) / 2, (a.y + b.y) / 2 - 40, pick(['CLATTER!', 'Rubbin\' is racin\'!', other.name + ' raging!', 'SCRAPE!']), '#ff9a2e', 28);
         }
       }
@@ -2279,7 +2277,7 @@ function launchPed(p, c, sp) {
   else if (c.player) {
     const stats = c.stats;
     stats.skittled++; c.shake = 8; buzz(20, c); c.boost = Math.min(1, c.boost + 0.2);
-    tone(300, 0.35, 'square', 0.1, 1200); noise(0.15, 0.3, 1200);
+    sfx('thud');
     addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!', 'STRIKE!', 'POW!', 'Hup ye go!', 'WHEEE!']), '#ff5050', 36);
     if (stats.skittled % 5 === 0) addText(p.x, p.y - 80, stats.skittled + ' SKITTLED! ' + THEME.boost + ' REFILL', '#ffd400', 26, 2);
     if (!c.quip && !c.bubble && Math.random() < 0.45) c.quip = { text: pick(c.who.quips), t: 1.8 };
@@ -2305,7 +2303,7 @@ function updateSheep(dt) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9);
-          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) tone(500, 0.4, 'sawtooth', 0.08, 380); }
+          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } }
         }
         break;
       }
@@ -2337,7 +2335,7 @@ function updateProgress(c, dt) {
       c.banner = { text: 'CHEQUERED FLAG!', sub: c.who.home, t: 2.2 };
       // 2-player: the results come up when both are home, or 40 s after the first one (no waiting all night)
       if (humans.length < 2 || humans.every(h => h.finished)) { finishDelay = 2.2; lateT = 0; } else lateT = 40;
-      tone(523, 0.2); setTimeout(() => tone(659, 0.2), 180); setTimeout(() => tone(784, 0.4), 360); }
+      if (!c.remote && !c.bot) { sfx('finish'); sfx('cheer', { wait: 0.25 }); } }
   }
 }
 function standings() {
@@ -2380,8 +2378,8 @@ function update(dt) {
     const before = Math.ceil(countdown);
     countdown -= dt;
     const after = Math.ceil(countdown);
-    if (after !== before && after > 0) tone(440, 0.18, 'square', 0.12);
-    if (countdown <= 0) { state = 'race'; tone(880, 0.45, 'square', 0.14); for (const h of humans) { h.banner = { text: 'AWAY YE GO!', sub: '', t: 1.2 }; h.lastLap = 1; } }
+    if (after !== before && after > 0) sfx('count');
+    if (countdown <= 0) { state = 'race'; sfx('go'); for (const h of humans) { h.banner = { text: 'AWAY YE GO!', sub: '', t: 1.2 }; h.lastLap = 1; } }
   }
   if (state === 'race' || state === 'finished') {
     if (state === 'race') raceTime += dt;
@@ -2400,7 +2398,7 @@ function update(dt) {
     if (lateT > 0 && state === 'race') { lateT -= dt; if (lateT <= 0 && finishDelay <= 0) showFinish(); }
     for (const h of humans) {
       const lap = clamp(Math.floor(h.prog / N) + 1, 1, LAPS);
-      if (lap !== h.lastLap && !h.finished) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? h.who.socks : '', t: 1.8 }; tone(660, 0.15); }
+      if (lap !== h.lastLap && !h.finished) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? h.who.socks : '', t: 1.8 }; if (!h.remote && !h.bot) sfx('lap'); }
       const v = T[h.idx].vil;
       if (v !== h.lastVillage) {
         if (v >= 0 && h.lastVillage !== -2) h.banner = { text: 'WELCOME TO ' + VILLAGES[v].name, sub: VILLAGES[v].tag, t: 2 };
@@ -2423,17 +2421,7 @@ function update(dt) {
     if (h.quip) { h.quip.t -= dt; if (h.quip.t <= 0) h.quip = null; }
     h.shake *= Math.pow(0.02, dt);
   }
-  // engine (one engine note: whichever human is revving harder)
-  if (AC && engOsc) {
-    const t = AC.currentTime, racing = state === 'race' || state === 'countdown' || state === 'finished';
-    let h = player; if (!NET.on) for (const o of humans) if (Math.abs(o.speed) / o.maxSpeed > Math.abs(h.speed) / h.maxSpeed) h = o;
-    const rev = Math.abs(h.speed) / h.maxSpeed, gear = (rev * 4) % 1;
-    engOsc.frequency.setTargetAtTime(48 + gear * 70 + rev * 60 + (h.boosting ? 40 : 0), t, 0.05);
-    engFilt.frequency.setTargetAtTime(350 + rev * 900, t, 0.1);
-    engGain.gain.setTargetAtTime(racing && !paused ? 0.05 + rev * 0.04 : 0, t, 0.1);
-  }
 }
-
 function showFinish() {
   state = 'finished'; lateT = 0;
   const st = standings(), pos = st.indexOf(player);
@@ -4357,6 +4345,15 @@ function drawView(v) {
 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), fpsAvg = 60;
+// what the engines, tyres and surroundings need to know (sound/sound.js), every frame
+let sndWaterT = 0, sndWater = 0;
+function soundFrame(dt) {
+  if (!SND || !AC || AC.state !== 'running') return;   // (carries on while muted, so nothing is left hanging when it's unmuted)
+  const on = !!cars && !paused && (state === 'race' || state === 'countdown' || state === 'finished'), cd = state === 'countdown', E = on ? ears() : [];
+  if (on && (sndWaterT -= dt) < 0) { sndWaterT = 0.4; const h = E[0] || player; sndWater = inRiver(h.x, h.y, 90) ? 1 : inRiver(h.x, h.y, 250) ? 0.7 : inRiver(h.x, h.y, 600) ? 0.35 : inRiver(h.x, h.y, 1300) ? 0.12 : 0; }
+  if (cd) for (const h of E) h.gas = wantsGo(h);
+  SND.frame(dt, { on, countdown: cd, cars, ears: E, quiet: talking(), water: sndWater });
+}
 function frame(t) {
   const rawDt = (t - last) / 1000, dt = Math.min(0.033, rawDt); last = t;
   if (rawDt > 0 && rawDt < 0.5) fpsAvg += (1 / rawDt - fpsAvg) * 0.05;
@@ -4364,6 +4361,7 @@ function frame(t) {
   pollPad();
   if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online') update(dt);
   else if (state === 'title' || state === 'lobby' || state === 'online') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
+  soundFrame(dt);
   render(dt);
   requestAnimationFrame(frame);
 }
@@ -4371,7 +4369,7 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();
