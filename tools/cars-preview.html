@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cape Town cars preview</title>
+<title>Cars preview</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #8fb6dd; font: 13px system-ui, sans-serif; }
   #hud { position: fixed; left: 8px; top: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 9px; border-radius: 6px; white-space: pre; }
@@ -13,11 +13,14 @@
 <body>
 <div id="hud"></div>
 <script type="module">
-// Preview of maps/capetown-cars.js. Query: ?only=cortina  ?az=30&el=12&d=140 (fixed camera, degrees)  ?spin=0 (stop the turntable)
-// Drag to orbit, wheel to zoom.
+// Preview of maps/capetown-cars.js, or another car module with ?mod=../maps/donegal-cars.js (it exports CAR_SPECS and makeCars).
+// Query: ?only=cortina  ?az=30&el=12&d=140 (fixed camera, degrees)  ?spin=0 (stop the turntable)
+// ?sheet=1 shows six angles at once (front 3/4, side, rear 3/4, front, chase camera, top). Drag to orbit, wheel to zoom.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeCapeTownCars, CAR_SPECS } from '../maps/capetown-cars.js';
+
+const Q = new URLSearchParams(location.search);
+const MOD = await import(Q.get('mod') || '../maps/capetown-cars.js'), CAR_SPECS = MOD.CAR_SPECS;
 
 // ---- minimal copies of the index.html helpers
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -58,7 +61,6 @@ function wheelMesh(r, w, tyre = '#151515', hub = '#aaa') {
 }
 
 // ---- renderer, sky, lights (same tone mapping and light levels as the game)
-const Q = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
@@ -84,8 +86,8 @@ const grid = new THREE.GridHelper(500, 50, '#777', '#6a6762'); grid.position.y =
 
 // ---- the cars on a turntable
 const H = { THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries };
-const builders = makeCapeTownCars(H);
-const names = Q.get('only') ? Q.get('only').split(',') : ['cortina', 'kombi', 'beetle', 'bakkie', 'valiant'];
+const builders = (MOD.makeCars || MOD.makeCapeTownCars)(H);
+const names = Q.get('only') ? Q.get('only').split(',') : Object.keys(CAR_SPECS);
 const table = new THREE.Group(); scene.add(table);
 const info = [], built = {};
 names.forEach((n, i) => {
@@ -109,6 +111,7 @@ window.built = built; window.THREE = THREE; window.scene = scene;
 const camera = new THREE.PerspectiveCamera(Number(Q.get('fov') || 40), innerWidth / innerHeight, 1, 10000);
 let az = Q.has('az') ? Number(Q.get('az')) : 30, el = Number(Q.get('el') || 16), dist = Number(Q.get('d') || (names.length > 1 ? 330 : 120));
 const spin = Q.get('spin') !== '0' && !Q.has('az'), tgt = new THREE.Vector3(0, Number(Q.get('ty') || 14), 0);
+const SHEET = Q.get('sheet') ? [[35, 14, 1], [90, 6, 1], [215, 14, 1], [0, 8, 1], [180, 24, 1.3], [60, 60, 1.1]] : null;
 let drag = null;
 addEventListener('pointerdown', e => drag = [e.clientX, e.clientY]);
 addEventListener('pointerup', () => drag = null);
@@ -130,7 +133,14 @@ renderer.setAnimationLoop(now => {
     if (c.tail) c.tail.emissiveIntensity = brake ? 4 : 0.4;
     if (c.arm) c.arm.rotation.x = Math.sin(now * 0.0025) * 0.45 - 0.2;
   }
-  renderer.render(scene, camera);
+  if (!SHEET) return renderer.render(scene, camera);
+  const w = innerWidth / 3, h = innerHeight / 2, D = Number(Q.get('d') || 105);
+  renderer.setScissorTest(true); camera.aspect = w / h; camera.updateProjectionMatrix();
+  SHEET.forEach(([a, e, m], i) => {
+    const A = a * Math.PI / 180, E = e * Math.PI / 180, x = (i % 3) * w, y = (1 - Math.floor(i / 3)) * h;
+    camera.position.set(Math.cos(A) * Math.cos(E) * D * m, tgt.y + Math.sin(E) * D * m, Math.sin(A) * Math.cos(E) * D * m); camera.lookAt(tgt);
+    renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(scene, camera);
+  });
 });
 </script>
 </body>

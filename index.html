@@ -346,6 +346,7 @@ const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 const MAP_ID = (() => { const m = location.search.match(/[?&]map=(\w+)/); const v = m ? m[1] : localStorage.getItem('dezzie.map'); return v === 'capetown' ? 'capetown' : 'donegal'; })();
 const MD = await import(MAP_ID === 'capetown' ? './maps/capetown.js' : './maps/donegal.js');
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
+const DGCARS = MAP_ID === 'donegal' ? await import('./maps/donegal-cars.js') : null;     // Bridie's Micra
 const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM } = MD;
 // What differs between the maps besides their data: names, people, signs, animals, scenery and the cars.
 // (Everything here is made up, like everyone in the game; the places and roads are real.)
@@ -3537,7 +3538,7 @@ function buildVan(B, addWheelObj) {
   arm.position.set(10, 28, 16.5); B.add(arm);
   return { arm, tail };
 }
-const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : {};
+const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, stdM, plateTexture, skinC, clamp, mergeGeometries }) : {};
 function buildCar(c) {
   const G = new THREE.Group(), B = new THREE.Group(); G.add(B);
   const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + 10, 1, c.wid + 10); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
@@ -3554,15 +3555,6 @@ function buildCar(c) {
   } else if (CTB[c.type]) {
     const r = CTB[c.type](B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
-  } else if (c.type === 'micra') {
-    const l = col('#c58fd8');
-    m.box(0, 13, 0, 60, 14, 32, l); m.box(2, 33, 0, 36, 4, 29, l);
-    for (const [px, pz] of [[18, 14], [18, -14], [-15, 14], [-15, -14]]) m.box(px, 26, pz, 3, 10, 2, l);
-    m.box(-30.6, 15, 10, 1.5, 6, 6, col('#d01010')); m.box(-30.6, 15, -10, 1.5, 6, 6, col('#d01010'));
-    m.box(30.6, 15, 10, 1.5, 5, 6, col('#fffbd0')); m.box(30.6, 15, -10, 1.5, 5, 6, col('#fffbd0'));
-    head(m, 4, 25, 7, '#eeeeee'); m.box(4, 31, 7, 9, 3, 9, col('#ff60a0'));
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(34, 10, 28), glassM); glass.position.set(2, 26, 0); B.add(glass);
-    for (const [x, z] of [[17, 15], [17, -15], [-17, 15], [-17, -15]]) addWheel(x, z, 7, 6, x > 0);
   } else if (c.type === 'tractor') {
     const r = col('#c8102e');
     m.box(14, 22, 0, 36, 18, 18, r); m.box(30, 18, 0, 6, 14, 20, col('#888'));
