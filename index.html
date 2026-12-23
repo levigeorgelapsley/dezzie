@@ -2745,6 +2745,9 @@ const grassTex = tileTex(noiseCanvas(256, (x, n) => {
 }));
 // ---- the realistic look (Donegal): photo textures on the ground, realistic houses, kerbs and lighting. ?real=0 turns it off
 const REAL = MAP_ID === 'donegal' && !/[?&]real=0/.test(location.search);
+// the evening's colours, in one place. sun: which way it is (x east, y up, z south)
+const EVE = { sun: [-0.9, 0.39, 0.12], light: '#ffc67f', power: 9.2, shade: '#cbd2e4', bounce: '#a08f70', fill: 2.25, haze: '#f0d0a6', glow: '#ffbf78', glowK: 1.3,
+  mid: '#9dbbe6', top: '#2f68bd', cloud: ['#b59fb8', '#ffe2b8'] };
 const photo = {};
 if (REAL) {
   await Promise.all(['tarmac', 'grass', 'render', 'slate', 'stone', 'paving'].map(async n => {
@@ -2752,11 +2755,18 @@ if (REAL) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, ANISO);
   }));
   // lighting: a warmer, stronger sun against a cooler, dimmer sky, and a tone curve that keeps colours natural
-  renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;
+  renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.6;
   THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = agxDefaultContrastApprox( color );',
     `color = agxDefaultContrastApprox( color );
     color = pow(color, vec3(1.18)); color = max(vec3(0.0), mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.2));`);   // (a little more contrast and colour)
-  sun.color.set('#ffe6c2'); sun.intensity = 4.6; hemi.color.set('#bcd3f2'); hemi.groundColor.set('#75705c'); hemi.intensity = 1.75;
+  // a fine evening: the sun low in the west over the Donegal hills, long shadows, cool shade, and haze that glows towards the sun
+  SUN_DIR.set(...EVE.sun).normalize(); HORIZON.set(EVE.haze); scene.fog.color.set(EVE.haze);
+  sun.color.set(EVE.light); sun.intensity = EVE.power; hemi.color.set(EVE.shade); hemi.groundColor.set(EVE.bounce); hemi.intensity = EVE.fill;
+  const lin = h => { const c = new THREE.Color(h).multiplyScalar(EVE.glowK); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; }, C = THREE.ShaderChunk;
+  C.fog_pars_vertex = C.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth; varying float vFogSun;');
+  C.fog_vertex = C.fog_vertex.replace('vFogDepth = - mvPosition.z;', `vFogDepth = - mvPosition.z; vFogSun = dot(normalize(mvPosition.xyz), mat3(viewMatrix) * vec3(${SUN_DIR.toArray().map(v => v.toFixed(4))}));`);
+  C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying float vFogSun;');
+  C.fog_fragment = C.fog_fragment.replace('fogColor, fogFactor', `mix(fogColor, ${lin(EVE.glow)}, pow(max(vFogSun, 0.0), 3.0) * 0.75), fogFactor`);
 }
 // a ground material drawn with a photo texture. tile: size of one repeat in units; a tiny blurred copy of the same photo,
 // read much larger, breaks up the repeats. (All ground layers have uv = position / 320.)
@@ -2909,7 +2919,7 @@ const flatGeo = (tris, colors) => drapeGeo(tris, 0.5, colors);
 // ---- sky: gradient, sun glow and soft drifting clouds in one shader; the same sky (without clouds) lights the scene as an env map
 const SKY_VERT = `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = `
-  uniform vec3 uTop, uMid, uHor, uGround, uSun; uniform vec3 uSunDir; uniform float uTime, uClouds;
+  uniform vec3 uTop, uMid, uHor, uGround, uSun, uGlow, uCl0, uCl1; uniform vec3 uSunDir; uniform float uTime, uClouds;
   varying vec3 vDir;
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -2920,12 +2930,13 @@ const SKY_FRAG = `
     vec3 c = y > 0.0 ? mix(uHor, uMid, smoothstep(0.0, 0.14, y)) : mix(uHor, uGround, smoothstep(0.0, -0.08, y));
     c = mix(c, uTop, smoothstep(0.14, 0.9, y));
     float sd = max(dot(d, uSunDir), 0.0);
+    c = mix(c, uGlow, pow(sd, 3.0) * 0.9 * exp(-max(y, 0.0) * 5.0));   // (evening: the same glow as the haze, strongest at the horizon)
     c += uSun * (pow(sd, 900.0) * 6.0 + pow(sd, 32.0) * 0.25 + pow(sd, 4.0) * 0.06);
     if (uClouds > 0.5 && y > 0.0) {
       vec2 p = d.xz / (y + 0.12) * 1.6 + vec2(uTime * 0.004, uTime * 0.0015);
       float cl = smoothstep(0.48, 0.78, fbm(p));
       float lit = 0.85 + 0.25 * fbm(p * 1.7 + 3.0) + 0.3 * pow(sd, 6.0);
-      c = mix(c, vec3(1.0, 0.99, 0.97) * lit, cl * smoothstep(0.0, 0.12, y) * 0.92);
+      c = mix(c, mix(uCl0, uCl1, clamp(lit * 1.6 - 1.05 + pow(sd, 3.0) * 0.4, 0.0, 1.0)) * lit, cl * smoothstep(0.0, 0.12, y) * 0.92);
     }
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -2934,8 +2945,9 @@ const SKY_FRAG = `
 function skyMaterial(clouds) {
   return new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uTop: { value: col('#3f78c2') }, uMid: { value: col('#8fb6dd') }, uHor: { value: HORIZON.clone() }, uGround: { value: col('#56683f') },
-      uSun: { value: col('#fff3d6') }, uSunDir: { value: SUN_DIR }, uTime: { value: 0 }, uClouds: { value: clouds ? 1 : 0 } },
+    uniforms: { uTop: { value: col(REAL ? EVE.top : '#3f78c2') }, uMid: { value: col(REAL ? EVE.mid : '#8fb6dd') }, uHor: { value: HORIZON.clone() }, uGlow: { value: REAL ? col(EVE.glow).multiplyScalar(EVE.glowK) : HORIZON.clone() },
+      uCl0: { value: REAL ? col(EVE.cloud[0]) : new THREE.Color(1, 0.99, 0.97) }, uCl1: { value: REAL ? col(EVE.cloud[1]) : new THREE.Color(1, 0.99, 0.97) }, uGround: { value: col('#56683f') },
+      uSun: { value: col(REAL ? '#ffd9a0' : '#fff3d6') }, uSunDir: { value: SUN_DIR }, uTime: { value: 0 }, uClouds: { value: clouds ? 1 : 0 } },
   });
 }
 {
@@ -2968,6 +2980,11 @@ function skyMaterial(clouds) {
       const p0 = [cx + Math.cos(a0) * r, -60, cz + Math.sin(a0) * r], p1 = [cx + Math.cos(a1) * r, -60, cz + Math.sin(a1) * r];
       const q0 = [p0[0], h0, p0[2]], q1 = [p1[0], h1, p1[2]];
       tris.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0);
+      if (REAL) {   // the evening haze over them, warm towards the sun
+        const am = (a0 + a1) / 2, w = Math.max(0, Math.cos(am) * SUN_DIR.x + Math.sin(am) * SUN_DIR.z) ** 3;
+        const [e0, e1] = [cb, ct].map(c => c.clone().lerp(col('#8f87a6'), 0.45).lerp(col(EVE.glow).multiplyScalar(EVE.glowK), w * 0.7)); e0.lerp(col(EVE.haze).lerp(col(EVE.glow).multiplyScalar(EVE.glowK), w * 0.7), 0.8);   // (their foot fades into the same haze as the land and water in front)
+        for (const c of [e0, e0, e1, e0, e1, e1]) cs.push(c.r, c.g, c.b); continue;
+      }
       for (const c of [cb, cb, ct, cb, ct, ct]) cs.push(c.r, c.g, c.b);
     }
   }
@@ -3103,7 +3120,7 @@ function skyMaterial(clouds) {
   for (let k = 0; k < 260; k++) glints.push({ s: rand(0, RIV.length - 1), o: THEME.sea ? shoreS * rand(0.45, 0.97) : rand(-0.6, 0.6), l: rand(25, 60) });
   glintGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18), 3));
   glintGeo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
-  addGround(glintGeo, new THREE.MeshBasicMaterial({ color: '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13).position.y = 1;
+  addGround(glintGeo, new THREE.MeshBasicMaterial({ color: REAL ? '#ffe0b0' : '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13).position.y = 1;
   var updateGlints = () => {
     const a = glintGeo.attributes.position.array, L = RIV.length - 1;
     glints.forEach((g, i) => {
@@ -3891,25 +3908,25 @@ function buildVan(B, addWheelObj) {
   arm.position.set(10, 28, 16.5); B.add(arm);
   return { arm, tail };
 }
-const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR }) : {};
+const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null }) : {};
 function buildCar(c) {
-  const G = new THREE.Group(), B = new THREE.Group(); G.add(B);
+  const G = new THREE.Group(), B = new THREE.Group(), L = new THREE.Group(); G.add(B); B.add(L);   // L: the body, which leans on its springs; the wheels stay on the road
   const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + (REAL ? 26 : 10), 1, c.wid + (REAL ? 24 : 10)); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
   const m = new Mesher(), wheels = [], front = [];
   const addWheel = (x, z, r, w, isFront, tyre, hub) => { const wm = wheelMesh(r, w, tyre, hub); wm.position.set(x, r, z); B.add(wm); wheels.push(wm); if (isFront) front.push(wm); };
   let arm = null;
   let tail = null;
   if (CTB[c.type]) {
-    const r = CTB[c.type](B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
+    const r = CTB[c.type](L, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
   } else if (c.type === 'polo') {
-    const r = buildPolo(B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
+    const r = buildPolo(L, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
   } else if (c.type === 'van') {
-    const r = buildVan(B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
+    const r = buildVan(L, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
   } else if (CTB[c.type]) {
-    const r = CTB[c.type](B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
+    const r = CTB[c.type](L, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
   } else if (c.type === 'tractor') {
     const r = col('#c8102e');
@@ -3919,7 +3936,7 @@ function buildCar(c) {
     m.box(-14, 58, 0, 30, 3, 30, col('#ddd'));
     m.box(24, 40, -6, 3, 22, 3, col('#333')); // exhaust stack
     head(m, -16, 36, 0, null); m.box(-16, 42, 0, 12, 3, 12, col('#2a3a2a')); m.box(-10, 41, 0, 5, 1, 10, col('#2a3a2a'));
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(26, 26, 26), glassM); glass.position.set(-14, 42, 0); B.add(glass);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(26, 26, 26), glassM); glass.position.set(-14, 42, 0); L.add(glass);
     addWheel(-14, 20, 15, 11, false, '#151515', '#e0c020'); addWheel(-14, -20, 15, 11, false, '#151515', '#e0c020');
     addWheel(20, 13, 8, 6, true, '#151515', '#e0c020'); addWheel(20, -13, 8, 6, true, '#151515', '#e0c020');
   } else if (c.type === 'subaru') {
@@ -3932,15 +3949,15 @@ function buildCar(c) {
     m.box(33.6, 14, 11, 1.5, 4, 8, col('#fffbd0')); m.box(33.6, 14, -11, 1.5, 4, 8, col('#fffbd0'));
     m.box(-2, 14, 17.2, 40, 2, 0.5, col('#fff')); m.box(-2, 14, -17.2, 40, 2, 0.5, col('#fff'));
     head(m, -2, 24, 7, null); m.box(-3, 29.5, 7, 11, 3, 11, col('#e21')); m.box(-9, 28.5, 7, 5, 1, 9, col('#e21')); // backwards cap
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 30), glassM); glass.position.set(-4, 25, 0); B.add(glass);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 30), glassM); glass.position.set(-4, 25, 0); L.add(glass);
     for (const [x, z] of [[20, 17], [20, -17], [-20, 17], [-20, -17]]) addWheel(x, z, 8.5, 8, x > 0, '#151515', gold);
   }
-  if (m.p.length) B.add(new THREE.Mesh(m.geo(), c.type === 'tractor' ? vcMat({ side: THREE.FrontSide, flatShading: true, roughness: 0.55 })
+  if (m.p.length) L.add(new THREE.Mesh(m.geo(), c.type === 'tractor' ? vcMat({ side: THREE.FrontSide, flatShading: true, roughness: 0.55 })
     : new THREE.MeshPhysicalMaterial({ vertexColors: true, flatShading: true, roughness: 0.35, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.1 })));
   B.traverse(o => { if (o.material === glassM) o.renderOrder = 1; if (o.isMesh) o.castShadow = true; });
   sh.visible = !sun.castShadow;
   scene.add(G);
-  return { G, B, front, wheels, arm, sh, tail };
+  return { G, B, L, front, wheels, arm, sh, tail };
 }
 
 // ---- pedestrians as sprites (the original drawings), sheep and cows as little models
@@ -4067,8 +4084,20 @@ function sync3D() {
     if (v.gz === undefined || Math.abs(v.gz - gz) > 60) { v.gz = gz; v.pitch = pitch; v.roll = roll; }
     v.gz = gz; v.pitch += (pitch - v.pitch) * 0.35; v.roll += (roll - v.roll) * 0.35; c.z = gz;
     v.G.position.set(c.x, gz, c.y); v.G.rotation.set(v.roll, -c.angle, v.pitch, 'YZX');
-    const spd = Math.hypot(c.vx, c.vy) / c.maxSpeed;
-    v.B.rotation.x = lerp(v.B.rotation.x, c.steer * spd * 0.09, 0.2); // body roll
+    // the body on its springs: it leans out of a corner, dips under braking and sits back pulling away; the wheels turn with the road
+    const vf = c.vx * ca + c.vy * sa, st = clamp((now - (v.t ?? now)) / 1000, 0, 0.05); v.t = now;
+    if (st > 0) {
+      const acc = clamp((vf - (v.vf ?? vf)) / st, -900, 900); v.acc = lerp(v.acc || 0, acc, 0.25); v.vf = vf;
+      const stiff = c.type === 'beetle' ? 0.08 : 1;   // (its wings sit right down over the tyres)
+      const soft = c.type === 'tractor' || c.type === 'van' || c.type === 'kombi' ? 1.35 : 1, sp01 = Math.min(1.2, Math.abs(vf) / c.maxSpeed);
+      const tr = -c.steer * sp01 * 0.085 * soft, tp = clamp(v.acc * 0.00011, -0.05, 0.035) * soft; v.lr ??= 0; v.lrV ??= 0; v.lp ??= 0; v.lpV ??= 0;
+      for (let k = 0; k < 2; k++) { const h = st / 2; v.lrV += (150 * (tr * stiff - v.lr) - 13 * v.lrV) * h; v.lr += v.lrV * h; v.lpV += (170 * (tp * stiff - v.lp) - 12 * v.lpV) * h; v.lp += v.lpV * h; }
+      v.L.rotation.set(v.lr, 0, v.lp);
+      const cap = { tractor: 0.14, subaru: 0.2, van: 0.24, micra: 0.33, polo: 0.42 }[c.type] || 0.3;   // (less than half a spoke a frame, or they seem to run backwards)
+      for (const w of v.wheels) {   // (eased off at speed; the back ones lock on the handbrake)
+        const om = vf / w.position.y; if (!(c.driftT > 0 && !v.front.includes(w))) w.rotation.z -= clamp(om / (1 + Math.abs(om) / 40) * st, -cap, cap);
+      }
+    }
     v.B.position.y = c.potCd > 0.35 ? Math.sin((0.6 - c.potCd) * 40) * 3 : 0;
     for (const w of v.front) w.rotation.y = -c.steer * 0.45;
     if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : 0.4;
@@ -4114,6 +4143,7 @@ function sync3D() {
 const mkView = cam => ({ cam, car: null, yaw: null, yawV: 0, fov: 60, x: 0, y: 0, w: 1, h: 1 });
 const VIEWS = [mkView(camera), mkView(new THREE.PerspectiveCamera(60, 1, 4, 16000))];
 let camHook = null;
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // (gentler camera for people who've asked their device for less movement)
 function updateCamera(dt, v = VIEWS[0]) {
   const c = v.car || player, cam = v.cam;
   if (v.yaw === null) { v.yaw = c.angle; v.yawV = 0; v.gy = v.ay = v.cy = undefined; }
@@ -4126,9 +4156,11 @@ function updateCamera(dt, v = VIEWS[0]) {
   // (a split-screen half is short and wide: a touch higher and aimed lower, so the car sits up off the bottom edge;
   // higher again behind the tall van)
   const lift = TWO ? 12 + (c.type === 'van' ? 10 : 0) : c.type === 'van' ? 8 : 0;
-  const dist = (portrait ? 175 : 150) + sp * 0.09, hgt = (portrait ? 78 : 66) + sp * 0.024 + lift;
+  // speed: the view widens and drops a little, and a boost throws the car forward before the camera catches up
+  const s01 = Math.min(1.4, sp / 625), rush = c.boosting || c.turbo > 0 ? 1 : 0, ease = CALM ? 0.3 : 1; v.rush = lerp(v.rush || 0, rush, Math.min(1, (rush ? 7 : 2.2) * dt));
+  const dist = (portrait ? 175 : 150) + sp * 0.04 + v.rush * 10 * ease, hgt = (portrait ? 78 : 66) + sp * 0.012 + lift;
   const fx = Math.cos(v.yaw), fy = Math.sin(v.yaw);
-  const sh = (c.shake || 0) * 0.35;
+  const sh = (c.shake || 0) * 0.35 + (paused ? 0 : v.rush * s01 * 0.5 * ease);
   // hills: the camera rides the car's ground height (eased, so it doesn't bob over every bump) and aims a little
   // towards the road ahead; it never goes into the hill behind, and rises to keep the car in sight over a crest
   const cx = c.x - fx * dist, cz = c.y - fy * dist, carH = c.sunk > 0 ? 0 : groundH(c.x, c.y), aheadH = groundH(c.x + fx * 140, c.y + fy * 140);
@@ -4144,10 +4176,11 @@ function updateCamera(dt, v = VIEWS[0]) {
   v.cy += (camY - v.cy) * Math.min(1, (camY > v.cy ? 10 : 4) * dt);
   cam.position.set(cx + rand(-sh, sh), Math.max(v.cy, groundH(cx, cz) + 18) + rand(-sh, sh), cz + rand(-sh, sh));
   cam.lookAt(c.x + fx * 140, aimY, c.y + fy * 140);
-  let fovT = (portrait ? 74 : 58) + (c.boosting ? 10 : 0) + sp * 0.012;
+  v.lean = lerp(v.lean || 0, clamp(v.yawV * s01 * 0.1, -0.055, 0.055) * ease, Math.min(1, 5 * dt)); cam.rotateZ(-v.lean);   // (banks into the corner)
+  let fovT = (portrait ? 73 : 57) + (12 * Math.min(1.1, s01) ** 1.6 + v.rush * 11) * ease;
   // a half-screen view is very wide: narrow the vertical angle so it doesn't turn into a fish-eye
   const asp = v.w / v.h; if (TWO && asp > 2.3) fovT = 2 * Math.atan(Math.tan(fovT * Math.PI / 360) * 2.3 / asp) * 180 / Math.PI;
-  v.fov += (fovT - v.fov) * Math.min(1, 3 * dt);
+  v.fov += (fovT - v.fov) * Math.min(1, (fovT > v.fov ? 5 : 2.5) * dt);
   cam.fov = v.fov; cam.aspect = asp; cam.updateProjectionMatrix();
   if (!TWO) {
     skyFollow(cam);
@@ -4165,6 +4198,13 @@ function skyFollow(cam) {
 // the shadow box: centred on (tx, tz), ext either way, snapped to whole shadow-map texels so edges don't shimmer
 function placeSun(tx, tz, ext) {
   const sc = sun.shadow.camera;
+  if (REAL) {   // a low sun: the box is flatter (it still reaches as far along the ground), and it steps along its own axes
+    const ey = ext * 0.55, X = sc.right !== ext || sc.top !== ey; if (X) { sc.left = -ext; sc.right = ext; sc.bottom = -ey; sc.top = ey; sc.updateProjectionMatrix(); }
+    const l = Math.hypot(SUN_DIR.x, SUN_DIR.z), r = [SUN_DIR.z / l, 0, -SUN_DIR.x / l], u = [-SUN_DIR.y * SUN_DIR.x / l, l, -SUN_DIR.y * SUN_DIR.z / l], y = groundH(tx, tz);
+    const snap = (a, t) => { const d = a[0] * tx + a[1] * y + a[2] * tz; return Math.round(d / t) * t - d; }, a = snap(r, 2 * ext / sun.shadow.mapSize.x), b = snap(u, 2 * ey / sun.shadow.mapSize.y);
+    sun.target.position.set(tx + r[0] * a + u[0] * b, y + u[1] * b, tz + r[2] * a + u[2] * b); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 2000);
+    sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); return;
+  }
   if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.updateProjectionMatrix(); }
   const texel = 2 * ext / sun.shadow.mapSize.x;
   const sx = Math.round(tx / texel) * texel, sz = Math.round(tz / texel) * texel;

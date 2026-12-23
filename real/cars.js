@@ -323,6 +323,7 @@ export function makeCars(H) {
 
   // ================================================================ the material
   const lin = h => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
+  const SKY = H.sky || ['#dfe8ee', '#8fb6dd', '#3f78c2'];   // horizon, middle, top
   const sunDir = H.sunDir || new V3(-0.45, 0.62, -0.35).normalize();
   function carMat() {   // one per car: each has its own brake-light uniform; they share one compiled program
     const m = new THREE.MeshLambertMaterial({ map: sheet, vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaToCoverage: true,
@@ -336,7 +337,7 @@ export function makeCars(H) {
         const vec3 SUN = vec3(${sunDir.x.toFixed(4)}, ${sunDir.y.toFixed(4)}, ${sunDir.z.toFixed(4)});
         vec3 carSky(vec3 d) {   // what a panel mirrors: the game's sky, soft cloud, a line of hedges and houses, the road
           float y = d.y, az = atan(d.z, d.x);
-          vec3 c = mix(${lin('#dfe8ee')}, ${lin('#8fb6dd')}, smoothstep(0.0, 0.2, y)); c = mix(c, ${lin('#3f78c2')}, smoothstep(0.18, 0.9, y));
+          vec3 c = mix(${lin(SKY[0])}, ${lin(SKY[1])}, smoothstep(0.0, 0.2, y)); c = mix(c, ${lin(SKY[2])}, smoothstep(0.18, 0.9, y));
           vec2 q = d.xz / (max(y, 0.0) + 0.35);
           float cl = sin(q.x * 3.1 + sin(q.y * 2.3) * 1.3) * sin(q.y * 2.7 + sin(q.x * 1.9)); c = mix(c, vec3(1.0, 0.98, 0.95), smoothstep(0.0, 0.7, cl) * 0.6 * smoothstep(0.05, 0.3, y));
           float hedge = 0.07 + 0.05 * sin(az * 5.0) + 0.03 * sin(az * 13.0 + 1.0);
@@ -520,7 +521,7 @@ export function makeCars(H) {
   };
   function cabin(K, s, o) {   // seats, dash, floor, and the driver
     const S = (g, c) => K.put(g, c, { g: 0.05 }), y = o.seat, z = o.z, sc = o.cloth;
-    S(place(box(o.dash - o.back, 0.4, 25), (o.dash + o.back) / 2, y - 5, 0), '#121214');
+    S(place(box(o.dash - o.back, 0.4, 19), (o.dash + o.back) / 2, y - 5, 0), '#121214');
     S(place(rbox(5, 3.4, 23.4, 1.2), o.dash, s.T(0) - 0.6, 0), '#1c1c20'); S(place(rbox(2.4, 1.6, 5, 0.7), o.dash - 1.6, s.T(0) + 1.2, z), '#141416');
     for (const k of [-1, 1]) { S(place(rbox(7, 2.4, 7.4, 1), o.x + 0.6, y - 2.2, k * z, 0, 0, 0.1), sc); S(place(rbox(2, 9.6, 7.2, 0.95), o.x - 4, y + 2.4, k * z, 0, 0, 0.2), sc); if (k < 0 || !o.nohead) S(place(rbox(1.3, 2.4, 4, 0.6), o.x - 5.1, y + 8, k * z, 0, 0, 0.2), sc); }
     if (o.rear) { S(place(rbox(2.4, 9, 22, 1.1), o.rear, y + 1.4, 0, 0, 0, 0.28), sc); S(place(rbox(5, 2.6, 22, 1), o.rear + 4, y - 2.4, 0), sc); S(place(box(o.shelf || 7, 0.4, o.shelfW || 22), o.rear - 4.4, s.T(-20) - 0.2, 0), '#19191c'); }

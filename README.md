@@ -28,6 +28,9 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   included: nothing was downloaded, so there is nothing to credit. `?people=0` and `?real=0` bring the old look back (testing).
 - Realistic look (Donegal): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
   OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
+- Evening light (Donegal): `EVE` in `index.html` holds the sun's direction, colours and haze; the fog glows towards the sun.
+- Car and camera movement (both maps): body lean and dip and the wheel spin are in `sync3D`, the wider view with speed, the boost
+  kick and the camera's bank in `updateCamera` (much gentler with the device's reduced-motion setting). Looks only: no effect on the race.
 - Donegal's roads are drawn by what each one is in OSM: `tools/real_roads.py` puts back the real line with its sharp corners, a
   half width per point (`ROAD_HW`: R roads 85, tertiary 72, local 60), which road has priority at each junction (`ROAD_JUNC`) and
   the side roads. Run it last, after `bake_osm.py` and `bake_dem.py`, or the map loses all of that. OSM has no road widths or
