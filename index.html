@@ -168,7 +168,7 @@
     </svg>
     <div><div class="plate"><div class="eu">★<b>IRL</b></div><div class="num"><small>DÚN NA nGALL</small><span class="reg">181-DL-2228</span></div></div></div>
     <div class="blurb">Dezzie Rodgers, pensioner of Carrigans, has his pension in his pocket and his orange Polo warmed up.
-      Two laps from St Johnston: up the R265 to Coxtown, across by Tonagh to Carrigans and back down the Foyle road. Beat Big Packie's tractor, Bridie's Micra and
+      Two laps from Carrigans: down the Foyle road to St Johnston, up the R265 to Coxtown and back across by Tonagh. Beat Big Packie's tractor, Bridie's Micra and
       Young Ciarán's boy-racer. Mind the potholes. Don't mind the pedestrians.</div>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>W</kbd></span><span>Accelerate</span>
@@ -375,7 +375,7 @@ const THEMES = {
       { name: 'ST JOHNSTON', ga: 'BAILE SUINGEAN', at: 'STJOHNSTON_M', r: 430, tag: 'Mind the chipper queue' },
     ],
     speed: ['50', '80'],
-    signs: [['r265', 0.012, -1, ['R265', 'COXTOWN · MONREAGH ↑'], 'green'], ['r265', 0.08, 1, ['POTHOLES', 'NEXT 40 KM'], 'warn'],
+    signs: [['r265', 0.012, -1, ['R265', 'COXTOWN · MONREAGH ↑'], 'green'], ['r265', 0.0805, 1, ['POTHOLES', 'NEXT 40 KM'], 'warn'],
       ['r265', 0.16, -1, ['DONEGAL', 'up here it\'s different'], 'green'], ['coxtown', -0.02, 1, ['CARRIGANS 2 →', 'TONAGH'], 'green'],
       ['coxtown', 0.06, -1, ['BEWARE', 'OUL FELLAS', 'IN POLOS'], 'warn'], ['coxtown', 0.15, 1, ['DOIRE / DERRY 9', 'CARRIGANS 1'], 'green'],
       ['carrigans', 0.04, -1, ['FOYLE ROAD', 'ST JOHNSTON →'], 'green'], ['carrigans', 0.12, 1, ['100'], 'speed'], ['carrigans', 0.125, 1, ['(sure why not)'], 'small']],
@@ -1740,7 +1740,7 @@ function onPress(k) {
 // The other person's car is driven here with their buttons and nudged towards where they say it is (so it moves
 // smoothly between messages), and the guest does the same with the AI cars. ?relay=ws://localhost:8091 for testing.
 // bump when the race setup or the messages change: the relay only pairs matching versions (and the map is part of it)
-const NET_V = HWV ? 'dz-net-3-' + N : 'dz-net-2' + (MAP_ID === 'donegal' ? '' : '-' + MAP_ID);   // (Donegal: N too, so both ends have the same road)
+const NET_V = HWV ? 'dz-net-4-' + N : 'dz-net-2' + (MAP_ID === 'donegal' ? '' : '-' + MAP_ID);   // (Donegal: N too, so both ends have the same road)
 const RELAY = (() => { const m = location.search.match(/[?&]relay=([^&]+)/); return m ? decodeURIComponent(m[1]) : 'wss://levi.tail9b8b4d.ts.net/dezzie'; })();
 const NET_STATS = ['skittled', 'potholes', 'sheep', 'yocks', 'swims', 'cows'];
 const el$ = id => document.getElementById(id);
@@ -1997,7 +1997,6 @@ function updateGranda(dt) {
     const loud = humans.some(h => !h.remote && Math.hypot(h.x - c.x, h.y - c.y) < 1100);
     const delay = (voiceBufs[GRANDA] ? voiceBufs[GRANDA].duration : 1.6) + 0.25;
     c.grandaCd = 7; kid.grandaCd = 25; c.throwT = 0.8; c.throwTo = kid; c.arm = Math.max(c.arm || 0, 2);
-    if (!c.bubble || c.bubble.t < 1) c.bubble = { text: GRANDA, t: 2.8 };
     kid.reply = delay; kid.replyLoud = loud; kid.wait = Math.max(kid.wait, delay + 2.4); kid.say = null; kid.flee = 0;
     if (loud) { say(GRANDA, c.who.pitch); noise(0.35, 0.1, 3800); setTimeout(() => noise(0.3, 0.08, 4200), 220); tone(1568, 0.12, 'triangle', 0.05); setTimeout(() => tone(2093, 0.2, 'triangle', 0.05), 90); }
   }

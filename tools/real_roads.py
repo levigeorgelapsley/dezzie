@@ -222,6 +222,12 @@ for a_, dh, hw_ in SCULPT:
 hs = np.maximum(hs, wl + 1.5)
 gr = np.gradient(hs, step) * 100; print('heights %.1f..%.1f m, steepest %.1f%% up %.1f%% down' % (hs.min(), hs.max(), gr.max(), -gr.min()))
 
+# ---------- the start/finish line: Carrigans main street, by the pub, just past the turn (the first point of the loop is the line;
+# done last, because SCULPT above counts its metres from bake_osm.py's start in St Johnston)
+r = int(np.argmin(np.linalg.norm(RAW - np.array(xy(54.950076, -7.431015)), axis=1)))
+RAW = np.roll(RAW, -r, 0); HWR = np.roll(HWR, -r); hs = np.roll(hs, -r)
+MARKS = {k: round((v - r / len(RAW)) % 1, 4) for k, v in MARKS.items()}; print('start: point', r, 'marks', MARKS)
+
 # ---------- write them
 n1 = lambda v: ('%.1f' % v).replace('-0.0', '0.0') if abs(v) < 0.05 else ('%.1f' % v).rstrip('0').rstrip('.')
 flat = lambda P: '[' + ','.join(n1(v) for p in P for v in p) + ']'

@@ -1,8 +1,8 @@
 # Dezzie's Donegal Dash
 
 A single-file browser racer (three.js): Dezzie Rodgers, pensioner of Carrigans, races his orange 2018 Polo
-round a real 6.4 km loop: from St Johnston up the R265 to Coxtown, east by Tonagh to Carrigans and back down the
-R236 beside the Foyle. Open `index.html` through any web server.
+round a real 6.4 km loop: from Carrigans down the R236 beside the Foyle to St Johnston, up the R265 to Coxtown
+and east by Tonagh back to Carrigans. Open `index.html` through any web server.
 
 - Two players (not on touch screens): press 2 on the title. Split screen, Dezzie on top against Nuala the Post in her
   green van. P1 drives with WASD (left Shift boost, Space drift, Q shout, E horn, R reset), P2 with the arrows (right
