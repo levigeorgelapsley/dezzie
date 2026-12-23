@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v9';
+const CACHE = 'dezzie-v10';
 const CORE = [
   './',
   'index.html',
@@ -31,8 +31,9 @@ const CORE = [
   "vendor/three/jsm/utils/BufferGeometryUtils.js",
   "vendor/three/three.module.min.js",
 ];
+// (always asks the server: the browser's own cache can hold a file for 10 minutes, so a new version could be saved with old files in it)
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -42,7 +43,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(req, { ignoreSearch: true });
-    const net = fetch(req).then(res => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch(() => null);
+    const net = fetch(req, { cache: 'no-cache' }).then(res => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || (req.mode === 'navigate' ? c.match('index.html') : Response.error());
   }));
