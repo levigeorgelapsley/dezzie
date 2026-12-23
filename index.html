@@ -127,6 +127,8 @@
     h1{font-size:clamp(28px,6vw,52px)} h2{font-size:16px;margin:2px 0 6px} .blurb{font-size:13px;margin:4px auto 8px}
     .touchhelp{font-size:13px;margin:4px 0 10px} button{font-size:22px;padding:8px 26px} .results{font-size:15px;line-height:1.5}
   }
+  #boot{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;background:#111d;color:#fff;font:bold 16px Arial,sans-serif;padding:8px 18px;border-radius:20px}
+  #boot.bad{bottom:auto;top:35%;width:min(420px,84vw);padding:22px;border-radius:12px;background:#111;text-align:center;line-height:1.5} #boot button{display:block;margin:14px auto 0}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/jsm/"}}</script>
 </head>
@@ -302,12 +304,25 @@
   <div class="tb xs" data-k="m" style="left:calc(50% + 29px);top:8px" id="tbMute">🔊</div>
 </div>
 
+<div id="boot">Loading…</div>
+<script>
+// Until the game is ready, taps and keys are held back; if a file didn't arrive, say so instead of leaving dead buttons.
+(() => {
+  const box = document.getElementById('boot'), EV = ['click', 'pointerdown', 'mousedown', 'touchstart', 'keydown']; let failed = false;
+  const hold = e => { if (!(e.target.closest && e.target.closest('#boot'))) e.stopImmediatePropagation(); };
+  const fail = e => {
+    if (failed || (e.type === 'error' && e.target !== window && e.target.tagName !== 'SCRIPT') || (e.filename && !e.filename.startsWith(location.origin))) return;
+    failed = true; if (getComputedStyle(document.getElementById('nogl')).display !== 'none') { box.remove(); return; }
+    box.className = 'bad'; box.textContent = "The game didn't finish loading. Check your connection and try again. ";
+    const b = document.createElement('button'); b.textContent = 'TRY AGAIN'; b.onclick = () => location.reload(); box.append(b);
+  };
+  for (const t of EV) addEventListener(t, hold, true);
+  addEventListener('error', fail, true); addEventListener('unhandledrejection', fail);
+  window.bootDone = () => { box.remove(); for (const t of EV) removeEventListener(t, hold, true); removeEventListener('error', fail, true); removeEventListener('unhandledrejection', fail); };
+})();
+</script>
 <script type="module">
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as ACC from './accounts/client.js';   // accounts: quid and upgrades (see accounts/README.md)
 // ---------------------------------------------------------------- basics
@@ -346,8 +361,10 @@ const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 const MAP_ID = (() => { const m = location.search.match(/[?&]map=(\w+)/); const v = m ? m[1] : localStorage.getItem('dezzie.map'); return v === 'capetown' ? 'capetown' : 'donegal'; })();
 const MD = await import(MAP_ID === 'capetown' ? './maps/capetown.js' : './maps/donegal.js');
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
-const DGCARS = MAP_ID === 'donegal' ? await import('./maps/donegal-cars.js') : null;     // Bridie's Micra
-const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM } = MD;
+const DGCARS = MAP_ID === 'donegal' ? await import('./real/cars.js') : null;     // Bridie's Micra
+// the realistic look's own parts (Donegal only): walls, bales, lights; houses; 3D people, cows and sheep
+const [{ wallBuilder, baleModel, potholeModel, lampInto, tube }, { buildHouses }, { makeCreatures }] = MAP_ID === 'donegal' ? await Promise.all([import('./real/props.js'), import('./real/houses.js'), import('./people/people.js')]) : [{}, {}, {}];
+const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM, ROAD_HW, ROAD_JUNC } = MD;
 // What differs between the maps besides their data: names, people, signs, animals, scenery and the cars.
 // (Everything here is made up, like everyone in the game; the places and roads are real.)
 const THEMES = {
@@ -442,6 +459,13 @@ for (let i = 0; i < N; i++) {
   const p = T[i], q = T[(i + 1) % N];
   p.a = Math.atan2(q.y - p.y, q.x - p.x); p.nx = -Math.sin(p.a); p.ny = Math.cos(p.a);
 }
+// the road's half width at every point: the real roads' relative widths where the map has them (Donegal), else one width
+// (HWV also marks everything that came with them: real junctions, priority and corners as tight as the real ones)
+const HWV = ROAD_HW && ROAD_HW.length === RAW.length / 2 ? ROAD_HW : null;
+for (const p of T) {
+  const n = RAW.length / 2, k = Math.floor(p.u) % n, t = p.u - Math.floor(p.u);
+  p.hw = HWV ? HWV[k] + (HWV[(k + 1) % n] - HWV[k]) * t : ROAD_HALF;
+}
 for (let i = 0; i < N; i++) T[i].curv = Math.abs(wrapA(T[(i + 5) % N].a - T[i].a)) / (5 * STEP);
 
 // the Foyle: a polyline with a half width per point (from the real banks); water is anywhere within that of the centreline
@@ -493,7 +517,7 @@ function nearestIdx(x, y, hint) {
 }
 // distance to the road centreline (exact within RG units; beyond that it only promises "at least RG")
 const RG = 600, RGRID = new Map(), rgKey = (gx, gy) => gx * 4096 + gy;
-for (let i = 0; i < N; i += 2) { const k = rgKey(Math.floor(T[i].x / RG), Math.floor(T[i].y / RG)); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(T[i]); }
+for (let i = 0; i < N; i += HWV ? 1 : 2) { const k = rgKey(Math.floor(T[i].x / RG), Math.floor(T[i].y / RG)); if (!RGRID.has(k)) RGRID.set(k, []); RGRID.get(k).push(T[i]); }
 function roadDist(x, y) {
   const gx = Math.floor(x / RG), gy = Math.floor(y / RG); let bd = RG * RG * 4;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -501,6 +525,23 @@ function roadDist(x, y) {
     for (const p of l) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) bd = d; }
   }
   return Math.sqrt(bd);
+}
+
+// how far outside the road's edge a point is (negative = on the road). The least over all of the road, not the edge of the
+// nearest bit of it: where a wide road meets a narrow one the wide one still counts
+function roadEdge(x, y) {
+  if (!HWV) return roadDist(x, y) - ROAD_HALF;
+  const gx = Math.floor(x / RG), gy = Math.floor(y / RG); let best = RG * 2 - ROAD_HALF;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const l = RGRID.get(rgKey(gx + a, gy + b)); if (!l) continue;
+    for (const p of l) { const d = Math.hypot(p.x - x, p.y - y) - p.hw; if (d < best) best = d; }
+  }
+  return best;
+}
+// a point of the lap at or after i that is well clear of the tight corners (things put in the road stay off them)
+function offCorner(i) {
+  if (HWV) for (let g = 0; g < 60; g++, i = (i + 1) % N) { let ok = true; for (let k = -10; k <= 10; k++) if (T[(i + k + N) % N].curv > 0.004) { ok = false; break; } if (ok) break; }
+  return i;
 }
 
 // ---------------------------------------------------------------- terrain: real heights (Copernicus GLO-30 DEM, baked by tools/bake_dem.py)
@@ -550,13 +591,22 @@ function roadNear(x, y) {
   _rnr.d = Math.sqrt(bd); return _rnr;
 }
 // the ground as designed: the road laterally level out to SHELF from its centreline, easing into the terrain by SHELF + BLEND
-const SHELF = ROAD_HALF + 45, BLEND = 420;
+const SHELF = 45, BLEND = 420;   // (SHELF: beyond the road's edge)
 function groundA(x, y) {
-  const t = demH(x, y), r = roadNear(x, y);
-  if (!r || r.d >= SHELF + BLEND) return t;
-  if (r.d <= SHELF) return r.h;
-  const w = (r.d - SHELF) / BLEND, s = w * w * (3 - 2 * w);
-  return r.h + (t - r.h) * s;
+  const t = demH(x, y), r = roadNear(x, y); if (!r) return t;
+  const shelf = T[r.i].hw + SHELF; let rh = r.h;
+  if (r.d >= shelf + BLEND) return t;
+  if (HWV) {   // inside a tight corner both legs of it are about as near: a blend of their heights, not a step between them
+    let tight = false; for (let k = -12; k <= 8 && !tight; k += 2) tight = T[(r.i + k + N) % N].curv > 0.004;
+    if (tight) {
+      let sw = 0, sh = 0;
+      for (let k = -24; k <= 24; k++) { const p = T[(r.i + k + N) % N], q = 1 - (Math.hypot(p.x - x, p.y - y) - r.d) / 90; if (q > 0) { const w = q * q; sw += w; sh += w * p.h; } }
+      if (sw > 0) rh = sh / sw;
+    }
+  }
+  if (r.d <= shelf) return rh;
+  const w = (r.d - shelf) / BLEND, s = w * w * (3 - 2 * w);
+  return rh + (t - rh) * s;
 }
 // ...sampled on the terrain mesh's grid (TG units; fields are TCELL squares of 8 x 8 mesh cells). groundH is that mesh exactly
 // (each square split along its x = z diagonal), so the cars, the props and the road markings all sit on what is drawn.
@@ -613,18 +663,20 @@ const VILLAGES = THEME.villages.map(v => ({ name: v.name, ga: v.ga, x: MD[v.at][
 }
 
 // ---- the other real roads (OSM): side roads at every junction, and the village streets
-const SIDE_HW = [62, 56, 50, 42, 30, 26];   // half widths: secondary, tertiary, unclassified, residential, service, track
+// half widths: secondary, tertiary, unclassified, residential, service, track. In Donegal the same as the circuit's own (see
+// tools/real_roads.py), so a main road looks like one whether the race is on it or not
+const SIDE_HW = HWV ? [85, 72, 60, 46, 32, 26] : [62, 56, 50, 42, 30, 26];
 const SIDE = OSM_SIDE.map(([code, first, f]) => {
   const pts = []; for (let i = 0; i < f.length; i += 2) pts.push({ x: f[i] * S, y: f[i + 1] * S });
   const mid = pts[pts.length >> 1];
-  return { code, first, hw: SIDE_HW[code], pts, vil: VILLAGES.findIndex(v => Math.hypot(mid.x - v.x, mid.y - v.y) < v.r * 1.6) };
+  return { code, first, fl: HWV ? first : 0, hw: SIDE_HW[code], pts, vil: VILLAGES.findIndex(v => Math.hypot(mid.x - v.x, mid.y - v.y) < v.r * 1.6) };
 });
 SIDE.forEach(r => { r.vil = r.vil >= 0 && r.code !== 5 && r.code !== 4 ? r.vil : -1; });
-const SGRID = new Map(), SG = 500;
+const SGRID = new Map(), SG = 500, SPAD = HWV ? 235 : 150;
 for (const r of SIDE) for (let i = 0; i < r.pts.length - 1; i++) {
   const a = r.pts[i], b = r.pts[i + 1], seg = { a, b, r };
-  for (let gx = Math.floor((Math.min(a.x, b.x) - 150) / SG); gx <= Math.floor((Math.max(a.x, b.x) + 150) / SG); gx++)
-    for (let gy = Math.floor((Math.min(a.y, b.y) - 150) / SG); gy <= Math.floor((Math.max(a.y, b.y) + 150) / SG); gy++) {
+  for (let gx = Math.floor((Math.min(a.x, b.x) - SPAD) / SG); gx <= Math.floor((Math.max(a.x, b.x) + SPAD) / SG); gx++)
+    for (let gy = Math.floor((Math.min(a.y, b.y) - SPAD) / SG); gy <= Math.floor((Math.max(a.y, b.y) + SPAD) / SG); gy++) {
       const k = rgKey(gx, gy); if (!SGRID.has(k)) SGRID.set(k, []); SGRID.get(k).push(seg);
     }
 }
@@ -638,10 +690,43 @@ function sideClear(x, y) {
   let best = 999; for (const s of l) best = Math.min(best, segD(x, y, s.a, s.b) - s.r.hw - (s.r.vil >= 0 ? 28 : 0));
   return best;
 }
+// is a point on a side road's tarmac (or within m of it)? (not: one road to leave out)
+function onSide(x, y, m = 0, not = null) {
+  const l = SGRID.get(rgKey(Math.floor(x / SG), Math.floor(y / SG))); if (!l) return false;
+  for (const s of l) if (s.r !== not && segD(x, y, s.a, s.b) < s.r.hw + m) return true;
+  return false;
+}
+// the junctions where the circuit turns off, or onto, a road that has priority: that road's line straight through
+const JUNC = !HWV ? [] : ROAD_JUNC.map(([x, y, dir, who, code, f]) => {
+  const pts = []; for (let i = 0; i < f.length; i += 2) pts.push({ x: f[i] * S, y: f[i + 1] * S });
+  const [i] = nearestIdx(x * S, y * S), arm = SIDE.find(r => (r.fl & 4 && Math.hypot(r.pts[0].x - x * S, r.pts[0].y - y * S) < 8) || (r.fl & 8 && Math.hypot(r.pts[r.pts.length - 1].x - x * S, r.pts[r.pts.length - 1].y - y * S) < 8));
+  return { x: x * S, y: y * S, i, dir, who, code, hw: SIDE_HW[code], pts, arm };
+});
+function onThrough(x, y, m = 0, not = null) {
+  for (const j of JUNC) if (j.arm !== not && Math.abs(j.x - x) < 1500 && Math.abs(j.y - y) < 1500) for (let k = 0; k < j.pts.length - 1; k++) if (segD(x, y, j.pts[k], j.pts[k + 1]) < j.hw + m) return true;
+  return false;
+}
 // roadworks barricades a short way into each side road, where it leaves the circuit's verge; the stretch before
 // them (the junction mouth) counts as road
 const barriers = [], MOUTH = [], BAR_D = ROAD_HALF + 115;
-for (const r of SIDE) {
+if (HWV) for (const r of SIDE) for (const rev of [false, true]) {
+  if (!(r.fl & (rev ? 2 : 1))) continue;
+  // a main road carries on well past the junction before it is closed (unless it only links two bits of the circuit)
+  const pts = rev ? r.pts.slice().reverse() : r.pts, wide = r.fl & (rev ? 8 : 4) && (r.fl & 3) !== 3, far = r.fl & 16 ? 60 : wide ? 255 : 115;
+  let done = false;
+  for (let i = 0; i < pts.length - 1 && !done; i++) {
+    const a = pts[i], b = pts[i + 1], L = Math.hypot(b.x - a.x, b.y - a.y), last = i === pts.length - 2;
+    for (let s = 0; s <= L; s += 8) {
+      const end = last && s + 8 > L, x = a.x + (b.x - a.x) * s / L, y = a.y + (b.y - a.y) * s / L;
+      if (roadEdge(x, y) < far && !end) continue;
+      if (!(r.fl & 16)) barriers.push({ x, y, a: Math.atan2(b.y - a.y, b.x - a.x), w: 14, h: r.hw * 2 + 60, hw: r.hw });
+      MOUTH.push({ a, b: { x, y }, hw: r.hw, r }); done = true; break;
+    }
+    if (!done) MOUTH.push({ a, b, hw: r.hw, r });
+  }
+}
+for (const j of JUNC) for (let k = 0; k < j.pts.length - 1 && Math.hypot(j.pts[k].x - j.x, j.pts[k].y - j.y) > 8; k++) MOUTH.push({ a: j.pts[k], b: j.pts[k + 1], hw: j.hw, r: j.arm });
+if (!HWV) for (const r of SIDE) {
   for (const rev of [false, true]) {
     const pts = rev ? r.pts.slice().reverse() : r.pts;
     if (roadDist(pts[0].x, pts[0].y) > BAR_D - 20) continue;
@@ -700,7 +785,7 @@ function obbOverlap(p, q, pad) { // separating axis test for two rotated rectang
 // what (if anything) a building would be in the way of: 'road', 'side' (a side road), 'river', 'bld'
 function rectClash(b, minRoad, pad = 25) {
   for (const [x, y] of obbPts(b)) {
-    if (roadDist(x, y) < minRoad) return 'road';
+    if (roadEdge(x, y) < minRoad) return 'road';
     if (sideClear(x, y) < 10) return 'side';
     if (inRiver(x, y, 80)) return 'river';
   }
@@ -734,7 +819,7 @@ const rectOK = (b, minRoad) => !rectClash(b, minRoad);
       label, special: !!colour || r.kind === 'church' || r.kind === 'school', church: r.kind === 'church', shed, levels, roofShape: roof };
     // push it back from whichever road it is on, a bit at a time
     for (let tries = 0; tries < 12; tries++) {
-      const why = rectClash(b, ROAD_HALF + 45, 2);
+      const why = rectClash(b, 45, 2);
       if (!why) { buildings.push(b); break; }
       if (why === 'river') break;
       let ux, uy;
@@ -757,9 +842,9 @@ function inBuilding(x, y, pad) {
 }
 for (let t = 0; t < 3200 && trees.length < 700; t++) {
   const i = Math.floor(srnd() * N), p = T[i], side = srnd() < .5 ? -1 : 1;
-  const off = ROAD_HALF + 90 + srnd() * srnd() * 1100, r = 22 + srnd() * 22;
+  const off = p.hw + 90 + srnd() * srnd() * 1100, r = 22 + srnd() * 22;
   const x = p.x + p.nx * side * off, y = p.y + p.ny * side * off;
-  if (roadDist(x, y) < ROAD_HALF + 60 + r || inRiver(x, y, 50) || (inRiver(x, y, 700) && srnd() < 0.8)) continue;
+  if (roadEdge(x, y) < 60 + r || inRiver(x, y, 50) || (inRiver(x, y, 700) && srnd() < 0.8)) continue;
   if (inBuilding(x, y, r + 10) || sideClear(x, y) < r + 15) continue;
   const lu = landAt(x, y); if (lu === 1 && srnd() < 0.6 || lu >= 4) continue;
   if (trees.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r)) continue;
@@ -770,34 +855,62 @@ for (const l of LANDUSE) if (l.kind === 3) {
   const area = (l.box[2] - l.box[0]) * (l.box[3] - l.box[1]), n = Math.min(160, area / 9000);
   for (let t = 0; t < n * 3 && n > 0; t++) {
     const x = l.box[0] + srnd() * (l.box[2] - l.box[0]), y = l.box[1] + srnd() * (l.box[3] - l.box[1]), r = 24 + srnd() * 20;
-    if (!inPoly(x, y, l.pts) || roadDist(x, y) < ROAD_HALF + 60 + r || sideClear(x, y) < r + 15 || inBuilding(x, y, r + 10)) continue;
+    if (!inPoly(x, y, l.pts) || roadEdge(x, y) < 60 + r || sideClear(x, y) < r + 15 || inBuilding(x, y, r + 10)) continue;
     if (trees.some(o => Math.abs(o.x - x) < 80 && Math.abs(o.y - y) < 80 && Math.hypot(o.x - x, o.y - y) < (o.r + r) * 0.8)) continue;
     trees.push({ x, y, r, c: spick(['#2a5d27', '#2f6b2a', '#24502a', '#336f2c']) });
   }
 }
 // signs
-function addSign(i, side, lines, style) {
-  const p = T[(i + N) % N];
-  signs.push({ x: p.x + p.nx * side * (ROAD_HALF + 60), y: p.y + p.ny * side * (ROAD_HALF + 60), lines, style });
+function addSign(i, side, lines, style, step = -1) {
+  let p = T[(i + N) % N]; const at = k => p[k] + p['n' + k] * side * (p.hw + 60);
+  if (!HWV) { signs.push({ x: at('x'), y: at('y'), lines, style }); return; }
+  for (let g = 1; g < 40 && (roadEdge(at('x'), at('y')) < 40 || sideClear(at('x'), at('y')) < 10 || inBuilding(at('x'), at('y'), 12)); g++) p = T[(i + g * step + 2 * N) % N];   // (along the road, clear of a corner or a junction)
+  // a wide board stands further out, so neither it nor its two posts reach over the road, unless a post would land somewhere silly
+  let lat = p.hw + 60; const w = style === 'speed' ? 0 : signWidth(lines, style) * 1.05, far = p.hw + 15 + w / 2, pt = o => [p.x + p.nx * side * o, p.y + p.ny * side * o];
+  if (far > lat && [far - w / 2, far - w * 0.32, far, far + w * 0.32].every(o => { const [x, y] = pt(o); return roadEdge(x, y) > 14 && sideClear(x, y) > 10 && !inBuilding(x, y, 8); })) lat = far;
+  const [x, y] = pt(lat); signs.push({ x, y, lines, style, dir: p.a });
 }
+const signFont = style => style === 'small' ? 'italic 15px Georgia' : 'bold 18px Arial';
+function signWidth(lines, style) { const x = document.createElement('canvas').getContext('2d'); x.font = signFont(style); return Math.max(...lines.map(l => x.measureText(l).width)) + 20; }
 VILLAGES.forEach((v, vi) => {
   for (let i = 0; i < N; i++) {
     const a = T[(i - 1 + N) % N].vil, b = T[i].vil;
-    if (a !== vi && b === vi) { addSign(i, 1, [v.ga, v.name], 'village'); addSign(i + 8, 1, [THEME.speed[0]], 'speed'); }
+    if (a !== vi && b === vi) { addSign(i, 1, [v.ga, v.name], 'village'); addSign(i + 8, 1, [THEME.speed[0]], 'speed', 1); }
     if (a === vi && b !== vi) addSign(i + 4, 1, [THEME.speed[1]], 'speed');
   }
 });
 // real STOP signs (OSM highway=stop) at the junction mouths they belong to, facing traffic coming out to the circuit
-for (let k = 0; k < OSM_STOPS.length; k += 2) {
+if (HWV) for (let k = 0; k < OSM_STOPS.length; k += 3) {   // (Donegal: where each really stands, on the left of the driver who must stop)
+  const h = OSM_STOPS[k + 2], x0 = OSM_STOPS[k] * S, y0 = OSM_STOPS[k + 1] * S, [i, d] = nearestIdx(x0, y0);
+  let hw = d < 40 ? T[i].hw : 60; if (d >= 40) for (const m of MOUTH) if (segD(x0, y0, m.a, m.b) < 10) hw = m.hw;
+  for (let b = 0; b < 300; b += 12) {
+    const x = x0 - Math.cos(h) * b + Math.sin(h) * (hw + 24), y = y0 - Math.sin(h) * b - Math.cos(h) * (hw + 24);
+    if (roadEdge(x, y) > 18 && !onSide(x, y, 18) && !inBuilding(x, y, 6)) { signs.push({ x, y, lines: ['STOP'], style: 'stop', dir: h }); break; }
+  }
+}
+else for (let k = 0; k < OSM_STOPS.length; k += 2) {
   const x = OSM_STOPS[k] * S, y = OSM_STOPS[k + 1] * S;
   let best = null, bd = 500; for (const b of barriers) { const d = Math.hypot(b.x - x, b.y - y); if (d < bd) { bd = d; best = b; } }
   if (!best) continue;
   const ux = Math.cos(best.a), uy = Math.sin(best.a), o = best.hw + 22, sx = best.x - ux * 70 - uy * o, sy = best.y - uy * 70 + ux * o;
-  if (roadDist(sx, sy) > ROAD_HALF + 30) signs.push({ x: sx, y: sy, lines: ['STOP'], style: 'stop', dir: best.a + Math.PI });
+  if (roadEdge(sx, sy) > 30) signs.push({ x: sx, y: sy, lines: ['STOP'], style: 'stop', dir: best.a + Math.PI });
 }
 // the rest go by where the real junctions are (MARKS, from the bake)
 const markI = (m, d) => Math.floor(N * (MARKS[m] + d));
 for (const [m, d, side, lines, style] of THEME.signs) addSign(markI(m, d), side, lines, style);
+
+// the way at each sharp corner: a yellow DIVERSION board across the junction, straight ahead of the driver
+for (const j of JUNC) {
+  const turn = wrapA(T[(j.i + 8) % N].a - T[(j.i - 8 + N) % N].a); if (Math.abs(turn) < 0.6) continue;
+  const p = T[(j.i - 9 + N) % N], ux = Math.cos(p.a), uy = Math.sin(p.a), sd = Math.sign(turn), lines = ['DIVERSION', turn > 0 ? '———▶' : '◀———'];
+  // where the road ahead is closed: by the barrier, on the side of the turn; where the circuit joins a main road: on its far verge
+  const bar = j.dir > 0 && barriers.filter(b => j.arm && MOUTH.some(m => m.r === j.arm && m.b.x === b.x && m.b.y === b.y)).sort((a, b) => Math.hypot(a.x - j.x, a.y - j.y) - Math.hypot(b.x - j.x, b.y - j.y))[0];
+  if (bar) { signs.push({ x: bar.x - Math.cos(bar.a) * 26 - Math.sin(bar.a) * sd * bar.hw * 0.62, y: bar.y - Math.sin(bar.a) * 26 + Math.cos(bar.a) * sd * bar.hw * 0.62, lines, style: 'warn', dir: p.a }); continue; }
+  for (let s = 60; s < 500; s += 8) {
+    const x = j.x + ux * s, y = j.y + uy * s;
+    if (roadEdge(x, y) > 24 && !onSide(x, y, 24) && !onThrough(x, y, 24) && !inBuilding(x, y, 14)) { signs.push({ x, y, lines, style: 'warn', dir: p.a }); break; }
+  }
+}
 
 // field colours (patchwork)
 const FIELD = THEME.urban ? ['#6f9a4a', '#7aa352', '#88a45a', '#6a8f45', '#93a86a', '#7f9a55', '#8aa060'] : ['#5f9e3f', '#6aab45', '#57913a', '#74b04d', '#4f8a35', '#83b85a', '#62a242'];
@@ -863,7 +976,7 @@ function makePed(vi, i, side, wanderer) {
     shirt: kind === 'surfer' ? '#f2c9a5' : kind === 'child' ? pick(['#e33', '#2a8ae0', '#f2c500', '#e05ab0', '#3cb04a']) : kind === 'lad' ? '#1f8a3a' : kind === 'priest' ? '#151515' : kind === 'granny' ? pick(['#7a3e8a', '#3e5a8a', '#8a3e4e']) : pick(['#c33', '#36c', '#d90', '#4a4', '#a5a', '#e70', '#678']),
     legs: kind === 'surfer' ? pick(['#ff6a2a', '#2ac0e0', '#f2d000']) : kind === 'farmer' ? '#2a3a2a' : kind === 'priest' ? '#151515' : pick(['#223', '#334', '#543', '#111']),
     speed: kind === 'granny' ? rand(22, 32) : kind === 'child' ? rand(45, 65) : rand(35, 55), hit: 0 };
-  const q = T[i], lat = side * (ROAD_HALF + 14 + Math.random() * 35);
+  const q = T[i], lat = side * (q.hw + 14 + Math.random() * 35);
   p.x = q.x + q.nx * lat; p.y = q.y + q.ny * lat;
   newPedTarget(p); return p;
 }
@@ -872,7 +985,9 @@ function newPedTarget(p) {
   i = (i + N) % N;
   if (!p.wanderer && T[i].vil !== p.vi) i = p.idx;
   if (Math.random() < (p.wanderer ? 0.08 : 0.28)) p.side *= -1; // cross the road, the eejit
-  const q = T[i], lat = p.side * (ROAD_HALF + 14 + Math.random() * 35);
+  const out = 14 + Math.random() * 35;
+  let q = T[i], lat = p.side * (q.hw + out);
+  if (HWV) for (let g = 0; g < 14 && roadEdge(q.x + q.nx * lat, q.y + q.ny * lat) < 8; g++) { i = (i + 1) % N; q = T[i]; lat = p.side * (q.hw + out); }   // (not out on the other leg of a corner)
   p.idx = i; p.tx = q.x + q.nx * lat; p.ty = q.y + q.ny * lat;
 }
 
@@ -911,25 +1026,27 @@ function newRace0() {
   sheep = [];
   for (let k = 0; k < 55; k++) {
     let i, g = 0; do { i = Math.floor(Math.random() * N); } while (T[i].vil >= 0 && ++g < 400);
-    const q = T[i], side = Math.random() < .5 ? -1 : 1, off = ROAD_HALF + rand(70, 260);
+    const q = T[i], side = Math.random() < .5 ? -1 : 1, off = q.hw + rand(70, 260);
     const hx = q.x + q.nx * side * off, hy = q.y + q.ny * side * off;
-    if (inRiver(hx, hy, 60) || sideClear(hx, hy) < 80 || inBuilding(hx, hy, 60)) continue;
+    if (HWV && roadEdge(hx, hy) < 40 || inRiver(hx, hy, 60) || sideClear(hx, hy) < 80 || inBuilding(hx, hy, 60)) continue;
     for (let j = 0; j < 3; j++) sheep.push({ hx, hy, x: hx + rand(-40, 40), y: hy + rand(-40, 40), tx: hx, ty: hy, state: 'walk', z: 0, vx: 0, vy: 0, vz: 0, rot: 0, spin: 0, t: rand(0, 4), wait: rand(0, 3), downT: 0, dir: 1 });
   }
   cows = [];
   for (const f of [0.2, 0.3, 0.46, 0.55, 0.72, 0.86]) {
     let i = Math.floor(N * f), g = 0; while (T[i].vil >= 0 && ++g < N) i = (i + 7) % N;
-    cows.push({ i, lat: -ROAD_HALF - 50, dirn: 1, wait: rand(0, 4), x: 0, y: 0, mooT: 0, r: THEME.sea ? 16 : 28 });
+    i = offCorner(i);
+    cows.push({ i, lat: -T[i].hw - 50, dirn: 1, wait: rand(0, 4), x: 0, y: 0, mooT: 0, r: THEME.sea ? 16 : 24 });
   }
   bales = [];
   for (let k = 0; k < 26; k++) {
-    const i = Math.floor(N * (0.05 + k * 0.036)) % N, q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70);
+    const i = offCorner(Math.floor(N * (0.05 + k * 0.036)) % N), q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70) * (q.hw / ROAD_HALF);
     bales.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, alive: true, a: q.a });
   }
   potholes = [];
   for (let k = 0; k < 22; k++) {
     let i; do { i = Math.floor(Math.random() * N); } while (i < 40 || i > N - 20);
-    const q = T[i], lat = rand(-65, 65);
+    i = offCorner(i);
+    const q = T[i], lat = rand(-65, 65) * (q.hw / ROAD_HALF);
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
   }
   particles = []; texts = []; skids = [];
@@ -1623,7 +1740,7 @@ function onPress(k) {
 // The other person's car is driven here with their buttons and nudged towards where they say it is (so it moves
 // smoothly between messages), and the guest does the same with the AI cars. ?relay=ws://localhost:8091 for testing.
 // bump when the race setup or the messages change: the relay only pairs matching versions (and the map is part of it)
-const NET_V = 'dz-net-2' + (MAP_ID === 'donegal' ? '' : '-' + MAP_ID);
+const NET_V = HWV ? 'dz-net-3-' + N : 'dz-net-2' + (MAP_ID === 'donegal' ? '' : '-' + MAP_ID);   // (Donegal: N too, so both ends have the same road)
 const RELAY = (() => { const m = location.search.match(/[?&]relay=([^&]+)/); return m ? decodeURIComponent(m[1]) : 'wss://levi.tail9b8b4d.ts.net/dezzie'; })();
 const NET_STATS = ['skittled', 'potholes', 'sheep', 'yocks', 'swims', 'cows'];
 const el$ = id => document.getElementById(id);
@@ -1916,9 +2033,9 @@ const AI_CORNER = 0.6;
 // hills: gravity along the slope (units/s² per unit of rise per unit run) and how much the top speed follows the slope
 const HILL_G = 260, HILL_TOP = 1.4;
 function aiInput(c) {
-  const look = 5 + Math.floor(Math.abs(c.speed) / 80);
+  const look = HWV ? 3 + Math.floor(Math.abs(c.speed) / 90) : 5 + Math.floor(Math.abs(c.speed) / 80);   // (Donegal's corners are tight: look less far, so as not to cut them)
   const tp = T[(c.idx + look) % N];
-  c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 - c.lane) * 0.01;
+  c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF) - c.lane) * 0.01;
   let desired = Math.atan2(tp.y + tp.ny * c.lane - c.y, tp.x + tp.nx * c.lane - c.x);
   if (c.wobble > 0) desired += Math.sin(now * 0.02) * 0.6;
   const diff = wrapA(desired - c.angle);
@@ -1927,9 +2044,9 @@ function aiInput(c) {
   const gap = lead - c.prog;
   const rubber = clamp(1 + gap / N * 0.9, 0.88, 1.1);
   // corner speed: the fastest it can go round the tightest bend ahead with a bit of lock in hand (yaw rate = speed x curvature)
-  const corner = Math.max(c.maxSpeed * 0.35, AI_CORNER * c.turn / Math.max(mc, 1e-6));
+  const corner = Math.max(c.maxSpeed * (HWV ? c.player ? 0.2 : 0.27 : 0.35), (HWV && c.player ? 0.4 : AI_CORNER) * c.turn / Math.max(mc, 1e-6));   // (c.player: driving for someone who dropped out online)
   const target = Math.min(c.maxSpeed * c.skill * rubber, corner);
-  return { up: c.speed < target, down: c.speed > target + 45, steer: clamp(diff * 2.6, -1, 1), hand: false, boost: false };
+  return { up: c.speed < target, down: c.speed > target + 45, steer: clamp(diff * (HWV && c.player ? 5 : 2.6), -1, 1), hand: false, boost: false };
 }
 
 function updateCar(c, inp, dt) {
@@ -1937,7 +2054,7 @@ function updateCar(c, inp, dt) {
   if (c.wobble > 0) c.wobble -= dt;
   if (c.arm > 0) c.arm -= dt;
   if (c.potCd > 0) c.potCd -= dt;
-  const onRoad = c.rd < ROAD_HALF + 8 || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y));
+  const onRoad = (HWV ? c.rd < 95 && roadEdge(c.x, c.y) < 8 : c.rd < ROAD_HALF + 8) || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y));
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 10;
   if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + 0.035 * dt);
@@ -2203,7 +2320,7 @@ function updateCows(dt) {
   for (const w of cows) {
     if (w.mooT > 0) w.mooT -= dt;
     if (w.wait > 0) w.wait -= dt;
-    else { w.lat += w.dirn * 14 * dt; if (Math.abs(w.lat) > ROAD_HALF + 50) { w.lat = Math.sign(w.lat) * (ROAD_HALF + 50); w.dirn *= -1; w.wait = rand(3, 8); } }
+    else { w.lat += w.dirn * 14 * dt; if (Math.abs(w.lat) > T[w.i].hw + 50) { w.lat = Math.sign(w.lat) * (T[w.i].hw + 50); w.dirn *= -1; w.wait = rand(3, 8); } }
     const q = T[w.i]; w.x = q.x + q.nx * w.lat; w.y = q.y + q.ny * w.lat; w.a = q.a;
   }
 }
@@ -2449,10 +2566,11 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
   for (const p of RIV_BANKS[0]) ctx.lineTo(...M(p.x, p.y));
   for (const p of RIV_BANKS[1].slice().reverse()) ctx.lineTo(...M(p.x, p.y));
   ctx.fill();
-  ctx.restore();
   ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.beginPath();
   for (const r of SIDE) { ctx.moveTo(...M(r.pts[0].x, r.pts[0].y)); for (const q of r.pts) ctx.lineTo(...M(q.x, q.y)); }
   ctx.stroke();
+  if (HWV) { ctx.lineWidth = 3; ctx.beginPath(); for (const r of SIDE) if (r.code === 0) { ctx.moveTo(...M(r.pts[0].x, r.pts[0].y)); for (const q of r.pts) ctx.lineTo(...M(q.x, q.y)); } ctx.stroke(); }   // (the other main roads)
+  ctx.restore();
   ctx.strokeStyle = '#ddd'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.beginPath();
   for (let i = 0; i <= N; i += 4) ctx.lineTo(...M(T[i % N].x, T[i % N].y)); ctx.closePath(); ctx.stroke();
   ctx.font = `bold ${mw < 150 ? 9 : 11}px system-ui`; ctx.fillStyle = '#ffd400'; ctx.textAlign = 'center';
@@ -2508,17 +2626,26 @@ function bigText(txt, y, size, col, sub) {
 
 // ---------------------------------------------------------------- 3D world (three.js)
 // The game logic is 2D (x, y on the ground). In 3D: three.x = x, three.z = y, three.y = height.
-// Graphics tiers: 2 = shadows 2048 + bloom + MSAA, 1 = shadows 1024, no post, 0 = no shadows, blob shadows instead.
-// Phones start at 1, desktops at 2; if the frame rate sags during a race it steps down a tier. ?q=low|med|high pins it.
+// Graphics tiers: 2 = shadows 2048, 1 = shadows 1024, 0 = no shadows, blob shadows instead.
+// Phones start at 1, desktops at 2. ?q=low|med|high pins the tier. If the frame rate sags the drawing resolution comes
+// down first, then the tier (see autoRes). The picture is drawn straight to the canvas: no post-processing passes.
+// Draw order keeps pixels cheap, each one lit once where possible: the terrain's depth alone, then solid things, then
+// the ground from the top layer down (the stencil buffer skips what a higher layer already covered), then the sky.
 const QP = (location.search.match(/[?&]q=(low|med|high)/) || [])[1];
 let R = null; // per-race 3D objects, built by resetScene()
-let QL = QP ? { low: 0, med: 1, high: 2 }[QP] : TOUCH ? 1 : 2, slowT = 0, qCool = 6;
+let QL = QP ? { low: 0, med: 1, high: 2 }[QP] : TOUCH ? 1 : 2;
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: !TOUCH, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: !TOUCH, stencil: true, powerPreference: 'high-performance' });
 } catch (e) { document.getElementById('nogl').style.display = 'flex'; throw e; }
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap;
+// soft-edged shadows from 4 shadow-map reads a pixel (three's own soft filter takes many more): bilinear, by hand
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+  'shadow = texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z );', `
+    vec2 smP = shadowCoord.xy * shadowMapSize - 0.5, smF = fract(smP), smB = (floor(smP) + 0.5) / shadowMapSize, smT = 1.0 / shadowMapSize;
+    shadow = mix(mix(texture2DCompare(shadowMap, smB, shadowCoord.z), texture2DCompare(shadowMap, smB + vec2(smT.x, 0.0), shadowCoord.z), smF.x),
+      mix(texture2DCompare(shadowMap, smB + vec2(0.0, smT.y), shadowCoord.z), texture2DCompare(shadowMap, smB + smT, shadowCoord.z), smF.x), smF.y);`);
 const ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color('#c9d8e4');
@@ -2528,34 +2655,61 @@ const SUN_DIR = new THREE.Vector3(-0.45, 0.62, -0.35).normalize();
 const hemi = new THREE.HemisphereLight('#dbe9ff', '#6b7a4e', 2.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0d8', 3.0); scene.add(sun, sun.target);
 sun.shadow.camera.left = -950; sun.shadow.camera.right = 950; sun.shadow.camera.top = 950; sun.shadow.camera.bottom = -950;
-sun.shadow.camera.near = 50; sun.shadow.camera.far = 4000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3;
-// post-processing (top tier only): multisampled half-float target, a light bloom, then tone mapping in OutputPass
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.18, 0.4, 0.96); composer.addPass(bloom);
-composer.addPass(new OutputPass());
+sun.shadow.camera.near = 50; sun.shadow.camera.far = 4000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.9;
 onResize3D = () => {
   renderer.setSize(W, H, false); renderer.domElement.style.width = W + 'px'; renderer.domElement.style.height = H + 'px';
-  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, H);
   camera.aspect = W / H; camera.updateProjectionMatrix();
 };
 const PROPS = []; // street furniture hidden on the lowest tier
-// 2-player draws the world twice, so its tiers are lighter: no bloom, pixel ratio 1 (1.25 on top), shadows only on the
+let foliage = null; const hedgeSegs = [], paved = [];   // the realistic trees, hedges and verge growth (real/foliage.js; Donegal)
+// 2-player draws the world twice, so its tiers are lighter: pixel ratio 1 (1.25 on top), shadows only on the
 // top tier (one shadow pass a frame when the two are near each other), blob shadows below. Each mode keeps its own tier.
 const QLM = [QL, QL];
+// Automatic resolution: when frames come slowly the 3D picture is drawn at fewer pixels and stretched to the window (the
+// HUD is a separate canvas and stays sharp). Down quickly, back up slowly, and a size that proved too much isn't tried
+// again for a while. If fewer pixels (or a lower tier) don't help, because the processor or a 30 Hz screen is the
+// limit, it goes back up and leaves things alone. ?res=0.5..1 pins it.
+const RES = [1, 0.85, 0.72, 0.61, 0.52], RES_PIN = parseFloat((location.search.match(/[?&]res=([\d.]+)/) || [])[1]) || 0;
+let resScale = RES_PIN ? clamp(RES_PIN, 0.25, 1) : 1, resI = 0;
+const AR = { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0, hold: 0, badI: -1, badT: 0 };
+function setScale(k) { resScale = k; setQuality(QL); }
+function autoResReset() { Object.assign(AR, { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0 }); }
+function autoRes(rawDt) {   // once a frame during a race, with the real time since the last one
+  if (rawDt <= 0 || rawDt > 0.4) return;
+  AR.hold -= rawDt; AR.badT -= rawDt; if (AR.cool > 0) { AR.cool -= rawDt; return; }
+  AR.t += rawDt; AR.n++; if (AR.t < 0.7) return;
+  const ms = AR.t / AR.n * 1000; AR.t = AR.n = 0;
+  const go = i => { resI = i; AR.cool = 0.4; AR.good = 0; setScale(RES[i]); };
+  if (AR.from) {   // the last step down: did it help?
+    const was = AR.from; AR.from = 0;
+    if (ms > was * 0.95 && resI > 0) { go(AR.fromI); AR.hold = 120; return; }   // (all the way back, not just one of two steps)
+  }
+  if (AR.tier) {   // the last tier dropped: the same question
+    const was = AR.tier; AR.tier = 0;
+    if (ms > was * 0.95 && QL < 2) { setQuality(QL + 1); AR.cool = 2; AR.stay = true; return; }
+  }
+  if (ms > 20) {   // under 50 a second
+    AR.good = 0;
+    if (AR.hold <= 0 && !RES_PIN && resI < RES.length - 1) { AR.badI = AR.fromI = resI; AR.badT = 45; AR.from = ms; go(Math.min(RES.length - 1, resI + (ms > 34 ? 2 : 1))); }
+    else if (ms > 24 && !QP && QL > 0 && !AR.stay) { AR.tier = ms; setQuality(QL - 1); AR.cool = 2; }
+  } else if (ms < 17.5 && resI > 0 && !RES_PIN) {
+    AR.good += 0.7; if (AR.good > 6 && !(resI - 1 <= AR.badI && AR.badT > 0)) go(resI - 1);
+  } else AR.good = 0;
+}
 function setQuality(l) {
   QL = l; QLM[TWO ? 1 : 0] = l;
   for (const o of PROPS) o.visible = l > 0;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (TWO ? [1, 1, 1.25] : [1.25, 1.5, 2])[l]));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (TWO ? [1, 1, 1.25] : [1, 1.25, 1.5])[l]) * resScale);
   sun.castShadow = TWO ? l === 2 : l > 0;
   renderer.shadowMap.autoUpdate = !TWO;
   const ms = l === 2 ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  if (R) for (const v of R.cars.values()) v.sh.visible = !sun.castShadow;
+  if (R) { for (const v of R.cars.values()) v.sh.visible = !sun.castShadow; for (const m of R.bales) if (m.children[0]) m.children[0].visible = !sun.castShadow; }
+  if (foliage) foliage.setQuality(l, TWO);
   onResize3D();
 }
 function applyMode() {
-  setQuality(QLM[TWO ? 1 : 0]); slowT = 0; qCool = 6; fpsAvg = 60;
+  setQuality(QLM[TWO ? 1 : 0]); autoResReset(); fpsAvg = 60;
   if (treeLeaves) treeLeaves.geometry = TWO ? canopyLo : canopyHi;
   if (!TWO) for (const o of FAR_CULL) o.visible = true;
 }
@@ -2590,7 +2744,52 @@ const grassTex = tileTex(noiseCanvas(256, (x, n) => {
   }
   x.putImageData(img, 0, 0);
 }));
-const stdM = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0 }, o));
+// ---- the realistic look (Donegal): photo textures on the ground, realistic houses, kerbs and lighting. ?real=0 turns it off
+const REAL = MAP_ID === 'donegal' && !/[?&]real=0/.test(location.search);
+const photo = {};
+if (REAL) {
+  await Promise.all(['tarmac', 'grass', 'render', 'slate', 'stone', 'paving'].map(async n => {
+    const t = photo[n] = await new THREE.TextureLoader().loadAsync(`real/tex/${n}.webp`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, ANISO);
+  }));
+  // lighting: a warmer, stronger sun against a cooler, dimmer sky, and a tone curve that keeps colours natural
+  renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = agxDefaultContrastApprox( color );',
+    `color = agxDefaultContrastApprox( color );
+    color = pow(color, vec3(1.18)); color = max(vec3(0.0), mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.2));`);   // (a little more contrast and colour)
+  sun.color.set('#ffe6c2'); sun.intensity = 4.6; hemi.color.set('#bcd3f2'); hemi.groundColor.set('#75705c'); hemi.intensity = 1.75;
+}
+// a ground material drawn with a photo texture. tile: size of one repeat in units; a tiny blurred copy of the same photo,
+// read much larger, breaks up the repeats. (All ground layers have uv = position / 320.)
+const photoLo = {};
+if (REAL) for (const n in photo) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(photo[n].image, 0, 0, 64, 64);
+  const t = photoLo[n] = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+}
+function realGround(mat, name, tile, tint, vary = 0.5) {
+  if (!REAL) return mat;
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uPhoto: { value: photo[name] }, uPhotoLo: { value: photoLo[name] }, uTint: { value: new THREE.Color(tint) } });
+    sh.fragmentShader = 'uniform sampler2D uPhoto, uPhotoLo; uniform vec3 uTint;\n' + sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', `
+      vec2 rW = vMapUv * 320.0;
+      vec3 rC = texture2D(uPhoto, rW / ${tile.toFixed(1)}).rgb * uTint * mix(1.0, texture2D(uPhotoLo, rW.yx / ${(tile * 9.7).toFixed(1)}).g * 2.6, ${vary.toFixed(2)});
+      #ifdef USE_COLOR
+        rC *= 0.72 + 0.75 * vColor.g;
+        rC = mix(rC, vColor * (dot(rC, vec3(0.2126, 0.7152, 0.0722)) * 1.5 / max(vColor.g, 0.05)), 0.75 * smoothstep(0.95, 1.2, vColor.r / max(vColor.g, 0.01)));   // (stubble and barley: straw, not green)
+      #endif
+      diffuseColor.rgb = rC;`);
+  };
+  mat.customProgramCacheKey = () => 'real' + tile + vary; return mat;
+}
+// matt things get cheap Lambert shading; only what really shines (metalness, or roughness under 0.6) gets the full material
+const stdM = o => {
+  if (o.metalness || o.roughness < 0.6) return new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0 }, o));
+  const { roughness, metalness, envMapIntensity, ...r } = o; return new THREE.MeshLambertMaterial(r);
+};
+// ground: the given order still says what lies on top of what (higher = on top), but the top is drawn first and marks the
+// stencil, so the layers under it skip those pixels
+const gOrd = o => 10 - o;
+const once = m => Object.assign(m, { stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp });
 
 // collects triangles with flat normals and vertex colours, then builds one mesh
 class Mesher {
@@ -2636,13 +2835,14 @@ function farCull(cams) {
 const vcMat = (o = {}) => stdM(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o));
 // ground layers (fields, land use, verges, road, markings...): each one draped over the terrain mesh, cut along its
 // triangles so it lies exactly on them, a hair above (lift) and pulled forward a little in depth (polygonOffset).
-// They don't write depth and are drawn in order after the terrain, so they stack like the old flat layers did.
+// They don't write depth; the top layer is drawn first and the ones under it skip its pixels (see gOrd and once).
 const groundMat = (color, order, o = {}) => {
   // matte ground is drawn in several layers, so it uses cheap Lambert shading (it still takes shadows and fog)
   const m = new THREE.MeshLambertMaterial(Object.assign({ color, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, o));
   m.userData.order = order; return m;
 };
 function addGround(geo, mat, order) {
+  if (!mat.transparent) { once(mat); order = gOrd(order); }
   const pos = geo.attributes.position;
   if (pos.count < 6000 || geo.index) { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); return m; }
   // big layers go in square tiles (by each triangle's first corner), so each view only draws the ones in front of it
@@ -2680,7 +2880,7 @@ function drapeGeo(tris, lift = 0.5, colors = null) {
   const P = [], Nn = [], C = [], UV = [];
   for (let t = 0; t < tris.length; t += 9) {
     const ax = tris[t], az = tris[t + 2], bx = tris[t + 3], bz = tris[t + 5], cx = tris[t + 6], cz = tris[t + 8];
-    const cr = colors ? [colors[t], colors[t + 1], colors[t + 2]] : null;
+    const cr = colors ? [colors[t], colors[t + 1], colors[t + 2]] : null, flip = (bz - az) * (cx - ax) < (bx - ax) * (cz - az);   // (always wound to face up, or the sun wouldn't light it)
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - TX0) / TG)), i1 = Math.min(TNX - 2, Math.floor((Math.max(ax, bx, cx) - TX0) / TG));
     const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - TY0) / TG)), j1 = Math.min(TNY - 2, Math.floor((Math.max(az, bz, cz) - TY0) / TG));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -2690,7 +2890,7 @@ function drapeGeo(tris, lift = 0.5, colors = null) {
       p = clipPoly(p, (x, z) => z - Z0); if (p.length < 6) continue; p = clipPoly(p, (x, z) => Z0 + TG - z); if (p.length < 6) continue;
       for (const sd of [1, -1]) {   // the two halves of the square, either side of its diagonal
         const q = clipPoly(p, (x, z) => sd * ((x - X0) - (z - Z0)));
-        for (let k = 1; k + 1 < q.length / 2; k++) for (const v of [0, k, k + 1]) {
+        for (let k = 1; k + 1 < q.length / 2; k++) for (const v of flip ? [0, k + 1, k] : [0, k, k + 1]) {
           const x = q[v * 2], z = q[v * 2 + 1], n = groundN(x, z);
           P.push(x, groundH(x, z) + lift, z); Nn.push(n[0], n[1], n[2]); UV.push(x / 320, z / 320);
           if (cr) C.push(cr[0], cr[1], cr[2]);
@@ -2741,7 +2941,8 @@ function skyMaterial(clouds) {
 }
 {
   var sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMaterial(true));
-  sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
+  sky.renderOrder = 100;   // (after everything solid: only the pixels still empty)
+  sky.frustumCulled = false; scene.add(sky);
   // environment map for reflections (car paint, glass, water) baked once from a cloudless copy of the sky
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMaterial(false)));
   const pm = new THREE.PMREMGenerator(renderer);
@@ -2773,48 +2974,52 @@ function skyMaterial(clouds) {
   }
   const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
   var hills = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }));
-  hills.renderOrder = -99; scene.add(hills);
+  hills.renderOrder = 101; scene.add(hills);
 }
 
 // ---- fields (patchwork) and hedgerows
 {
   const x0 = Math.floor((MB.x0 - 2600) / CELL), x1 = Math.ceil((MB.x1 + 2600) / CELL), y0 = Math.floor((MB.y0 - 2600) / CELL), y1 = Math.ceil((MB.y1 + 2600) / CELL);
   // the terrain: one mesh per 4 x 4 fields, each field its own 9 x 9 grid of vertices (so the patchwork has hard edges)
-  const tmat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex });
+  const tmat = realGround(new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex }), 'grass', 58, '#74906a');
   // ploughed fields: the same, with furrows about every 36 units (a stripy copy of the grass texture)
   const fc = noiseCanvas(256, (x, n) => { x.drawImage(grassTex.image, 0, 0, n, n); x.fillStyle = 'rgba(40,25,10,0.3)'; for (let k = 0; k < 9; k++) x.fillRect(Math.round((k + 0.6) * n / 9), 0, Math.round(n / 9 * 0.3), n); });
   const furrowTex = tileTex(fc); furrowTex.repeat.set(1, 1);
   const pmat = new THREE.MeshLambertMaterial({ vertexColors: true, map: furrowTex });
+  const tmats = [tmat, pmat];   // grass, ploughed
+  for (const m of tmats) { once(m); m.polygonOffset = true; m.polygonOffsetFactor = -0.5; m.polygonOffsetUnits = -1; }
+  const depthM = new THREE.MeshBasicMaterial({ colorWrite: false });
   const FX = (TNX - 1) / 8, FY = (TNY - 1) / 8, gx0 = Math.round(TX0 / CELL), gy0 = Math.round(TY0 / CELL);
   const fieldCol = (gx, gy) => { const h = hash(gx, gy); return THEME.urban ? col(FIELD[Math.floor(h * FIELD.length)]) : h > 0.93 ? col('#c9b45e') : h > 0.89 ? col('#8a6a45') : col(FIELD[Math.floor(h * FIELD.length)]); };
   for (let cy = 0; cy < FY; cy += 4) for (let cx = 0; cx < FX; cx += 4) {
-    const pos = [], nrm = [], cl = [], uv = [], idx = [], idxP = [];
+    const pos = [], nrm = [], cl = [], uv = [], idx = [[], []];
     for (let fy = cy; fy < Math.min(FY, cy + 4); fy++) for (let fx = cx; fx < Math.min(FX, cx + 4); fx++) {
       const c = fieldCol(gx0 + fx, gy0 + fy), base = pos.length / 3;
       for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) {
         const ni = fx * 8 + i, nj = fy * 8 + j, k = nj * TNX + ni, x = TX0 + ni * TG, z = TY0 + nj * TG, l = Math.hypot(TNRM[k * 2], 1, TNRM[k * 2 + 1]);
         pos.push(x, TH[k], z); nrm.push(TNRM[k * 2] / l, 1 / l, TNRM[k * 2 + 1] / l); cl.push(c.r, c.g, c.b); uv.push(x / 320, z / 320);
       }
-      const h = hash(gx0 + fx, gy0 + fy), ix = h > 0.89 && h <= 0.93 && !THEME.urban ? idxP : idx;   // (ploughed fields get the furrows)
+      const h = hash(gx0 + fx, gy0 + fy), plough = h > 0.89 && h <= 0.93 && !THEME.urban;   // (ploughed fields get the furrows)
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {   // split along x = z, like groundH
         const a = base + j * 9 + i, b = a + 1, c2 = a + 10, d = a + 9;
-        ix.push(a, c2, b, a, d, c2);
+        idx[plough ? 1 : 0].push(a, c2, b, a, d, c2);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx.concat(idxP));
-    g.addGroup(0, idx.length, 0); g.addGroup(idx.length, idxP.length, 1);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx.flat());
+    { let at = 0; idx.forEach((l, k) => { if (l.length) g.addGroup(at, l.length, k); at += l.length; }); }
     g.computeBoundingSphere();
-    const tm = new THREE.Mesh(g, [tmat, pmat]); tm.receiveShadow = true; tm.renderOrder = -25; scene.add(tm); FAR_CULL.push(tm);
+    const tm = new THREE.Mesh(g, tmats); tm.receiveShadow = true; tm.renderOrder = gOrd(-25); scene.add(tm); FAR_CULL.push(tm);
+    const dm = new THREE.Mesh(g, depthM); dm.renderOrder = -50; scene.add(dm); FAR_CULL.push(dm);   // (its depth first, so hidden things are never lit)
   }
   // base under everything out to the hills (below the river bed; only seen past the edge of the terrain)
   const bt = grassTex.clone(); bt.repeat.set(188, 188); bt.needsUpdate = true;
   const base = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), THEME.sea ? new THREE.MeshLambertMaterial({ color: '#1d4f6c' }) : new THREE.MeshLambertMaterial({ color: '#5a8f3c', map: bt }));
-  base.position.set(MB.cx, -60, MB.cy); base.renderOrder = -26; scene.add(base);
+  base.position.set(MB.cx, -60, MB.cy); base.renderOrder = gOrd(-26); scene.add(base);
   // hedges: low 3D hedgerows along the field edges (stopping short of the road and river)
   const m = new Mesher(), hc = [col('#2d5a22'), col('#356829'), col('#2a5220')];
-  const ok = (x, y) => roadDist(x, y) > ROAD_HALF + 70 && !inRiver(x, y, 400) && !inBuilding(x, y, 20) && sideClear(x, y) > 25 && ![1, 4, 5, 6, 7].includes(landAt(x, y));
+  const ok = (x, y) => roadEdge(x, y) > 70 && !inRiver(x, y, 400) && !inBuilding(x, y, 20) && sideClear(x, y) > 25 && ![1, 4, 5, 6, 7].includes(landAt(x, y));
   m.xf = v => [v[0], v[1] + groundH(v[0], v[2]) - 2, v[2]];   // every corner sits on the ground (a little into it)
   if (!THEME.urban) for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {   // (no fields in Sea Point)
     for (const [ax, ay, bx, by] of [[gx * CELL, gy * CELL, (gx + 1) * CELL, gy * CELL], [gx * CELL, gy * CELL, gx * CELL, (gy + 1) * CELL]]) {
@@ -2822,6 +3027,7 @@ function skyMaterial(clouds) {
       for (let s = 0; s < segs; s++) {
         const sx = lerp(ax, bx, s / segs), sy = lerp(ay, by, s / segs), ex = lerp(ax, bx, (s + 1) / segs), ey = lerp(ay, by, (s + 1) / segs);
         if (!ok((sx + ex) / 2, (sy + ey) / 2) || !ok(sx, sy) || !ok(ex, ey)) continue;
+        if (REAL) { hedgeSegs.push({ ax: sx, ay: sy, bx: ex, by: ey, kind: 'field', u: s * 80, det: roadEdge(sx, sy) < 700 }); continue; }
         const hh = 10 + hash(gx * 9 + s, gy) * 8;
         m.box((sx + ex) / 2, hh / 2, (sy + ey) / 2, Math.abs(ex - sx) + 12, hh, Math.abs(ey - sy) + 12, hc[(((gx + gy + s) % 3) + 3) % 3]);
         if (hash(gx + s, gy * 3) > 0.7) m.box((sx + ex) / 2, hh + 4, (sy + ey) / 2, 14, 8, 14, hc[(gx + s + 1) & 1]);
@@ -2831,11 +3037,13 @@ function skyMaterial(clouds) {
   m.xf = null;
   // roadside hedges and low stone walls out the country, open where a real road joins, with the odd field gate
   const stoneC = [col('#8d8a82'), col('#9b978c'), col('#7f7c75')], gateC = col('#b9bec4'), postC = col('#8a8a86');
+  const walls = REAL ? wallBuilder({ THREE, hash, tex: photo.stone }) : null;
   for (let i = 0; i < N; i += 2) {
     const j = (i + 2) % N, p = T[i], q = T[j];
-    if ((p.vil >= 0 || q.vil >= 0 || p.curv > 0.0022) && !THEME.sea) continue;
+    if ((p.vil >= 0 || q.vil >= 0 || p.curv > (REAL ? 0.005 : 0.0022)) && !THEME.sea) continue;
     for (const side of [-1, 1]) {
-      const off = ROAD_HALF + 82, ax = p.x + p.nx * side * off, ay = p.y + p.ny * side * off, bx = q.x + q.nx * side * off, by = q.y + q.ny * side * off;
+      const off = p.hw + 82, off2 = q.hw + 82, ax = p.x + p.nx * side * off, ay = p.y + p.ny * side * off, bx = q.x + q.nx * side * off2, by = q.y + q.ny * side * off2;
+      if (HWV && (roadEdge(ax, ay) < 60 || roadEdge(bx, by) < 60)) continue;
       if (THEME.sea) {   // Sea Point: no hedges, just the promenade's low white wall on the sea side, with a rail on top
         const sx = p.x + p.nx * side * (ROAD_HALF + 60), sy = p.y + p.ny * side * (ROAD_HALF + 60);
         if (!inRiver(p.x + p.nx * side * 900, p.y + p.ny * side * 900) || sideClear(ax, ay) < 20 || sideClear(bx, by) < 20 || inRiver(sx, sy, 10)) continue;
@@ -2856,17 +3064,20 @@ function skyMaterial(clouds) {
         m.xf = null; continue;
       }
       if (hash(Math.floor(i / 40), side + 9) < 0.3) {   // dry-stone wall
+        if (walls) { walls.add(P, L, i * 24, i * 131 + side * 7); continue; }
         const c = stoneC[(i >> 1) % 3];
         m.xf = v => P(v[0], v[1], v[2]);
         m.box(L / 2, 6, 0, L + 3, 12, 9, c); m.box(L / 2, 13, 0, L + 3, 3, 10, c.clone().offsetHSL(0, 0, -0.06));
         m.xf = null; continue;
       }
+      if (REAL) { hedgeSegs.push({ ax, ay, bx, by, kind: 'road', u: i * 24 }); continue; }
       const hh = 16 + hash(i, side) * 7, c = hc[(i >> 1) % 3], w = 10;
       m.quad(P(-2, 0, -w), P(L + 2, 0, -w), P(L + 2, hh, -w * 0.7), P(-2, hh, -w * 0.7), c);
       m.quad(P(L + 2, 0, w), P(-2, 0, w), P(-2, hh, w * 0.7), P(L + 2, hh, w * 0.7), c);
       m.quad(P(-2, hh, -w * 0.7), P(L + 2, hh, -w * 0.7), P(L + 2, hh, w * 0.7), P(-2, hh, w * 0.7), c.clone().offsetHSL(0, 0, 0.03));
     }
   }
+  if (walls) for (const w of walls.meshes()) { scene.add(w); FAR_CULL.push(w); }
   // (in tiles, so each view only draws the ones in front of it; 2-player also skips tiles beyond the fog)
   for (const hm of tiledMeshes(m, vcMat({ flatShading: true, roughness: 0.95 }), 2400)) { hm.castShadow = hm.receiveShadow = true; scene.add(hm); FAR_CULL.push(hm); }
 }
@@ -2914,13 +3125,17 @@ function skyMaterial(clouds) {
     const g = new THREE.ShapeGeometry(new THREE.Shape(l.pts.map(([x, y]) => new THREE.Vector2(x, -y)))).rotateX(-Math.PI / 2).toNonIndexed();
     const t = (byKind[l.kind] = byKind[l.kind] || []); for (const v of g.attributes.position.array) t.push(v);
   }
-  for (const k in byKind) addGround(flatGeo(byKind[k]), groundMat(LU_COL[k], -19, { map: k == 7 ? asphaltTex : k == 8 ? null : grassTex }), -19);
+  for (const k in byKind) {
+    const lm = groundMat(LU_COL[k], -19, { map: k == 7 ? asphaltTex : k == 8 ? null : grassTex });
+    if (k == 4 || k == 7) realGround(lm, 'tarmac', 120, '#b9b6ae'); else if (k != 8) realGround(lm, 'grass', 58, k == 3 ? '#586a50' : '#7a966c');
+    addGround(flatGeo(byKind[k]), lm, -19);
+  }
   // headstones in the graveyards
   const hs = new Mesher(), stone = [col('#9a9a96'), col('#b4b2aa'), col('#7f8080')];
   for (const l of LANDUSE) if (l.kind === 5) {
     for (let x = l.box[0]; x < l.box[2]; x += 26) for (let y = l.box[1]; y < l.box[3]; y += 34) {
       const jx = x + (hash(x | 0, y | 0) - 0.5) * 8, jy = y + (hash(y | 0, x | 0) - 0.5) * 8;
-      if (!inPoly(jx, jy, l.pts) || hash(jx | 0, 7) < 0.25 || roadDist(jx, jy) < ROAD_HALF + 40 || sideClear(jx, jy) < 10 || inBuilding(jx, jy, 8)) continue;
+      if (!inPoly(jx, jy, l.pts) || hash(jx | 0, 7) < 0.25 || roadEdge(jx, jy) < 40 || sideClear(jx, jy) < 10 || inBuilding(jx, jy, 8)) continue;
       const h = 8 + hash(jx | 0, 9) * 8; hs.box(jx, h / 2 + groundH(jx, jy) - 1.5, jy, 7, h + 3, 2.5, stone[Math.floor(hash(jy | 0, 3) * 3)]);
     }
   }
@@ -2959,23 +3174,60 @@ function skyMaterial(clouds) {
   };
   const disc = (t, p, r) => { for (let k = 0; k < 16; k++) { const a0 = k / 16 * 6.2832, a1 = (k + 1) / 16 * 6.2832; t.push(p.x, 0, p.y, p.x + Math.cos(a0) * r, 0, p.y + Math.sin(a0) * r, p.x + Math.cos(a1) * r, 0, p.y + Math.sin(a1) * r); } };
   const path = [], asph = [], mark = [], stopL = [];
+  // does this end get a round cap? (Donegal: not a dead end so close to the circuit that it would look joined to it, and no
+  // footpath cap where a village street comes out on a country road)
+  const cap = (r, e, foot) => {
+    if (!HWV) return true;
+    const p = r.pts[e ? r.pts.length - 1 : 0], on = r.fl & (e ? 2 : 1);
+    return on ? !foot || T[nearestIdx(p.x, p.y)[0]].vil >= 0 : roadEdge(p.x, p.y) > r.hw + (foot ? 38 : 10);
+  };
   for (const r of SIDE) {
-    if (r.vil >= 0) { polyRibbon(r.pts, -r.hw - 28, r.hw + 28, path); disc(path, r.pts[0], r.hw + 28); disc(path, r.pts[r.pts.length - 1], r.hw + 28); }
-    polyRibbon(r.pts, -r.hw, r.hw, asph); disc(asph, r.pts[0], r.hw); disc(asph, r.pts[r.pts.length - 1], r.hw);
-    if (r.code <= 2) polyRibbon(r.pts, -2, 2, mark, true);
+    if (r.vil >= 0) { polyRibbon(r.pts, -r.hw - 28, r.hw + 28, path); for (const e of [0, 1]) if (cap(r, e, true)) disc(path, r.pts[e ? r.pts.length - 1 : 0], r.hw + 28); }
+    polyRibbon(r.pts, -r.hw, r.hw, asph); for (const e of [0, 1]) if (cap(r, e)) disc(asph, r.pts[e ? r.pts.length - 1 : 0], r.hw);
+    if (HWV ? r.code <= 1 && !(r.fl & 12) : r.code <= 2) polyRibbon(r.pts, -2, 2, mark, true);   // (Donegal: no centre line on the local roads; a main road's own lines are drawn with the circuit's)
+  }
+  for (const j of JUNC) {   // the main road straight through a junction
+    const n = j.pts.findIndex(p => Math.hypot(p.x - j.x, p.y - j.y) < 8) + 1, back = j.pts.slice(0, Math.max(2, n));
+    if (j.arm && j.arm.vil >= 0) polyRibbon(back, -j.hw - 28, j.hw + 28, path);
+    polyRibbon(back, -j.hw, j.hw, asph);
+  }
+  // Donegal: a line across the half of each minor road that has to wait: solid at a mapped STOP sign, broken (yield) elsewhere
+  const waitLine = (x, y, ux, uy, o0, o1, solid) => {
+    if (solid) { polyRibbon([{ x, y }, { x: x + ux * 7, y: y + uy * 7 }], o0, o1, stopL); return; }
+    for (let o = o0; o < o1 - 3; o += 17) polyRibbon([{ x, y }, { x: x + ux * 5, y: y + uy * 5 }], o, Math.min(o1, o + 10), stopL);
+  };
+  if (HWV) {
+    for (const r of SIDE) for (const rev of [false, true]) {
+      if (!(r.fl & (rev ? 2 : 1)) || r.fl & (rev ? 8 : 4) || r.fl & 16) continue;
+      const pts = rev ? r.pts.slice().reverse() : r.pts; let done = false;
+      for (let i = 0; i < pts.length - 1 && !done; i++) {
+        const a = pts[i], b = pts[i + 1], L = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+        for (let s0 = 0; s0 < L; s0 += 4) {
+          const x = a.x + ux * s0, y = a.y + uy * s0, o0 = r.code <= 3 ? 3 : 4 - r.hw, o1 = r.hw - 4;   // (outward the waiting driver's half is on the right)
+          if ([o0, o1].some(o => { const X = x - uy * o, Y = y + ux * o; return roadEdge(X, Y) < 8 || onThrough(X, Y, 8, r); })) continue;
+          let solid = false; for (let k = 0; k < OSM_STOPS.length; k += 3) if (Math.hypot(OSM_STOPS[k] * S - x, OSM_STOPS[k + 1] * S - y) < 90) solid = true;
+          waitLine(x, y, ux, uy, o0, o1, solid); done = true; break;
+        }
+      }
+    }
+    for (const j of JUNC) for (let k = 0; k < 24; k++) {   // ...and across the circuit where it is the minor road
+      const p = T[(j.i + j.dir * k + N) % N], o0 = j.dir > 0 ? 3 : 4 - p.hw, o1 = j.dir > 0 ? p.hw - 4 : -3;
+      if ([o0, o1].some(o => onThrough(p.x + p.nx * o, p.y + p.ny * o, 8))) continue;
+      waitLine(p.x, p.y, Math.cos(p.a), Math.sin(p.a), o0, o1, j.who === 'stop'); break;
+    }
   }
   // a stop/yield line across each junction mouth, just off the circuit
-  for (const m of MOUTH) {
+  if (!HWV) for (const m of MOUTH) {
     const dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, L = Math.hypot(dx, dy); if (L < 1) continue;
     for (let s0 = 0; s0 < L; s0 += 4) {
       const x = m.a.x + dx * s0 / L, y = m.a.y + dy * s0 / L;
-      if (roadDist(x, y) >= ROAD_HALF + 10) { polyRibbon([{ x, y }, { x: x + dx / L * 6, y: y + dy / L * 6 }], -m.hw + 4, m.hw - 4, stopL); break; }
+      if (roadEdge(x, y) >= 10) { polyRibbon([{ x, y }, { x: x + dx / L * 6, y: y + dy / L * 6 }], -m.hw + 4, m.hw - 4, stopL); break; }
     }
   }
-  addGround(flatGeo(path), groundMat('#c4c0b6', -9.8, { map: asphaltTex }), -9.8);
-  addGround(flatGeo(asph), groundMat('#a1a1a5', -9.5, { map: asphaltTex }), -9.5);
+  addGround(flatGeo(path), realGround(groundMat('#a5a198', -9.8, { map: asphaltTex }), 'paving', 34, '#a0a09d', 0.4), -9.8);
+  addGround(flatGeo(asph), realGround(groundMat('#7a7b7f', -9.5, { map: asphaltTex }), 'tarmac', 120, '#767b83'), -9.5);
   addGround(flatGeo(mark), groundMat('#ecebe4', -9.3), -9.3);
-  addGround(flatGeo(stopL), groundMat('#ecebe4', -9.2), -9.2);
+  addGround(flatGeo(stopL), groundMat('#ecebe4', HWV ? -7.9 : -9.2), HWV ? -7.9 : -9.2);
 
   // roadworks barricades: chevron boards on legs, a ROAD CLOSED sign, cones and flashing amber lamps (all instanced)
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const c2 = cv.getContext('2d');
@@ -3027,8 +3279,8 @@ function skyMaterial(clouds) {
   const free = (x, y) => !inBuilding(x, y, 12) && sideClear(x, y) > 8 && !signs.some(g => Math.abs(g.x - x) < 40 && Math.abs(g.y - y) < 40) && !barriers.some(b => Math.hypot(b.x - x, b.y - y) < b.h / 2 + 30);
   for (let i = 0; i < N; i += 11) {
     const p = T[i]; if (p.vil < 0 && !THEME.urban) continue;
-    const side = (Math.floor(i / 11) % 6 < 3) ? 1 : -1, o = ROAD_HALF + 32, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
-    if (free(x, y) && roadDist(x, y) > ROAD_HALF + 20) lamps.push([x, y, Math.atan2(-p.ny * side, -p.nx * side)]);
+    const side = (Math.floor(i / 11) % 6 < 3) ? 1 : -1, o = p.hw + 32, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
+    if (free(x, y) && roadEdge(x, y) > 20) lamps.push([x, y, Math.atan2(-p.ny * side, -p.nx * side)]);
   }
   for (const r of SIDE) if (r.vil >= 0 && r.code <= 3) {
     let run = 130;
@@ -3036,13 +3288,13 @@ function skyMaterial(clouds) {
       const a = r.pts[i], b = r.pts[i + 1], L = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
       for (; run < L; run += 260) {
         const x = a.x + ux * run - uy * (r.hw + 20), y = a.y + uy * run + ux * (r.hw + 20);
-        if (free(x, y) && roadDist(x, y) > ROAD_HALF + 60 && sideClear(x, y) > 10) lamps.push([x, y, Math.atan2(-ux, uy)]);
+        if (free(x, y) && roadEdge(x, y) > 60 && sideClear(x, y) > 10) lamps.push([x, y, Math.atan2(-ux, uy)]);
       }
       run -= L;
     }
   }
   const lm = new Mesher(), grey = col('#6d7277'), head = col('#f3f0d8');
-  lm.box(0, 2, 0, 7, 4, 7, grey); lm.box(0, 40, 0, 3, 80, 3, grey); lm.box(9, 80, 0, 20, 2.5, 2.5, grey); lm.box(19, 78, 0, 11, 3.5, 6, head);
+  if (REAL) lampInto(lm, col('#8b9094'), col('#5b6064'), head); else { lm.box(0, 2, 0, 7, 4, 7, grey); lm.box(0, 40, 0, 3, 80, 3, grey); lm.box(9, 80, 0, 20, 2.5, 2.5, grey); lm.box(19, 78, 0, 11, 3.5, 6, head); }
   const lampsIM = new THREE.InstancedMesh(lm.geo(), vcMat({ side: THREE.FrontSide }), Math.max(1, lamps.length));
   lamps.forEach(([x, y, a], i) => { M.compose(V.set(x, groundH(x, y), y), Q.setFromEuler(E.set(0, -a, 0)), one); lampsIM.setMatrixAt(i, M); });
   lampsIM.count = lamps.length; lampsIM.castShadow = true; lampsIM.frustumCulled = false; scene.add(lampsIM); PROPS.push(lampsIM);
@@ -3052,8 +3304,8 @@ function skyMaterial(clouds) {
   for (let i = 0; i < N; i += 16) {
     const p = T[i];
     if (p.vil >= 0 || THEME.urban) { prev = null; continue; }
-    const side = inRiver(p.x + p.nx * 2500, p.y + p.ny * 2500) ? -1 : 1, o = ROAD_HALF + 104, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
-    if (!free(x, y) || roadDist(x, y) < ROAD_HALF + 90 || inRiver(x, y, 40)) { prev = null; continue; }
+    const side = inRiver(p.x + p.nx * 2500, p.y + p.ny * 2500) ? -1 : 1, o = p.hw + 104, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
+    if (!free(x, y) || roadEdge(x, y) < 90 || inRiver(x, y, 40)) { prev = null; continue; }
     const a = p.a; poles.push([x, y, a, hash(i, 31) - 0.5]);
     const cur = { x, y, a, side };
     if (prev && prev.side === side && Math.hypot(prev.x - x, prev.y - y) < 520) {
@@ -3069,22 +3321,24 @@ function skyMaterial(clouds) {
     prev = cur;
   }
   const pm = new Mesher(), wood = col('#5e4a36'), arm = col('#4a3c2e');
-  pm.box(0, 37, 0, 4.5, 74, 4.5, wood); pm.box(0, 73, 0, 3, 3, 34, arm); for (const k of [-14, 0, 14]) pm.box(0, 75, k, 1.5, 3, 1.5, col('#dcdcdc'));
+  if (REAL) tube(pm, [[0, -3, 0, 2.7], [0, 74, 0, 1.8], [0, 75, 0, 0.2]], wood, 7); else pm.box(0, 37, 0, 4.5, 74, 4.5, wood); pm.box(0, 73, 0, 3, 3, 34, arm); for (const k of [-14, 0, 14]) pm.box(0, 75, k, 1.5, 3, 1.5, col('#dcdcdc'));
   const polesIM = new THREE.InstancedMesh(pm.geo(), vcMat({ side: THREE.FrontSide, flatShading: true }), Math.max(1, poles.length));
   poles.forEach(([x, y, a, lean], i) => { M.compose(V.set(x, groundH(x, y), y), Q.setFromEuler(E.set(lean * 0.05, -a, 0)), one); polesIM.setMatrixAt(i, M); });
   polesIM.count = poles.length; polesIM.castShadow = true; polesIM.frustumCulled = false; scene.add(polesIM); PROPS.push(polesIM);
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
   const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#222' })); wl.frustumCulled = false; scene.add(wl); PROPS.push(wl);
   // the real stone walls (OSM barrier=wall), kept off the roads
-  const wm = new Mesher(), stone = [col('#8d8a82'), col('#9b978c')];
+  const wm = new Mesher(), stone = [col('#8d8a82'), col('#9b978c')], wb = REAL ? wallBuilder({ THREE, hash, tex: photo.stone }) : null; let wk = 0;
   for (const f of OSM_WALLS) for (let i = 0; i + 3 < f.length; i += 2) {
     const ax = f[i] * S, ay = f[i + 1] * S, bx = f[i + 2] * S, by = f[i + 3] * S, L = Math.hypot(bx - ax, by - ay), mx = (ax + bx) / 2, my = (ay + by) / 2;
-    if (L < 2 || roadDist(mx, my) < ROAD_HALF + 45 || sideClear(mx, my) < 6 || inBuilding(mx, my, 4)) continue;
+    if (L < 2 || roadEdge(mx, my) < 45 || sideClear(mx, my) < 6 || inBuilding(mx, my, 4)) continue;
     const ux = (bx - ax) / L, uy = (by - ay) / L;
     wm.xf = v => { const x = ax + ux * v[0] - uy * v[2], z = ay + uy * v[0] + ux * v[2]; return [x, v[1] + groundH(x, z) - 1.5, z]; };
+    if (wb) { wb.add((s, h, o) => wm.xf([s, h, o]), L, wk, 90001 + Math.round(wk)); wk += L; continue; }
     wm.box(L / 2, 7, 0, L + 4, 14, 8, stone[i % 2]); wm.box(L / 2, 15, 0, L + 4, 3, 9, stone[(i + 1) % 2]);
   }
   wm.xf = null;
+  if (wb) for (const w of wb.meshes()) { scene.add(w); FAR_CULL.push(w); }
   if (wm.p.length) { const w = new THREE.Mesh(wm.geo(), vcMat({ flatShading: true })); w.castShadow = w.receiveShadow = true; scene.add(w); }
   for (const o of PROPS) o.visible = QL > 0;
 }
@@ -3094,32 +3348,84 @@ function skyMaterial(clouds) {
   // smoothed normals so the ribbon edges don't kink
   const NX = [], NY = [];
   for (let i = 0; i < N; i++) { const a = T[(i - 1 + N) % N], b = T[i]; let nx = a.nx + b.nx, ny = a.ny + b.ny; const l = Math.hypot(nx, ny); NX.push(nx / l); NY.push(ny / l); }
+  const at = (o, i) => typeof o === 'function' ? o(i) : o, HWi = k => i => Math.sign(k) * T[i].hw + k;   // HWi(5): 5 outside the right edge, HWi(-5): the left
   const ribbon = (o0, o1, filter) => {
     const t = [];
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N; if (filter && !filter(i, j)) continue;
       const p = T[i], q = T[j];
-      const a0 = [p.x + NX[i] * o0, 0, p.y + NY[i] * o0], a1 = [p.x + NX[i] * o1, 0, p.y + NY[i] * o1];
-      const b0 = [q.x + NX[j] * o0, 0, q.y + NY[j] * o0], b1 = [q.x + NX[j] * o1, 0, q.y + NY[j] * o1];
+      const a0 = [p.x + NX[i] * at(o0, i), 0, p.y + NY[i] * at(o0, i)], a1 = [p.x + NX[i] * at(o1, i), 0, p.y + NY[i] * at(o1, i)];
+      const b0 = [q.x + NX[j] * at(o0, j), 0, q.y + NY[j] * at(o0, j)], b1 = [q.x + NX[j] * at(o1, j), 0, q.y + NY[j] * at(o1, j)];
       t.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
     }
     return flatGeo(t);
   };
-  addGround(ribbon(-ROAD_HALF - 22, ROAD_HALF + 22), groundMat('#6f9a50', -12, { map: grassTex }), -12);
-  addGround(ribbon(-ROAD_HALF - 38, ROAD_HALF + 38, (i, j) => T[i].vil >= 0 && T[j].vil >= 0), groundMat('#c4c0b6', -11, { map: asphaltTex }), -11);
-  addGround(ribbon(-ROAD_HALF - 38, -ROAD_HALF - 33, (i, j) => T[i].vil >= 0 && T[j].vil >= 0), groundMat('#8f8a80', -10), -10);
-  addGround(ribbon(ROAD_HALF + 33, ROAD_HALF + 38, (i, j) => T[i].vil >= 0 && T[j].vil >= 0), groundMat('#8f8a80', -10), -10);
-  addGround(ribbon(-ROAD_HALF, ROAD_HALF), groundMat('#a4a4a8', -9, { map: asphaltTex }), -9);
-  // the edge lines stop where a side road joins
-  const gap = [new Uint8Array(N), new Uint8Array(N)];
-  for (const mo of MOUTH) {
-    if (roadDist(mo.a.x, mo.a.y) > ROAD_HALF) continue;
-    const [i] = nearestIdx(mo.a.x, mo.a.y), p = T[i], side = (mo.b.x - p.x) * p.nx + (mo.b.y - p.y) * p.ny > 0 ? 1 : 0;
-    const k = Math.ceil((mo.hw + 50) / STEP); for (let d = -k; d <= k; d++) gap[side][(i + d + N) % N] = 1;
+  const flank = (i, k) => { if (!HWV) return true; const o = HWi(k)(i); return roadEdge(T[i].x + NX[i] * o, T[i].y + NY[i] * o) > Math.abs(k) - 5; };   // (not where it runs on into the other leg of a corner)
+  addGround(ribbon(HWi(-22), HWi(22)), realGround(groundMat('#6f9a50', -12, { map: grassTex }), 'grass', 58, '#74906a'), -12);
+  addGround(ribbon(HWi(-38), HWi(38), (i, j) => T[i].vil >= 0 && T[j].vil >= 0), realGround(groundMat('#a5a198', -11, { map: asphaltTex }), 'paving', 34, '#a0a09d', 0.4), -11);
+  addGround(ribbon(HWi(-38), HWi(-33), (i, j) => T[i].vil >= 0 && T[j].vil >= 0 && flank(i, -36)), groundMat('#8f8a80', -10), -10);
+  addGround(ribbon(HWi(33), HWi(38), (i, j) => T[i].vil >= 0 && T[j].vil >= 0 && flank(i, 36)), groundMat('#8f8a80', -10), -10);
+  addGround(ribbon(i => -T[i].hw, i => T[i].hw), realGround(groundMat('#7c7d81', -9, { map: asphaltTex }), 'tarmac', 120, '#6f747d'), -9);
+  if (HWV) {
+    // Donegal's lines, by what each road is: a white broken centre line on the R roads and the tertiary road, a sparser one on
+    // the L2141, none on the back road or the village street; yellow broken edge lines on the R roads outside the villages.
+    // At a junction the road with priority keeps its lines straight through and the other's stop at its edge. (Which class
+    // has which lines is the usual Irish practice, not something surveyed here.)
+    const white = [], yellow = [], km = new Mesher(), kc = col('#a8a59c'), dim = (c, k) => c.clone().multiplyScalar(k), c0 = MARKS.coxtown * N, c1 = MARKS.carrigans * N;
+    const strip = (t, a, b, o0, o1) => { const P = (q, o) => [q[0] + q[2] * o, 0, q[1] + q[3] * o]; t.push(...P(a, o0), ...P(b, o0), ...P(b, o1), ...P(a, o0), ...P(b, o1), ...P(a, o1)); };
+    const kerb = (a, b, sd, oa, ob, odd) => {
+      const P = (q, o, h) => { const x = q[0] + q[2] * sd * o, z = q[1] + q[3] * sd * o; return [x, groundH(x, z) + h, z]; };
+      km.quad(P(a, oa - 0.5, -2), P(b, ob - 0.5, -2), P(b, ob - 0.5, 2.4), P(a, oa - 0.5, 2.4), dim(kc, 0.7)); km.quad(P(a, oa - 0.5, 2.4), P(b, ob - 0.5, 2.4), P(b, ob + 4, 2.2), P(a, oa + 4, 2.2), odd ? kc : dim(kc, 0.93)); km.quad(P(a, oa + 4, 2.2), P(b, ob + 4, 2.2), P(b, ob + 4, -2), P(a, oa + 4, -2), kc);
+    };
+    // the circuit, in four short pieces per point, so a line ends where it should
+    for (let i = 0; i < N; i++) for (let s = 0; s < 4; s++) {
+      const j = (i + 1) % N, p = T[i], q = T[j], mk = t => [lerp(p.x, q.x, t), lerp(p.y, q.y, t), lerp(NX[i], NX[j], t), lerp(NY[i], NY[j], t)], a = mk(s / 4), b = mk((s + 1) / 4);
+      const ha = lerp(p.hw, q.hw, s / 4), hb = lerp(p.hw, q.hw, (s + 1) / 4), at2 = (e, o) => [e[0] + e[2] * o, e[1] + e[3] * o], vil = p.vil >= 0 && q.vil >= 0;
+      const busy = JUNC.some(k => Math.abs(k.x - p.x) < 1600 && Math.abs(k.y - p.y) < 1600);
+      const L2141 = i > c0 && i < c1, centre = p.hw > 65 ? (i % 4) < 2 : L2141 && (i % 6) < 1;
+      if (centre && !(busy && (onThrough(a[0], a[1]) || onThrough(b[0], b[1])))) strip(white, a, b, -1.5, 1.5);
+      for (const sd of [-1, 1]) {
+        if (vil ? !REAL : p.hw < 80 || (i % 4) > 1) continue;
+        const k = vil ? 1 : -6, [x0, y0] = at2(a, sd * (ha + k)), [x1, y1] = at2(b, sd * (hb + k));
+        if ([[x0, y0], [x1, y1]].some(([x, y]) => onSide(x, y, vil ? 2 : -1) || (busy && onThrough(x, y, 1)) || roadEdge(x, y) < k - 4)) continue;
+        if (vil) kerb(a, b, sd, ha, hb, i % 2); else { const P = o => [x0 + a[2] * sd * o, 0, y0 + a[3] * sd * o], Q = o => [x1 + b[2] * sd * o, 0, y1 + b[3] * sd * o]; yellow.push(...P(-1.5), ...Q(-1.5), ...Q(1.5), ...P(-1.5), ...Q(1.5), ...P(1.5)); }
+      }
+    }
+    // the roads with priority, through each junction and away
+    for (const J of JUNC) {
+      const near = []; for (let k = -90; k <= 90; k++) near.push(k); const main = k => k * J.dir <= 0;   // (points of the circuit before it leaves the main road)
+      const onLoop = (x, y, all) => near.some(k => { if (all ? Math.abs(k) < 45 : main(k)) return false; const p = T[(J.i + k + N) % N]; return Math.hypot(p.x - x, p.y - y) < p.hw - 2; })
+        || (Math.hypot(x - J.x, y - J.y) > 400 && roadEdge(x, y) < -2);
+      const vil = T[J.i].vil >= 0; let run = 0;
+      for (let i = 0; i < J.pts.length - 1; i++) {
+        const A = J.pts[i], B = J.pts[i + 1], L = Math.hypot(B.x - A.x, B.y - A.y), ux = (B.x - A.x) / L, uy = (B.y - A.y) / L, n = Math.max(1, Math.round(L / 8));
+        for (let s = 0; s < n; s++) {
+          const a = [A.x + (B.x - A.x) * s / n, A.y + (B.y - A.y) * s / n, -uy, ux], b = [A.x + (B.x - A.x) * (s + 1) / n, A.y + (B.y - A.y) * (s + 1) / n, -uy, ux], on = (run + L * s / n) % 96 < 48;
+          if (J.code <= 1 && on && !onLoop(a[0], a[1], true) && !onLoop(b[0], b[1], true)) strip(white, a, b, -1.5, 1.5);
+          for (const sd of [-1, 1]) {
+            if (vil ? !REAL : J.code > 0 || !on) continue;
+            const o = sd * (J.hw + (vil ? 1 : -6));
+            if ([a, b].some(e => { const x = e[0] + e[2] * o, y = e[1] + e[3] * o; return onLoop(x, y, false) || onSide(x, y, vil ? 2 : -1, J.arm) || J.pts.some((q, k) => k !== i && k < J.pts.length - 1 && segD(x, y, q, J.pts[k + 1]) < J.hw - 2); })) continue;
+            if (vil) kerb(a, b, sd, J.hw, J.hw, s % 6 < 3); else strip(yellow, a, b, o - 1.5, o + 1.5);
+          }
+        }
+        run += L;
+      }
+    }
+    addGround(flatGeo(white), groundMat('#d9d7cd', -8), -8); addGround(flatGeo(yellow), groundMat('#d9b64a', -8), -8);
+    if (km.p.length) { const k3 = new THREE.Mesh(km.geo(), vcMat()); k3.receiveShadow = true; scene.add(k3); }
+  } else {
+    // the edge lines stop where a side road joins
+    const gap = [new Uint8Array(N), new Uint8Array(N)];
+    for (const mo of MOUTH) {
+      if (roadDist(mo.a.x, mo.a.y) > ROAD_HALF) continue;
+      const [i] = nearestIdx(mo.a.x, mo.a.y), p = T[i], side = (mo.b.x - p.x) * p.nx + (mo.b.y - p.y) * p.ny > 0 ? 1 : 0;
+      const k = Math.ceil((mo.hw + 50) / STEP); for (let d = -k; d <= k; d++) gap[side][(i + d + N) % N] = 1;
+    }
+    addGround(ribbon(-ROAD_HALF + 4, -ROAD_HALF + 8, i => !gap[0][i]), groundMat('#e8e2c8', -8), -8);
+    addGround(ribbon(ROAD_HALF - 8, ROAD_HALF - 4, i => !gap[1][i]), groundMat('#e8e2c8', -8), -8);
+    addGround(ribbon(-2.5, 2.5, i => (i % 4) < 2), groundMat('#f2d74a', -8), -8);
   }
-  addGround(ribbon(-ROAD_HALF + 4, -ROAD_HALF + 8, i => !gap[0][i]), groundMat('#e8e2c8', -8), -8);
-  addGround(ribbon(ROAD_HALF - 8, ROAD_HALF - 4, i => !gap[1][i]), groundMat('#e8e2c8', -8), -8);
-  addGround(ribbon(-2.5, 2.5, i => (i % 4) < 2), groundMat('#f2d74a', -8), -8);
   // start/finish chequers + gantry
   const cc = document.createElement('canvas'); cc.width = 32; cc.height = 256; const c2 = cc.getContext('2d');
   for (let r = 0; r < 2; r++) for (let k = 0; k < 16; k++) { c2.fillStyle = (k + r) & 1 ? '#fff' : '#111'; c2.fillRect(r * 16, k * 16, 16, 16); }
@@ -3128,7 +3434,7 @@ function skyMaterial(clouds) {
   for (let k = 0; k < cpos.count; k++) cpos.setY(k, groundH(cpos.getX(k), cpos.getZ(k)) + 0.8);
   cg.computeVertexNormals();
   const ch = new THREE.Mesh(cg, stdM({ map: tex, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
-  ch.renderOrder = -7; ch.frustumCulled = false; scene.add(ch);
+  once(ch.material); ch.renderOrder = gOrd(-7); ch.frustumCulled = false; scene.add(ch);
   const g = new THREE.Group(), m = new Mesher(), grey = col('#777b80');
   m.box(0, 75, -ROAD_HALF - 30, 8, 150, 8, grey); m.box(0, 75, ROAD_HALF + 30, 8, 150, 8, grey);
   m.box(0, 150, 0, 10, 12, ROAD_HALF * 2 + 70, grey);
@@ -3145,8 +3451,26 @@ function skyMaterial(clouds) {
 // ---- buildings: walls, gable or hipped roofs, doors, windows, shop fascias
 {
   const m = new Mesher(), win = col('#2b3a4a'), frame = col('#f8f8f8'), doorC = ['#7a1d1d', '#1d3f7a', '#1d6a3a', '#333', '#6a4a2a'];
-  const LEVEL = 34, labels = [];
+  const LEVEL = 34, labels = [], realH = [], yards = [];
   for (const b of buildings) {
+    if (REAL && !b.church) {   // the realistic houses: these are built by real/houses.js
+      const ca = Math.cos(b.a), sa = Math.sin(b.a), [ri] = nearestIdx(b.x, b.y); let rp = T[ri], rd = Math.hypot(rp.x - b.x, rp.y - b.y);
+      for (const sr of SIDE) for (const q of sr.pts) { const d = Math.hypot(q.x - b.x, q.y - b.y); if (d < rd) { rd = d; rp = q; } }
+      const dx = (rp.x - b.x) * ca + (rp.y - b.y) * sa, dz = -(rp.x - b.x) * sa + (rp.y - b.y) * ca, hx = b.w / 2, hz = b.h / 2;
+      // the front (towards the nearest road): corner, direction along it, direction out of it, length, depth
+      const [lx, lz, tx, tz, nx, nz, L, D] = Math.abs(dx) / b.w > Math.abs(dz) / b.h ? (dx > 0 ? [hx, hz, 0, -1, 1, 0, b.h, b.w] : [-hx, -hz, 0, 1, -1, 0, b.h, b.w])
+        : (dz > 0 ? [-hx, hz, 1, 0, 0, 1, b.w, b.h] : [hx, -hz, -1, 0, 0, -1, b.w, b.h]);
+      const rot = (u, v) => [u * ca - v * sa, u * sa + v * ca], [ox, oz] = rot(lx, lz), [Tx, Tz] = rot(tx, tz), [Nx, Nz] = rot(nx, nz), X = b.x + ox, Y = b.y + oz;
+      const gh = [[0, 0], [L, 0], [L, -D], [0, -D], [L / 2, -D / 2]].map(([u, v]) => groundH(X + Tx * u + Nx * v, Y + Tz * u + Nz * v)), base = b.base = Math.max(...gh);
+      const gapF = roadEdge(X + Tx * L / 2, Y + Tz * L / 2) - 38, street = gapF < 110;
+      realH.push({ b, ox: X, oz: Y, tx: Tx, tz: Tz, nx: Nx, nz: Nz, L, D, base, lo: Math.min(...gh) - 3 - base, street });
+      if (street && gapF > 2) {   // concrete out to the footpath
+        paved.push(p => { const u = (p.x - X) * Tx + (p.y - Y) * Tz, v = (p.x - X) * Nx + (p.y - Y) * Nz; return u > -4 && u < L + 4 && v > -4 && v < gapF + 10; });   // (no weeds on the concrete)
+        const g = gapF + 6, q = (u, v) => [X + Tx * u + Nx * v, 0, Y + Tz * u + Nz * v];
+        yards.push(...q(0, -2), ...q(L, -2), ...q(L, g), ...q(0, -2), ...q(L, g), ...q(0, g));
+      }
+      continue;
+    }
     // built in the building's own frame (x along w, z along h), then rotated into place
     const ca = Math.cos(b.a), sa = Math.sin(b.a);
     const toW = (lx, lz) => [b.x + lx * ca - lz * sa, b.y + lx * sa + lz * ca];
@@ -3234,6 +3558,12 @@ function skyMaterial(clouds) {
     }
   }
   m.xf = null;
+  if (realH.length) {
+    // a neighbourhood at a time, so only the ones in view are drawn (and 2-player skips the ones past the fog)
+    const by = new Map(); for (const h of realH) { const k = rgKey(Math.floor(h.b.x / 3000), Math.floor(h.b.y / 3000)); if (!by.has(k)) by.set(k, []); by.get(k).push(h); }
+    for (const list of by.values()) for (const o of buildHouses({ THREE, list, groundH, hash, tex: photo, scene })) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.position.lengthSq()) FAR_CULL.push(o); }
+    addGround(flatGeo(yards), realGround(groundMat('#b5b2a8', -11.5, { map: asphaltTex }), 'tarmac', 90, '#9a9a96', 0.35), -11.5);
+  }
   const bm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.9 })); bm.castShadow = bm.receiveShadow = true; scene.add(bm);
   // name boards over the doors: the OSM name where there is one (only the post office has one so far), or what it is
   for (const { b, face, toW, ca, sa, hw, L, mid } of labels) {
@@ -3252,6 +3582,24 @@ function skyMaterial(clouds) {
 
 // ---- trees (instanced): lumpy broadleaf canopies and layered conifers
 let treeLeaves = null, canopyHi = null, canopyLo = null;
+if (REAL) {   // the realistic ones: six species, leafy hedges, long grass and weeds on the verges
+  const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const hard = LANDUSE.filter(l => l.kind == 4 || l.kind == 7), onHard = q => paved.some(f => f(q)) || hard.some(l => inPoly(q.x, q.y, l.pts));
+  const verge = [];
+  for (let i = 0; i < N; i++) for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const p = T[i]; if (p.vil >= 0) continue;
+    const e = i * 6 + k * 2 + (side > 0 ? 1 : 0), h = hash(e, 401), f = hash(e, 402), c = Math.floor(i / 5) * 2 + (side > 0 ? 1 : 0), clump = hash(c, 405);
+    // at the hedge foot nearly everywhere; out on the verge and along the road's edge only in patches
+    if (h > 0.45 && clump < 0.6) continue;
+    const o = p.hw + (h < 0.45 ? 73 - f * f * 16 : h < 0.75 ? 5 + f * 9 : 14 + (hash(c, 406) * 0.7 + f * 0.3) * 44);
+    const x = p.x + p.nx * side * o, y = p.y + p.ny * side * o, j = (hash(i, 403 + k) - 0.5) * 24, vx = x - p.ny * j, vy = y + p.nx * j;
+    if (roadEdge(vx, vy) < 4 || sideClear(vx, vy) < 8 || inRiver(vx, vy, 60) || inBuilding(vx, vy, 10) || onHard({ x: vx, y: vy })) continue;
+    verge.push({ x: vx, y: vy, k: h > 0.45 && h < 0.75 || f > 0.8 ? 0 : undefined });
+  }
+  const { createFoliage } = await import('./real/foliage.js');
+  foliage = createFoliage({ THREE, renderer, scene, trees, hedges: hedgeSegs, verge, groundH, hash, anisotropy: Math.min(4, ANISO) });
+  foliage.setQuality(QL, TWO);
+}
 function lumpy(geo, amt, seed) { // push vertices in and out a little (same position -> same push, so no cracks)
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -3260,7 +3608,7 @@ function lumpy(geo, amt, seed) { // push vertices in and out a little (same posi
   }
   return geo;
 }
-{
+if (!REAL) {
   const canopy = det => { const g = mergeGeometries([[0, 0, 0, 1], [0.55, 0.35, 0.2, 0.7], [-0.5, 0.25, -0.3, 0.72], [0.1, 0.75, -0.1, 0.62], [-0.2, -0.15, 0.55, 0.6]]
     .map(([x, y, z, r], k) => mergeVertices(lumpy(new THREE.IcosahedronGeometry(r, det), 0.3, k * 31).translate(x, y, z)))); g.computeVertexNormals(); return g; };
   const canopyG = canopy(1);
@@ -3301,29 +3649,30 @@ function signCanvas(s) {
     for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; x.lineTo(32 + Math.cos(a) * 29, 32 + Math.sin(a) * 29); }
     x.closePath(); x.fill(); x.stroke();
     x.fillStyle = '#fff'; x.font = 'bold 19px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STOP', 32, 33);
-    return { c, w: 50, h: 50, round: true };
+    return { c, w: REAL ? 38 : 50, h: REAL ? 38 : 50, round: true };
   }
   if (s.style === 'speed') {
     c.width = c.height = 64 * K; x.scale(K, K);
     x.fillStyle = '#fff'; x.strokeStyle = '#d01010'; x.lineWidth = 8; x.beginPath(); x.arc(32, 32, 27, 0, 7); x.fill(); x.stroke();
     x.fillStyle = '#000'; x.font = 'bold 24px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(s.lines[0], 32, 33);
-    return { c, w: 56, h: 56, round: true };
+    return { c, w: REAL ? 38 : 56, h: REAL ? 38 : 56, round: true };
   }
-  const f = s.style === 'small' ? 'italic 15px Georgia' : 'bold 18px Arial';
-  x.font = f; const w = Math.max(...s.lines.map(l => x.measureText(l).width)) + 20, h = s.lines.length * 22 + 10;
+  const f = signFont(s.style), w = signWidth(s.lines, s.style), h = s.lines.length * 22 + 10;
   c.width = w * K; c.height = h * K; x.scale(K, K);
   const bg = { village: '#fff', green: '#0b6b3a', warn: '#ffcc00', small: '#fff' }[s.style], fg = { village: '#111', green: '#fff', warn: '#111', small: '#333' }[s.style];
   x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = s.style === 'green' ? '#fff' : '#111'; x.lineWidth = 3; x.strokeRect(2, 2, w - 4, h - 4);
   x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
   s.lines.forEach((l, i) => { x.font = (s.style === 'village' && i === 0) ? 'italic bold 14px Arial' : f; x.fillText(l, w / 2, 16 + i * 22); });
-  return { c, w: w * 1.4, h: h * 1.4 };
+  const k = REAL ? 1.05 : 1.4; return { c, w: w * k, h: h * k };   // (nearer a real sign's size, still readable at speed)
 }
 {
-  const postM = stdM({ color: '#666' }), backM = stdM({ color: '#8a8f94' });
+  const postM = stdM({ color: REAL ? '#8d9296' : '#666' }), backM = stdM({ color: '#8a8f94' });
   for (const s of signs) {
     const [i] = nearestIdx(s.x, s.y), a = s.dir ?? T[i].a, sc = signCanvas(s), t = new THREE.CanvasTexture(sc.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const g = new THREE.Group(), bottom = 44;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(5, bottom + sc.h * 0.5, 5), postM); post.position.y = (bottom + sc.h * 0.5) / 2; g.add(post);
+    if (REAL) {   // round galvanised posts, two under a wide board
+      const H = bottom + sc.h * 0.9; for (const o of !sc.round && sc.w > 90 ? [-0.32, 0.32] : [0]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, H, 8), postM); post.position.set(o * sc.w, H / 2, -2.5); g.add(post); }
+    } else { const post = new THREE.Mesh(new THREE.BoxGeometry(5, bottom + sc.h * 0.5, 5), postM); post.position.set(0, (bottom + sc.h * 0.5) / 2, -3.6); g.add(post); }   // (behind the board)
     if (sc.round) {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(sc.w, sc.h), stdM({ map: t, transparent: true, alphaTest: 0.5 }));
       face.position.set(0, bottom + sc.h / 2, 1.2); g.add(face);
@@ -3341,6 +3690,11 @@ function signCanvas(s) {
 // ---- cars
 const SH = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.32, depthWrite: false });
 const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+if (REAL) {   // low tier and split screen: a soft-edged patch under the cars instead of a hard square
+  const b = document.createElement('canvas'); b.width = b.height = 64; const y = b.getContext('2d'), d = y.createImageData(64, 64), e = v => { const t = Math.min(1, (1 - Math.abs(v / 31.5 - 1)) / 0.42); return t * t * (3 - 2 * t); };
+  for (let k = 0; k < 4096; k++) { d.data[k * 4 + 1] = 255 * e(k % 64) * e(k >> 6); d.data[k * 4 + 3] = 255; } y.putImageData(d, 0, 0);
+  SH.alphaMap = new THREE.CanvasTexture(b); SH.opacity = 0.7;
+}
 const glassM = stdM({ color: '#203040', transparent: true, opacity: 0.55 });
 const skinC = '#f0c4a0';
 function plateTexture(txt, irish) {
@@ -3538,15 +3892,18 @@ function buildVan(B, addWheelObj) {
   arm.position.set(10, 28, 16.5); B.add(arm);
   return { arm, tail };
 }
-const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, stdM, plateTexture, skinC, clamp, mergeGeometries }) : {};
+const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR }) : {};
 function buildCar(c) {
   const G = new THREE.Group(), B = new THREE.Group(); G.add(B);
-  const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + 10, 1, c.wid + 10); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
+  const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + (REAL ? 26 : 10), 1, c.wid + (REAL ? 24 : 10)); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
   const m = new Mesher(), wheels = [], front = [];
   const addWheel = (x, z, r, w, isFront, tyre, hub) => { const wm = wheelMesh(r, w, tyre, hub); wm.position.set(x, r, z); B.add(wm); wheels.push(wm); if (isFront) front.push(wm); };
   let arm = null;
   let tail = null;
-  if (c.type === 'polo') {
+  if (CTB[c.type]) {
+    const r = CTB[c.type](B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
+    arm = r.arm; tail = r.tail;
+  } else if (c.type === 'polo') {
     const r = buildPolo(B, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
   } else if (c.type === 'van') {
@@ -3659,34 +4016,41 @@ const cowGeo = (() => {
   m.box(-26, 30, 0, 3, 18, 3, k);
   return m.geo();
 })();
-const baleGeo = THEME.sea ? new THREE.CylinderGeometry(11, 10, 26, 14).translate(0, 13, 0) : new THREE.CylinderGeometry(19, 19, 26, 16).translate(0, 13, 0);
-const baleMat = THEME.sea ? new THREE.MeshStandardMaterial({ color: '#a9b0b6', metalness: 0.6, roughness: 0.45 }) : stdM({ color: '#e3c766' });
-const potInst = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), stdM({ color: '#26221f', depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 80);
+const BALE = REAL ? baleModel({ THREE, hash }) : null, POT = REAL ? potholeModel({ THREE, hash }) : null;
+const baleGeo = BALE ? BALE.geo : THEME.sea ? new THREE.CylinderGeometry(11, 10, 26, 14).translate(0, 13, 0) : new THREE.CylinderGeometry(19, 19, 26, 16).translate(0, 13, 0);
+const baleMat = BALE ? BALE.mat : THEME.sea ? new THREE.MeshStandardMaterial({ color: '#a9b0b6', metalness: 0.6, roughness: 0.45 }) : stdM({ color: '#e3c766' });
+const potInst = new THREE.InstancedMesh(POT ? POT.geo : new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), stdM({ ...(POT ? { map: POT.tex, alphaTest: 0.5 } : { color: '#26221f' }), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 80);
 const potWet = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), stdM({ color: '#5a7890', depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 80);
-potInst.renderOrder = -5; potWet.renderOrder = -4; potInst.frustumCulled = potWet.frustumCulled = false; scene.add(potInst, potWet);
+if (POT) { potWet.visible = false; potInst.receiveShadow = true; }
+once(potInst.material); once(potWet.material); potInst.renderOrder = gOrd(-5); potWet.renderOrder = gOrd(-4); potInst.frustumCulled = potWet.frustumCulled = false; scene.add(potInst, potWet);
 const MAXSK = 1400, skidGeo = new THREE.BufferGeometry();
 skidGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXSK * 18), 3));
 skidGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(MAXSK * 18).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
 const skidMesh = new THREE.Mesh(skidGeo, new THREE.MeshBasicMaterial({ color: '#111', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
 skidMesh.renderOrder = -3; skidMesh.frustumCulled = false; scene.add(skidMesh);
 
+// Donegal: 3D people, cows and sheep (?people=0 puts the old drawings back). Cape Town keeps its sprites, gulls and penguins.
+const CREAT = !THEME.sea && !/[?&]people=0/.test(location.search) ? makeCreatures({ THREE, hash, groundH, sunDir: SUN_DIR, anisotropy: Math.min(4, ANISO) }) : null;
+if (CREAT) { scene.add(CREAT.group); sheepBody.visible = sheepDark.visible = false; }
+
 // per-race objects, rebuilt by newRace()
 function resetScene() {
   if (R) for (const o of R.objs) { scene.remove(o); }
   R = { objs: [], cars: new Map(), peds: [], cows: [], bales: [] };
   for (const c of cars) { const v = buildCar(c); R.cars.set(c, v); R.objs.push(v.G); }
-  for (const p of peds) {
+  if (CREAT) CREAT.reset(peds, cows);
+  if (!CREAT) for (const p of peds) {
     const tx = pedTextures(p), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx.stand, alphaTest: 0.4 }));
     s.center.set(0.5, 0.05); s.scale.set(32 * 1.05, 44 * 1.05, 1); scene.add(s); R.objs.push(s); R.peds.push({ s, tx });
   }
-  for (const w of cows) { const m = new THREE.Mesh(cowGeo, vcMat({ side: THREE.FrontSide, flatShading: true })); m.castShadow = true; scene.add(m); R.objs.push(m); R.cows.push(m); }
-  for (const b of bales) { const m = new THREE.Mesh(baleGeo, baleMat); m.castShadow = true; m.position.set(b.x, groundH(b.x, b.y) - 1, b.y); scene.add(m); R.objs.push(m); R.bales.push(m); }
+  if (!CREAT) for (const w of cows) { const m = new THREE.Mesh(cowGeo, vcMat({ side: THREE.FrontSide, flatShading: true })); m.castShadow = true; scene.add(m); R.objs.push(m); R.cows.push(m); }
+  for (const b of bales) { const m = new THREE.Mesh(baleGeo, baleMat); m.castShadow = true; if (BALE) { m.receiveShadow = true; m.rotation.y = hash(b.x | 0, b.y | 0) * 6.28; const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(50, 1, 42); sh.position.y = 2; sh.renderOrder = -6; sh.visible = !sun.castShadow; m.add(sh); } m.position.set(b.x, groundH(b.x, b.y) - 1, b.y); scene.add(m); R.objs.push(m); R.bales.push(m); }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), E = new THREE.Euler();
   const up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), tilt = new THREE.Quaternion();
   potholes.forEach((ph, i) => {
     const n = groundN(ph.x, ph.y); tilt.setFromUnitVectors(up, nv.set(n[0], n[1], n[2]));
     Q.setFromEuler(E.set(0, ph.s, 0)).premultiply(tilt);
-    M.compose(V.set(ph.x, groundH(ph.x, ph.y) + 0.9, ph.y), Q, Sc.set(ph.r, 1, ph.r * 0.7)); potInst.setMatrixAt(i, M);
+    M.compose(V.set(ph.x, groundH(ph.x, ph.y) + 0.9, ph.y), Q, Sc.set(ph.r, 1, ph.r * (POT ? 0.82 : 0.7))); potInst.setMatrixAt(i, M);
     M.compose(V.set(ph.x - 2, groundH(ph.x - 2, ph.y - 1) + 1.1, ph.y - 1), Q, Sc.set(ph.r * 0.55, 1, ph.r * 0.35)); potWet.setMatrixAt(i, M);
   });
   potInst.count = potWet.count = potholes.length; potInst.instanceMatrix.needsUpdate = potWet.instanceMatrix.needsUpdate = true;
@@ -3713,6 +4077,8 @@ function sync3D() {
     if (c.sunk > 0) { const s = c.sunk / 1.3; v.G.position.y = -(1 - s) * 34; v.G.rotation.z = (1 - s) * 0.4; v.sh.visible = false; }   // (the Foyle's surface is y = 0)
     else v.sh.visible = !sun.castShadow;
   }
+  if (CREAT) CREAT.sync(now, peds, sheep, cows, { cams: TWO ? VIEWS.map(v => v.cam) : [camera], player });
+  else {
   peds.forEach((p, i) => {
     const o = R.peds[i], walking = p.state === 'walk' && p.wait <= 0;
     let tex = o.tx.stand;
@@ -3732,6 +4098,7 @@ function sync3D() {
   });
   sheepBody.count = sheepDark.count = sheep.length; sheepBody.instanceMatrix.needsUpdate = sheepDark.instanceMatrix.needsUpdate = true;
   cows.forEach((w, i) => { const m = R.cows[i]; m.position.set(w.x, groundH(w.x, w.y) - 1, w.y); m.rotation.y = -(w.a + (w.dirn > 0 ? Math.PI / 2 : -Math.PI / 2)); if (THEME.sea) m.rotation.z = w.wait > 0 ? 0 : Math.sin(now * 0.012) * 0.18; });
+  }
   bales.forEach((b, i) => { R.bales[i].visible = b.alive; });
   const a = skidGeo.attributes.position.array; let n = 0;
   for (let k = Math.max(0, skids.length - MAXSK); k < skids.length; k++) {
@@ -3855,7 +4222,8 @@ function render(dt) {
   if (TWO) { renderSplit(dt); return; }
   const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
   updateCamera(dt, v);
-  if (QL === 2) composer.render(); else renderer.render(scene, camera);
+  if (foliage) foliage.update(camera, now / 1000);
+  renderer.render(scene, camera);
   projCam = camera;
   drawView(v);
 }
@@ -3865,6 +4233,7 @@ function renderSplit(dt) {
   const hTop = Math.floor(H / 2), W0 = W, H0 = H;
   VIEWS.forEach((v, k) => Object.assign(v, { car: humans[k], x: 0, y: k ? hTop : 0, w: W, h: k ? H - hTop : hTop }));
   for (const v of VIEWS) updateCamera(dt, v);
+  if (foliage) foliage.update(VIEWS.map(v => v.cam), now / 1000);
   // shadows: one pass covering both cars if they're near each other, otherwise a pass per half
   let perView = null;
   if (sun.castShadow) {
@@ -3926,7 +4295,7 @@ function drawView(v) {
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(name, s[0], s[1]); ctx.fillStyle = c.player ? c.who.col : '#fff'; ctx.fillText(name, s[0], s[1]);
   }
   for (const p of peds) if (p.say && p.state === 'walk') {
-    const s = proj(p.x, 52, p.y); if (s && s[3] < 1500 && s[0] > -100 && s[0] < W + 100 && s[1] > -50 && s[1] < H + 50) speechBubble(s[0], s[1], p.say.text, 14, '#fff8e0');
+    const s = proj(p.x, CREAT ? 37 : 52, p.y); if (s && s[3] < 1500 && s[0] > -100 && s[0] < W + 100 && s[1] > -50 && s[1] < H + 50) speechBubble(s[0], s[1], p.say.text, 14, '#fff8e0');
   }
   for (const h of humans) {
     if (!h.bubble && !h.quip) continue;
@@ -3952,11 +4321,7 @@ let last = performance.now(), fpsAvg = 60;
 function frame(t) {
   const rawDt = (t - last) / 1000, dt = Math.min(0.033, rawDt); last = t;
   if (rawDt > 0 && rawDt < 0.5) fpsAvg += (1 / rawDt - fpsAvg) * 0.05;
-  // step the graphics down a tier if a race keeps running slow
-  if (!QP && QL > 0 && state === 'race' && !paused && document.visibilityState === 'visible') {
-    qCool -= dt; slowT = fpsAvg < 45 ? slowT + dt : 0;
-    if (slowT > 3 && qCool <= 0) { setQuality(QL - 1); slowT = 0; qCool = 6; fpsAvg = 60; }
-  }
+  if (state === 'race' && !paused && document.visibilityState === 'visible') autoRes(rawDt); else autoResReset();
   pollPad();
   if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online') update(dt);
   else if (state === 'title' || state === 'lobby' || state === 'online') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
@@ -3967,9 +4332,10 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
+bootDone();
 </script>
 <script>
 // installable + playable offline (see sw.js)

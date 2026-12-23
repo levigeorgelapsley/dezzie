@@ -20,7 +20,19 @@ R236 beside the Foyle. Open `index.html` through any web server.
   `tools/online-test.html` (host and guest side by side), or add `?relay=ws://localhost:8091` to the game's address.
   Bump `NET_V` in `index.html` when the race setup or the messages change: the relay only pairs matching versions.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
-  a headless lap test), `?q=low|high` forces a graphics tier.
+  a headless lap test), `?q=low|med|high` forces a graphics tier.
+- Speed: when frames come slowly the 3D picture is drawn at fewer pixels and stretched (`autoRes` in `index.html`; the HUD
+  stays sharp), and only then does the graphics tier drop. `?res=0.5` to `1` pins the resolution. `tools/bench.js` measures the
+  real cost of a frame on any machine (how to run it is at the top of the file).
+- Trees and hedges (`real/foliage.js`), cars (`real/cars.js`), walls, bales, potholes and lights (`real/props.js`) and people and animals (`people/`) are made in code, textures
+  included: nothing was downloaded, so there is nothing to credit. `?people=0` and `?real=0` bring the old look back (testing).
+- Realistic look (Donegal): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
+  OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
+- Donegal's roads are drawn by what each one is in OSM: `tools/real_roads.py` puts back the real line with its sharp corners, a
+  half width per point (`ROAD_HW`: R roads 85, tertiary 72, local 60), which road has priority at each junction (`ROAD_JUNC`) and
+  the side roads. Run it last, after `bake_osm.py` and `bake_dem.py`, or the map loses all of that. OSM has no road widths or
+  markings here: the widths are relative by class, the markings are what such roads usually have, and only STOP signs are mapped
+  (yield lines are inferred). Cape Town has none of this and keeps its single width.
 - The road, the River Foyle and the village layout come from OpenStreetMap, baked once with `tools/bake_osm.py`
   (the loop itself is routed through Levi's waypoints by OSRM, over OSM data). Every other real road that meets the
   loop is drawn and closed off with roadworks a short way in; the villages' buildings, streets, POIs, land use and

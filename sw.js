@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v7';
+const CACHE = 'dezzie-v9';
 const CORE = [
   './',
   'index.html',
@@ -12,20 +12,22 @@ const CORE = [
   'voice/imyouregranda.m4a',
   'voice/noyourenot.m4a',
   'maps/donegal.js',
-  'maps/donegal-cars.js',
   'maps/capetown.js',
   'maps/capetown-cars.js',
   'accounts/client.js',
-  "vendor/three/jsm/postprocessing/EffectComposer.js",
-  "vendor/three/jsm/postprocessing/MaskPass.js",
-  "vendor/three/jsm/postprocessing/OutputPass.js",
-  "vendor/three/jsm/postprocessing/Pass.js",
-  "vendor/three/jsm/postprocessing/RenderPass.js",
-  "vendor/three/jsm/postprocessing/ShaderPass.js",
-  "vendor/three/jsm/postprocessing/UnrealBloomPass.js",
-  "vendor/three/jsm/shaders/CopyShader.js",
-  "vendor/three/jsm/shaders/LuminosityHighPassShader.js",
-  "vendor/three/jsm/shaders/OutputShader.js",
+  'real/houses.js',
+  'real/props.js',
+  'real/foliage.js',
+  'real/cars.js',
+  'people/people.js',
+  'people/bodies.js',
+  'people/sheet.js',
+  'real/tex/tarmac.webp',
+  'real/tex/grass.webp',
+  'real/tex/render.webp',
+  'real/tex/slate.webp',
+  'real/tex/stone.webp',
+  'real/tex/paving.webp',
   "vendor/three/jsm/utils/BufferGeometryUtils.js",
   "vendor/three/three.module.min.js",
 ];
