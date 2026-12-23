@@ -21,6 +21,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   Bump `NET_V` in `index.html` when the race setup or the messages change: the relay only pairs matching versions.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
   a headless lap test), `?q=low|med|high` forces a graphics tier.
+- Graphics can be set by hand on the title and pause screens (V): auto, low, medium or high, remembered in `dezzie.gfx`. Low, medium
+  and high are left alone at full resolution; only auto adapts as below.
 - Speed: when frames come slowly the 3D picture is drawn at fewer pixels and stretched (`autoRes` in `index.html`; the HUD
   stays sharp), and only then does the graphics tier drop. `?res=0.5` to `1` pins the resolution. `tools/bench.js` measures the
   real cost of a frame on any machine (how to run it is at the top of the file).

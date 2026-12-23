@@ -74,7 +74,9 @@
   .chals div{background:rgba(255,255,255,.07);border-radius:8px;padding:6px 9px} .chals .done{background:rgba(80,200,90,.25)}
   .leaders{font:14px system-ui;max-width:420px;margin:4px auto} .leaders td{padding:1px 8px}
   .quid{margin-top:10px;font:16px system-ui;line-height:1.5} .quid b{color:#ffd400}
-  .mappick{margin-top:12px;font:bold 14px system-ui;letter-spacing:1px} .mappick button.on{background:#ffd400;color:#111;box-shadow:0 3px 0 #8a6a00}
+  .picks{width:max-content;max-width:94vw;position:relative;left:50%;transform:translateX(-50%)}
+  .mappick{display:inline-block;white-space:nowrap;margin:12px 8px 0;font:bold 14px system-ui;letter-spacing:1px} .mappick button.on{background:#ffd400;color:#111;box-shadow:0 3px 0 #8a6a00}
+  @media (max-width:860px){.picks{width:auto;max-width:none;left:0;transform:none} .mappick{white-space:normal;margin:12px 0 0}}
   .plate.za{background:#111;border-color:#bbb} .plate.za .num{color:#eee} .plate.za .eu{display:none}
   svg{max-width:100%}
   body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -189,7 +191,10 @@
     <button id="twoBtn" class="notouch">2 PLAYERS (2)</button>
     <button id="netBtn">ONLINE (O)</button>
     <div class="acctline"><span id="acctLine">Racing as a guest</span> <button id="acctBtn" class="small">GARAGE &amp; ACCOUNT (G)</button></div>
+    <div class="picks">
     <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button></div>
+    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button></div>
+    </div>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)<br>
       Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA<br>
       <a href="sound/credits.html" target="_blank" rel="noopener">Sound credits</a></div>
@@ -208,7 +213,8 @@
 </div>
 
 <div id="pause" class="overlay hidden">
-  <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here<span class="padonly">, or A / Start on the controller</span>) to go on.</h2></div>
+  <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here<span class="padonly">, or A / Start on the controller</span>) to go on.</h2>
+    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button></div></div>
 </div>
 
 <div id="lobby" class="overlay hidden">
@@ -1511,7 +1517,7 @@ document.getElementById('psReset').addEventListener('click', () => {
 });
 addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSetup(false); });
 addEventListener('touchstart', () => { for (const P of pads) P.used = false; }, { passive: true });
-document.getElementById('pause').addEventListener('click', () => { if (paused) onPress('p'); });
+document.getElementById('pause').addEventListener('click', e => { if (paused && !e.target.closest('.gfxpick')) onPress('p'); });
 document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
 // the map: picking the other one reloads the page with it (each map's world is built once, as the page loads)
 function setMap(id) {
@@ -1522,6 +1528,7 @@ function setMap(id) {
 document.getElementById('mapDL').onclick = () => setMap('donegal');
 document.getElementById('mapCT').onclick = () => setMap('capetown');
 document.getElementById(MAP_ID === 'capetown' ? 'mapCT' : 'mapDL').classList.add('on');
+for (const b of document.querySelectorAll('[data-gfx]')) b.onclick = () => { setGfx(b.dataset.gfx); b.blur(); };   // (blur: Space is the handbrake)
 // ---------------------------------------------------------------- accounts: quid for races and challenges, upgrades in the garage
 // (the server keeps the accounts and does all the sums: accounts/server.py; the game only reports finished races)
 const gid = id => document.getElementById(id);
@@ -1698,6 +1705,7 @@ function onPress(k) {
     if (k === 'o') { openOnline(); return; }
     if (k === 'c') { setMap(MAP_ID === 'capetown' ? 'donegal' : 'capetown'); return; }
     if (k === 'g') { openAcct(); return; }
+    if (k === 'v') { nextGfx(); return; }
     if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(clamp(titleSel + (k === 'arrowright' ? 1 : -1), 0, 2));
   } else if (state === 'acct') {
     if (k === 'escape') { closeAcct(); return; }
@@ -1718,7 +1726,7 @@ function onPress(k) {
   if (state !== 'race' && state !== 'countdown') return;
   if (k === 'p' && NET.on) { toast('No pausing in an online race!'); return; }
   if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); }
-  if (paused) return;
+  if (paused) { if (k === 'v') nextGfx(); return; }
   const p1 = humans[0], p2 = TWO ? humans[1] : null;
   if (!TWO) {
     if (k === 'y') yock(player);
@@ -2620,7 +2628,11 @@ function bigText(txt, y, size, col, sub) {
 // the ground from the top layer down (the stencil buffer skips what a higher layer already covered), then the sky.
 const QP = (location.search.match(/[?&]q=(low|med|high)/) || [])[1];
 let R = null; // per-race 3D objects, built by resetScene()
-let QL = QP ? { low: 0, med: 1, high: 2 }[QP] : TOUCH ? 1 : 2;
+// The player's own choice (title and pause screens) is kept, and then nothing is turned down behind their back.
+const TIERS = { low: 0, med: 1, high: 2 }, QL0 = TOUCH ? 1 : 2;
+let gfx = QP || localStorage.getItem('dezzie.gfx'); if (!(gfx in TIERS)) gfx = 'auto';
+let gfxPinned = gfx !== 'auto' && !QP;
+let QL = gfx === 'auto' ? QL0 : TIERS[gfx];
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: !TOUCH, stencil: true, powerPreference: 'high-performance' });
@@ -2662,7 +2674,7 @@ const AR = { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0, hold: 0, badI: -1
 function setScale(k) { resScale = k; setQuality(QL); }
 function autoResReset() { Object.assign(AR, { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0 }); }
 function autoRes(rawDt) {   // once a frame during a race, with the real time since the last one
-  if (rawDt <= 0 || rawDt > 0.4) return;
+  if (gfxPinned || rawDt <= 0 || rawDt > 0.4) return;
   AR.hold -= rawDt; AR.badT -= rawDt; if (AR.cool > 0) { AR.cool -= rawDt; return; }
   AR.t += rawDt; AR.n++; if (AR.t < 0.7) return;
   const ms = AR.t / AR.n * 1000; AR.t = AR.n = 0;
@@ -2678,7 +2690,7 @@ function autoRes(rawDt) {   // once a frame during a race, with the real time si
   if (ms > 20) {   // under 50 a second
     AR.good = 0;
     if (AR.hold <= 0 && !RES_PIN && resI < RES.length - 1) { AR.badI = AR.fromI = resI; AR.badT = 45; AR.from = ms; go(Math.min(RES.length - 1, resI + (ms > 34 ? 2 : 1))); }
-    else if (ms > 24 && !QP && QL > 0 && !AR.stay) { AR.tier = ms; setQuality(QL - 1); AR.cool = 2; }
+    else if (ms > 24 && gfx === 'auto' && QL > 0 && !AR.stay) { AR.tier = ms; setQuality(QL - 1); AR.cool = 2; }
   } else if (ms < 17.5 && resI > 0 && !RES_PIN) {
     AR.good += 0.7; if (AR.good > 6 && !(resI - 1 <= AR.badI && AR.badT > 0)) go(resI - 1);
   } else AR.good = 0;
@@ -2695,6 +2707,14 @@ function setQuality(l) {
   if (foliage) foliage.setQuality(l, TWO);
   onResize3D();
 }
+function setGfx(g) {
+  gfx = g; gfxPinned = g !== 'auto'; localStorage.setItem('dezzie.gfx', g);
+  resI = 0; resScale = RES_PIN ? clamp(RES_PIN, 0.25, 1) : 1; Object.assign(AR, { hold: 0, badI: -1, badT: 0, stay: false }); autoResReset();
+  QLM[0] = QLM[1] = gfxPinned ? TIERS[g] : QL0; setQuality(QLM[TWO ? 1 : 0]); showGfx();
+}
+function nextGfx() { const o = ['auto', 'low', 'med', 'high']; setGfx(o[(o.indexOf(gfx) + 1) % 4]); }
+function showGfx() { for (const b of document.querySelectorAll('[data-gfx]')) b.classList.toggle('on', b.dataset.gfx === gfx); }
+showGfx();
 function applyMode() {
   setQuality(QLM[TWO ? 1 : 0]); autoResReset(); fpsAvg = 60;
   if (treeLeaves) treeLeaves.geometry = TWO ? canopyLo : canopyHi;
@@ -4369,7 +4389,7 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();
