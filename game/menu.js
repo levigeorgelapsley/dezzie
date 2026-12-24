@@ -71,7 +71,7 @@ export function padVert(g, hatIdx) {
   return Math.abs(g.axes[7] || 0) > 0.6 && Math.abs(g.axes[7]) <= 1.01 ? Math.sign(g.axes[7]) : 0;
 }
 
-// o: { cond, dayName, setCond, setMayhem, mayhem, mayhemLocked, startTT, openCup, resume, restart, quit }
+// o: { cond, dayName, setCond, setMayhem, startTT, openCup, resume, restart, quit }
 export function buildMenu(o) {
   document.head.append(el('style', '', CSS));
   const panel = $('#title .panel'), about = el('div'), menu = el('div'), foot = el('div', 'foot'); about.id = 'about'; menu.id = 'menu';
@@ -84,8 +84,7 @@ export function buildMenu(o) {
   for (const d of picks.querySelectorAll('.mappick')) { const l = el('span', 'lab', d.firstChild.textContent.replace(/:\s*$/, '')), b = el('div', 'opts'), kids = [...d.querySelectorAll('button')]; d.textContent = ''; d.append(l, b); b.append(...kids); }
   const conds = COND_IDS.map(id => { const b = el('button', 'small' + (id === o.cond ? ' on' : ''), id === 'evening' ? o.dayName : CONDS[id].name); b.id = 'cond-' + id; b.onclick = () => o.setCond(id); return b; });
   const wr = row(conds, 'WEATHER (X)', picks.firstElementChild);
-  const may = [false, true].map(v => { const b = el('button', 'small', v ? 'ON: TRAFFIC &amp; COMBOS' : 'OFF'); b.id = v ? 'mayOn' : 'mayOff'; b.onclick = () => o.setMayhem(v); if (o.mayhemLocked) b.disabled = !v; return b; });
-  if (o.mayhemLocked) { may[1].textContent = 'ALWAYS ON HERE'; may.shift(); }
+  const may = [false, true].map(v => { const b = el('button', 'small', v ? 'ON: TRAFFIC &amp; COMBOS' : 'OFF'); b.id = v ? 'mayOn' : 'mayOff'; b.onclick = () => o.setMayhem(v); return b; });
   row(may, 'MAYHEM (Z)', wr);
   menu.append(main, more, info, picks, $('#title .acctline')); foot.append($('#title .credit')); panel.append(menu, about, foot);
   if (innerWidth >= 700) panel.insertBefore(about, menu);
@@ -96,7 +95,7 @@ export function buildMenu(o) {
   const nav = makeNav($('#title')), cupNav = makeNav(cupEl), pauseNav = makeNav($('#pause'));
   return {
     nav, cupNav, pauseNav, resumeBtn: on, quitBtn: qu,
-    mayhem(v) { $('#mayOn').classList.toggle('on', v); $('#mayOff')?.classList.toggle('on', !v); },
+    mayhem(v) { $('#mayOn').classList.toggle('on', v); $('#mayOff').classList.toggle('on', !v); },
     canRestart(v) { re.style.display = v ? '' : 'none'; },
     info(html) { info.innerHTML = html; }, cupLabel(t) { cup.textContent = t + ' (P)'; },
     // the cup's one screen, whichever stage it's at: signing on, between rounds, or the prizegiving

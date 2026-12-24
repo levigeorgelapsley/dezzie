@@ -447,11 +447,11 @@ const THEMES = {
     urban: true, sea: true,
   },
 };
-// Mamore Gap: the experimental map. `exp` switches on the new mechanics (traffic, near misses, slipstream, combos), here only.
+// Mamore Gap: the experimental map. `exp`: a short lap with checkpoints (`gates`), no online races and no quid. (Mayhem is a choice here as anywhere.)
 THEMES.mamore = Object.assign({}, THEMES.donegal, {
-  id: 'mamore', title: 'Dezzie\'s Mamore Gap Mayhem', h1: 'DEZZIE\'S MAMORE GAP MAYHEM', h2: 'INISHOWEN · EXPERIMENTAL: TRAFFIC, NEAR MISSES, SLIPSTREAMS',
-  blurb: 'Two laps up towards the Gap of Mamore and back down to Lough Swilly by a road the council never built. The road isn\'t closed. '
-    + 'Brush past traffic, tuck in behind the others and launch sheep to fill the Pension Boost. Do it without a crash and the combo climbs. Crash and it\'s gone. Go through every checkpoint: miss one and you\'re put back.',
+  id: 'mamore', title: 'Dezzie\'s Mamore Gap Mayhem', h1: 'DEZZIE\'S MAMORE GAP MAYHEM', h2: 'INISHOWEN · EXPERIMENTAL: HAIRPINS, CHECKPOINTS, NO RUN-OFF',
+  blurb: 'Two laps up towards the Gap of Mamore and back down to Lough Swilly by a road the council never built. '
+    + 'It\'s steep, it\'s narrow and the sheep have right of way. Go through every checkpoint: miss one and you\'re put back. Too quiet for ye? Turn on the MAYHEM and the road isn\'t closed any more.',
   exp: true, gates: [0, 75, 150, 255, 375, 450, 530, 612, 713, 805, 901, 1000], mountain: true, vex: 1, shelf: 30, blend: 190, sheepRoad: 0.5,
   villages: [
     { name: 'THE GAP', ga: 'BEARNAS MHÁM MÓR', at: 'THEGAP_M', r: 120, tag: 'Mind yer clutch' },
@@ -991,9 +991,9 @@ let traffic = [];   // other people's cars, just going about their day (only wit
 // what's being played: 'race' (one player, split screen, online), 'tt' (time trial) or 'cup' (a round of the Pension Cup)
 let MODE = 'race', TRIAL = null, WIND = null;
 const CUP = makeCup({ ids: MAP_IDS, THEMES });
-// the mechanics that started on Mamore Gap (traffic, near misses, slipstream, combos): always on there, anywhere else with MAYHEM
-// picked on the title screen. (THEME.exp is the map itself: its checkpoints, its menus, no online.) Settled at the start of each race.
-let MAYHEM = recall('dezzie.mayhem') === '1', EXP = !!THEME.exp;
+// the mechanics that started on Mamore Gap (traffic, near misses, slipstream, combos): on any map, for one player or two, with MAYHEM
+// picked on the title screen. (THEME.exp is something else, the map itself: its checkpoints, no online, no quid.) Settled at the start of each race.
+let MAYHEM = recall('dezzie.mayhem') === '1', EXP = false;
 let cars, player, peds, sheep, cows, bales, potholes, particles, texts, skids;
 let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0, now = 0;
 // what a best lap and its ghost are kept under: the weather, and the vehicle if it isn't the map's usual one (a bike's lap is no use to a Polo)
@@ -1086,7 +1086,7 @@ function newRace() {
   try { newRace0(); } finally { Math.random = mathRandom; }
 }
 function newRace0() {
-  EXP = !NET.on && (THEME.exp ? MODE !== 'tt' : MAYHEM && MODE === 'race'); LAPS = MODE === 'tt' ? Infinity : 2;
+  EXP = !NET.on && MAYHEM && MODE === 'race'; LAPS = MODE === 'tt' ? Infinity : 2;
   cars = [
     // speeds are game units/s (the road is 7.5 units to the metre); accel is set so 0 to top speed takes the same time as ever
     ...THEME.ai.map(o => makeCar(Object.assign({}, o, CAR_SIZE[o.type]))),
@@ -1132,13 +1132,13 @@ function newRace0() {
   }
   if (MODE === 'tt') cows = [];   // (a cow in the road is nobody's fault, but it's not a fair lap either)
   bales = [];
-  const nb = THEME.exp ? 12 : EXP ? 18 : 26;   // (a shorter lap, with traffic to mind as well)
+  const few = EXP || MODE === 'tt', nb = THEME.exp ? few ? 12 : 17 : EXP ? 18 : 26;   // (fewer on a shorter lap, and with traffic to mind as well; the short laps' time trials keep the ones they've always had)
   for (let k = 0; k < nb; k++) {
     const i = offCorner(Math.floor(N * (0.05 + k * 0.036 * 26 / nb)) % N), q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70) * (q.hw / ROAD_HALF);
     bales.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, alive: true, a: q.a });
   }
   potholes = [];
-  for (let k = 0; k < (THEME.exp ? 11 : EXP ? 16 : 22); k++) {
+  for (let k = 0; k < (THEME.exp ? few ? 11 : 15 : EXP ? 16 : 22); k++) {
     let i; do { i = Math.floor(Math.random() * N); } while (i < 40 || i > N - 20);
     i = offCorner(i); if (T[i].sand) continue;   // (none on Inishyock's strand)
     const q = T[i], lat = rand(-65, 65) * (q.hw / ROAD_HALF);
@@ -1667,7 +1667,7 @@ function setMap(id) {
 }
 // the weather is settled as the page loads too. (?cond= in the address wins over the one remembered, so it goes when another is picked)
 function setCond(id) { if (id === COND.id || state !== 'title') return; remember('dezzie.cond', id); keepSel(); location.href = pageURL({ cond: null }); }
-function setMayhem(v) { if (THEME.exp) return; MAYHEM = v; remember('dezzie.mayhem', v ? '1' : '0'); MENU.mayhem(v); showModeInfo(); }
+function setMayhem(v) { MAYHEM = v; remember('dezzie.mayhem', v ? '1' : '0'); MENU.mayhem(v); showModeInfo(); }
 document.getElementById('mapDL').onclick = () => setMap('donegal');
 document.getElementById('mapCT').onclick = () => setMap('capetown');
 document.getElementById('mapMG').onclick = () => setMap('mamore');
@@ -1753,7 +1753,7 @@ function renderAcct() {
 // at the finish: tell the server (it pays out), and show what was earned
 function reportResult(st) {
   const box = gid('finQuid'), me = player;
-  if (THEME.exp) { box.textContent = 'No quid on the experimental map (yet).'; return; }
+  if (THEME.exp) { box.textContent = 'No quid for this road (yet): the garage only pays out on Donegal and Cape Town.'; return; }
   if (humans.some(h => h.veh)) { box.textContent = 'No quid for that one: the garage only pays out when everybody\'s in the usual motors.'; return; }   // (its limits on what's believable are set by those)
   if (EXP) { box.textContent = 'No quid with MAYHEM on. The insurance took it.'; return; }
   if (MODE === 'cup' && CUP.data?.diff === 'easy') { box.textContent = 'No quid in the EASY cup. The glory will have to do.'; return; }
@@ -1808,15 +1808,15 @@ document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 // and TIME TRIAL and the PENSION CUP (state 'cup': its own screen) are one player only
 const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP', inishyock: 'INISHYOCK' };
 const placeName = id => PLACES[id] || (THEMES[id].title || id).replace(/^.*?[:·–-] */, '').toUpperCase();
-const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, mayhemLocked: !!THEME.exp, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
+const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
   resume: () => { if (paused) onPress('p'); }, restart: () => { if (!paused || MODE === 'cup') return; unpause(); startRace(TWO); }, quit: () => quitRace() });
-MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
+MENU.mayhem(MAYHEM); setTitleSel(); showModeInfo();
 function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
 // the line under the big buttons: what's in store with the options as they are
 function showModeInfo() {
   const t = bestLap(MAP_ID, trialKey(), N), n = CUP.next();
   MENU.info([COND.id !== 'evening' && `<b>${condName(COND)}</b>: ${{ rain: 'slippery out there, brake early', night: 'mind what\'s beyond the headlights', storm: 'slippery, dark, and the wind shoves the car about' }[COND.id]}`,
-    MAYHEM && !THEME.exp && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && `Your best lap here: <b>${fmt2(t)}</b>`].filter(Boolean).join(' · ')
+    MAYHEM && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && `Your best lap here: <b>${fmt2(t)}</b>`].filter(Boolean).join(' · ')
     || 'One race, one lap at a time, or the whole cup. Pick your road and your weather.');
   MENU.cupLabel(n && CUP.data.res.length ? `PENSION CUP: ROUND ${CUP.data.res.length + 1}` : 'PENSION CUP');
 }
@@ -2250,7 +2250,10 @@ function aiInput(c) {
   const look = HWV ? 3 + Math.floor(Math.abs(c.speed) / 90) : 5 + Math.floor(Math.abs(c.speed) / 80);   // (Donegal's corners are tight: look less far, so as not to cut them)
   const tp = T[(c.idx + look) % N];
   const jam = EXP ? aiTraffic(c) : Infinity;   // (steers c.lane round the traffic; the speed to hold if it's boxed in)
-  if (!EXP) c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF) - c.lane) * 0.01;
+  if (!EXP) {
+    const want = (ISLE ? ISLE.aiLane(c) : null) ?? Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF);   // (on Inishyock's strand: wherever the sand is firm)
+    c.lane += ISLE ? clamp(want - c.lane, -2.2, 2.2) : (want - c.lane) * 0.01;
+  }
   let desired = Math.atan2(tp.y + tp.ny * c.lane - c.y, tp.x + tp.nx * c.lane - c.x);
   if (c.wobble > 0) desired += Math.sin(now * 0.02) * 0.6;
   const diff = wrapA(desired - c.angle);
@@ -2280,7 +2283,7 @@ function updateCar(c, inp, dt) {
   const surf = ISLE ? ISLE.surface(c) : null;   // (Inishyock: sand, shallow water, thin air)
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 10; c.gas = !!inp.up || (!!inp.down && c.speed < 5); c.offRoad = !onRoad;   // (for the sound)
-  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (EXP && c.player ? 0.012 : 0.035) * (c.fill || 1) * dt);   // (experimental map: boost is mostly earned)
+  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (EXP && c.player ? 0.012 : 0.035) * (c.fill || 1) * dt);   // (mayhem: boost is mostly earned)
   if (c.turbo > 0) c.turbo -= dt;
   if (c.player) {
     const sliding = inp.hand && Math.abs(c.speed) > 190 && Math.abs(inp.steer) > 0.3;
@@ -2567,7 +2570,7 @@ function updateCows(dt) {
   }
 }
 
-// ---------------------------------------------------------------- the experimental mechanics (EXP: Mamore Gap, or MAYHEM anywhere)
+// ---------------------------------------------------------------- the mayhem mechanics (EXP)
 // Traffic keeps left: it's stepped along the lap, not driven, so it can't get lost. dir 1 = the way the race goes, -1 = coming at you.
 const TRAF = { hatch: { len: 62, wid: 32, v: [200, 300] }, bus: { len: 124, wid: 38, v: [170, 210] }, silage: { len: 132, wid: 38, v: [140, 180] } };
 const LANE = 42, HORN = { hatch: 'horn_polo', bus: 'horn_big', silage: 'horn_van' };
@@ -2936,7 +2939,7 @@ function drawHUD(c = player) {
   }
   drawHints(c, padUsed);
 }
-// the combo and its clock, or the slipstream building (experimental map), sitting on (x, y)
+// the combo and its clock, or the slipstream building (mayhem), sitting on (x, y)
 function drawCombo(c, x, y, w) {
   const combo = c.comboT > 0 && c.combo > 0, tow = c.tow > 0.05;
   if (!combo && !tow) return;
