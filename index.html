@@ -373,7 +373,7 @@ const MD = await import(`./maps/${MAP_ID}.js`);
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
 const DGCARS = MAP_ID !== 'capetown' ? await import('./real/cars.js') : null;     // Bridie's Micra
 // Sea Point's own parts of the realistic look (null with ?real=0, which still shows the old cartoon one)
-const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery', 'capetown-buildings', 'palms'].map(n => import(`./real/${n}.js`)))) : null;
+const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery', 'capetown-buildings', 'palms', '../people/capetown'].map(n => import(`./real/${n}.js`)))) : null;
 // the realistic look's own parts (today's maps, not Cape Town in 1975): walls, bales, lights; houses; 3D people, cows and sheep
 const [{ wallBuilder, baleModel, potholeModel, lampInto, tube }, { buildHouses }, { makeCreatures }] = MAP_ID !== 'capetown' || CAPE ? await Promise.all([import('./real/props.js'), import('./real/houses.js'), import('./people/people.js')]) : [{}, {}, {}];
 const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM, ROAD_HW, ROAD_JUNC } = MD;
@@ -4317,7 +4317,7 @@ const cowGeo = (() => {
   m.box(-26, 30, 0, 3, 18, 3, k);
   return m.geo();
 })();
-const BALE = REAL ? baleModel({ THREE, hash }) : null, POT = REAL ? potholeModel({ THREE, hash }) : null;
+const BALE = REAL ? (CAPE ? CAPE.dustbin : baleModel)({ THREE, hash }) : null, POT = REAL ? potholeModel({ THREE, hash }) : null;
 const baleGeo = BALE ? BALE.geo : THEME.sea ? new THREE.CylinderGeometry(11, 10, 26, 14).translate(0, 13, 0) : new THREE.CylinderGeometry(19, 19, 26, 16).translate(0, 13, 0);
 const baleMat = BALE ? BALE.mat : THEME.sea ? new THREE.MeshStandardMaterial({ color: '#a9b0b6', metalness: 0.6, roughness: 0.45 }) : stdM({ color: '#e3c766' });
 const potInst = new THREE.InstancedMesh(POT ? POT.geo : new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), stdM({ ...(POT ? { map: POT.tex, alphaTest: 0.5 } : { color: '#26221f' }), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 80);
@@ -4331,7 +4331,7 @@ const skidMesh = new THREE.Mesh(skidGeo, new THREE.MeshBasicMaterial({ color: '#
 skidMesh.renderOrder = -3; skidMesh.frustumCulled = false; scene.add(skidMesh);
 
 // Donegal: 3D people, cows and sheep (?people=0 puts the old drawings back). Cape Town keeps its sprites, gulls and penguins.
-const CREAT = !THEME.sea && !/[?&]people=0/.test(location.search) ? makeCreatures({ THREE, hash, groundH, sunDir: SUN_DIR, anisotropy: Math.min(4, ANISO) }) : null;
+const CREAT = (!THEME.sea || CAPE) && !/[?&]people=0/.test(location.search) ? makeCreatures({ THREE, hash, groundH, sunDir: SUN_DIR, anisotropy: Math.min(4, ANISO), crew: CAPE && CAPE.CAPE_CREW }) : null;
 if (CREAT) { scene.add(CREAT.group); sheepBody.visible = sheepDark.visible = false; }
 
 // per-race objects, rebuilt by newRace()

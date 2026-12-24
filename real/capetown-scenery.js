@@ -289,3 +289,27 @@ export function groundTint({ THREE, hN, groundH, roadEdge }) {
     if (h < 46 && roadEdge(x, z) > 60) c.lerp(C[5], ss(46, 12, h)); return c;
   };
 }
+
+// ---------------------------------------------------------------- the dustbins (Cape Town's bales): galvanised, ribbed, with a domed lid
+// and two bail handles, dented by every bakkie in Sea Point
+export function dustbin({ THREE, hash }) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#a4abaf'; x.fillRect(0, 0, 256, 128);
+  // the spangle of hot-dipped zinc, then rust along the bottom, scrapes, and where things have run down the side
+  for (let k = 0; k < 900; k++) { const v = 130 + hash(k, 1) * 90; x.fillStyle = `rgba(${v},${v + 5},${v + 9},.35)`; x.save(); x.translate(hash(k, 2) * 256, hash(k, 3) * 128); x.rotate(hash(k, 4) * 3); x.fillRect(-4, -2.5, 4 + hash(k, 5) * 8, 5); x.restore(); }
+  for (let k = 0; k < 120; k++) { x.fillStyle = `rgba(120,66,32,${0.1 + hash(k, 6) * 0.3})`; const X = hash(k, 7) * 256, h = 3 + hash(k, 8) * 14; x.fillRect(X, 128 - h, 2 + hash(k, 9) * 7, h); }
+  for (let k = 0; k < 26; k++) { x.fillStyle = `rgba(60,55,45,${0.08 + hash(k, 10) * 0.14})`; x.fillRect(hash(k, 11) * 256, 30, 2 + hash(k, 12) * 3, 30 + hash(k, 13) * 60); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const P = [], N = [], U = [], C = [], I = [], S = 40;
+  const lathe = (pts, rib, sh = 1) => { const b0 = P.length / 3; pts.forEach(([r, y, k = 1, s = 1], j) => { const a0 = pts[Math.max(0, j - 1)], a1 = pts[Math.min(pts.length - 1, j + 1)], dy = a1[1] - a0[1], dr = a1[0] - a0[0], l = Math.hypot(dy, dr) || 1;
+    for (let i = 0; i <= S; i++) { const a = i / S * Math.PI * 2, w = rib * k * (i & 1 ? -1 : 1), q = r + w, d = 1 + 0.035 * Math.sin(a * 2 + 1) * Math.sin(y * 0.2); P.push(Math.cos(a) * q * d, y, Math.sin(a) * q * d); N.push(Math.cos(a) * dy / l, -dr / l + 0.001, Math.sin(a) * dy / l); U.push(i / S * 2, Math.min(0.99, y / 27)); const v = s * sh * (rib && k ? (i & 1 ? 0.72 : 1.05) : 1); C.push(v, v, v); } });
+    for (let j = 0; j + 1 < pts.length; j++) for (let i = 0; i < S; i++) { const a = b0 + j * (S + 1) + i, b = a + S + 1; I.push(a, b, a + 1, a + 1, b, b + 1); } };
+  lathe([[9.3, 0, 0, 0.6], [9.7, 1.2, 0, 0.8], [9.4, 1.8, 1], [10.6, 18.6, 1], [10.9, 19.2, 0], [11.4, 19.6, 0], [11.4, 20.6, 0]], 0.42);
+  lathe([[11.9, 19.4, 0, 0.55], [12, 20.6, 0], [11.4, 21.6, 0], [8, 23.6, 0], [4, 24.7, 0], [0.01, 25, 0]], 0);
+  const rod = (pts, r) => { const b0 = P.length / 3; pts.forEach((p, j) => { const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], d = b.map((v, k) => v - a[k]), l = Math.hypot(...d), e = d.map(v => v / l), u = Math.abs(e[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0], s = [e[1] * u[2] - e[2] * u[1], e[2] * u[0] - e[0] * u[2], e[0] * u[1] - e[1] * u[0]], w = [s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0]];
+    for (let k = 0; k <= 5; k++) { const q = k / 5 * 6.2832, n = [0, 1, 2].map(m => s[m] * Math.cos(q) + w[m] * Math.sin(q)); P.push(...p.map((v, m) => v + n[m] * r)); N.push(...n); U.push(0.1, 0.8); C.push(0.8, 0.8, 0.8); } });
+    for (let j = 0; j + 1 < pts.length; j++) for (let k = 0; k < 5; k++) { const a = b0 + j * 6 + k, b = a + 6; I.push(a, a + 1, b, a + 1, b + 1, b); } };
+  rod([[-3, 24.2, 0], [-2.6, 26.6, 0], [2.6, 26.6, 0], [3, 24.2, 0]], 0.7);
+  for (const s of [-1, 1]) rod([[-3.2, 15.8, s * 9.8], [-3, 12.6, s * 11.6], [3, 12.6, s * 11.6], [3.2, 15.8, s * 9.8]], 0.6);
+  const geo = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n); geo.setAttribute('position', f(P, 3)); geo.setAttribute('normal', f(N, 3)); geo.setAttribute('uv', f(U, 2)); geo.setAttribute('color', f(C, 3)); geo.setIndex(I);
+  return { geo, mat: new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }) };
+}
