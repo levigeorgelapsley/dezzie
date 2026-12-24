@@ -227,9 +227,14 @@ function heart(b, c, r, ry, shade, rnd) {
 }
 
 // The trees, for a tree of radius 1 standing at the origin. Each returns a Batch.
-function growTree(sp, hash) {
+// (cape: Cape Town's own shapes in the pine's and the hawthorn's places: flat-topped stone pines, and milkwoods bent by the south-easter)
+const CAPE_CFG = {
+  pine: { bark: R.barkPine, leaf: R.pine, trunk: 0.15, bole: 3.0, lobes: 14, c: [0.1, 4.0, 0], ax: [1.5, 0.42], lr: [0.42, 0.72], sq: 0.52, cards: 7, size: 1.04, heart: 0.62, fill: 12, tint: 1.02 },
+  hawthorn: { bark: R.barkGrey, leaf: R.hawthorn, trunk: 0.17, bole: 0.5, lobes: 11, c: [0.75, 1.5, 0.3], ax: [1.12, 0.46], lr: [0.42, 0.78], sq: 0.74, cards: 6, size: 0.92, heart: 0.72, fill: 9, tint: 0.86 },
+};
+function growTree(sp, hash, cape) {
   const b = new Batch(), rs = SPECIES.indexOf(sp) + 1; let n = 0; const rnd = () => hash(rs * 5167 + 3, n++), pm = a => (rnd() - 0.5) * 2 * a;
-  const CFG = {
+  const CFG = cape && CAPE_CFG[sp] || {
     sycamore: { bark: R.barkGrey, leaf: R.sycamore, trunk: 0.2, bole: 1.25, lobes: 11, c: [0, 2.95, 0], ax: [0.95, 1.2], lr: [0.45, 0.95], sq: 0.86, cards: 6, size: 1.22, heart: 0.66, fill: 16, tint: 1 },
     ash: { bark: R.barkGrey, leaf: R.ash, trunk: 0.17, bole: 1.75, lobes: 11, c: [0, 3.55, 0], ax: [1, 1.5], lr: [0.36, 0.74], sq: 0.8, cards: 6, size: 1.16, heart: 0.5, fill: 14, tint: 0.95 },
     hawthorn: { bark: R.barkGrey, leaf: R.hawthorn, trunk: 0.15, bole: 0.62, lobes: 9, c: [0.22, 1.72, 0.08], ax: [0.88, 0.52], lr: [0.36, 0.72], sq: 0.8, cards: 6, size: 0.98, heart: 0.66, fill: 10, tint: 0.95 },
@@ -282,7 +287,7 @@ function growTree(sp, hash) {
 }
 
 // ------------------------------------------------------------------------------------------------ all of it together
-export function createFoliage({ THREE, renderer, scene, trees = [], hedges = [], verge = [], bushes = [], groundH, hash, anisotropy = 4, msaa = renderer.getContext().getContextAttributes().antialias }) {
+export function createFoliage({ THREE, renderer, scene, trees = [], hedges = [], verge = [], bushes = [], groundH, hash, cape = false, anisotropy = 4, msaa = renderer.getContext().getContextAttributes().antialias }) {
   const t0 = performance.now(), group = new THREE.Group(); group.name = 'foliage'; scene.add(group);
   const img = paintSheet(hash);
   const mkTex = (im, levels) => { const m = buildMips(im, levels), t = new THREE.DataTexture(m[0].data, SHEET, SHEET, THREE.RGBAFormat); t.mipmaps = m; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = levels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = anisotropy; t.needsUpdate = true; return t; };
@@ -315,7 +320,7 @@ export function createFoliage({ THREE, renderer, scene, trees = [], hedges = [],
   };
 
   // ---- the near trees' shapes, and pictures of them for far away
-  const shapes = SPECIES.map(s => growTree(s, hash)), geos = shapes.map(b => b.geo(THREE)), box = shapes.map(b => { let w = 0; for (let k = 0; k < b.p.length; k += 3) w = Math.max(w, Math.abs(b.p[k])); return { w, h: b.h + 0.06 }; });
+  const shapes = SPECIES.map(s => growTree(s, hash, cape)), geos = shapes.map(b => b.geo(THREE)), box = shapes.map(b => { let w = 0; for (let k = 0; k < b.p.length; k += 3) w = Math.max(w, Math.abs(b.p[k])); return { w, h: b.h + 0.06 }; });
   let tex = mkTex(img, 1);
   {
     const K = 3, rw = 128 * K, rh = 256 * K, rt = new THREE.WebGLRenderTarget(rw, rh), px = new Uint8Array(rw * rh * 4), sc = new THREE.Scene();
@@ -351,7 +356,7 @@ export function createFoliage({ THREE, renderer, scene, trees = [], hedges = [],
     const n = list.reduce((c, t) => c + (t.sp === k), 0), im = dyn(new THREE.InstancedMesh(geos[k], tm, Math.max(1, n))); im.castShadow = im.receiveShadow = true; im.name = 'trees-' + s; return im;
   });
   // far: the corners are cut off (nothing there on any tree), a bit less to fill
-  const fb = new Batch(), fv = (x, y) => fb.v([x, y, 0], [0, 0, 1], uvOf(R.far0, 0.5 + x / 2, 1 - y, 0.5), 1); { const id = [fv(-0.62, 0), fv(0.62, 0), fv(1, 0.2), fv(1, 0.72), fv(0.42, 1), fv(-0.42, 1), fv(-1, 0.72), fv(-1, 0.2)]; for (let k = 1; k < 7; k++) fb.i.push(id[0], id[k], id[k + 1]); }
+  const fb = new Batch(), fv = (x, y) => fb.v([x, y, 0], [0, 0, 1], uvOf(R.far0, 0.5 + x / 2, 1 - y, 0.5), 1); { const e = cape ? 0.92 : 0.72, f = cape ? 0.7 : 0.42, id = [fv(-0.62, 0), fv(0.62, 0), fv(1, 0.2), fv(1, e), fv(f, 1), fv(-f, 1), fv(-1, e), fv(-1, 0.2)]; for (let k = 1; k < 7; k++) fb.i.push(id[0], id[k], id[k + 1]); }
   const fg = fb.geo(THREE), cell = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, list.length)), 1); cell.setUsage(THREE.DynamicDrawUsage); fg.setAttribute('aCell', cell);
   const far = dyn(new THREE.InstancedMesh(fg, material(tex, 'far'), Math.max(1, list.length))); far.name = 'trees-far';
 

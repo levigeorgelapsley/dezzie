@@ -373,7 +373,7 @@ const MD = await import(`./maps/${MAP_ID}.js`);
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
 const DGCARS = MAP_ID !== 'capetown' ? await import('./real/cars.js') : null;     // Bridie's Micra
 // Sea Point's own parts of the realistic look (null with ?real=0, which still shows the old cartoon one)
-const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery'].map(n => import(`./real/${n}.js`)))) : null;
+const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery', 'capetown-buildings', 'palms'].map(n => import(`./real/${n}.js`)))) : null;
 // the realistic look's own parts (today's maps, not Cape Town in 1975): walls, bales, lights; houses; 3D people, cows and sheep
 const [{ wallBuilder, baleModel, potholeModel, lampInto, tube }, { buildHouses }, { makeCreatures }] = MAP_ID !== 'capetown' || CAPE ? await Promise.all([import('./real/props.js'), import('./real/houses.js'), import('./people/people.js')]) : [{}, {}, {}];
 const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM, ROAD_HW, ROAD_JUNC } = MD;
@@ -3053,7 +3053,7 @@ function tiledMeshes(m, mat, tile) {
   return [...by.values()].map(t => { const g = t.geo(); g.computeBoundingSphere(); return new THREE.Mesh(g, mat); });
 }
 // 2-player: hide the FAR_CULL tiles a camera can't see through the fog (fog is solid from 4200)
-const FOG_END = THEME.mountain ? 5600 : 4200;
+const FOG_END = THEME.mountain ? 5600 : CAPE ? 7500 : 4200;
 function farCull(cams) {
   for (const o of FAR_CULL) {
     const bs = o.geometry.boundingSphere;
@@ -3723,7 +3723,7 @@ if (CAPE) CAPE.makeShore({ THREE, scene, T, N, shore: SHORE, groundH, hash, tex:
   const m = new Mesher(), win = col('#2b3a4a'), frame = col('#f8f8f8'), doorC = ['#7a1d1d', '#1d3f7a', '#1d6a3a', '#333', '#6a4a2a'];
   const LEVEL = 34, labels = [], realH = [], yards = [];
   for (const b of buildings) {
-    if (REAL && !b.church) {   // the realistic houses: these are built by real/houses.js
+    if (REAL && (!b.church || CAPE)) {   // the realistic houses: these are built by real/houses.js
       const ca = Math.cos(b.a), sa = Math.sin(b.a), [ri] = nearestIdx(b.x, b.y); let rp = T[ri], rd = Math.hypot(rp.x - b.x, rp.y - b.y);
       for (const sr of SIDE) for (const q of sr.pts) { const d = Math.hypot(q.x - b.x, q.y - b.y); if (d < rd) { rd = d; rp = q; } }
       const dx = (rp.x - b.x) * ca + (rp.y - b.y) * sa, dz = -(rp.x - b.x) * sa + (rp.y - b.y) * ca, hx = b.w / 2, hz = b.h / 2;
@@ -3831,7 +3831,12 @@ if (CAPE) CAPE.makeShore({ THREE, scene, T, N, shore: SHORE, groundH, hash, tex:
   if (realH.length) {
     // a neighbourhood at a time, so only the ones in view are drawn (and 2-player skips the ones past the fog)
     const by = new Map(); for (const h of realH) { const k = rgKey(Math.floor(h.b.x / 3000), Math.floor(h.b.y / 3000)); if (!by.has(k)) by.set(k, []); by.get(k).push(h); }
-    for (const list of by.values()) for (const o of buildHouses({ THREE, list, groundH, hash, tex: photo, scene })) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.position.lengthSq()) FAR_CULL.push(o); }
+    if (CAPE) {   // Sea Point's own flats, shops and houses (main: it stands on Main Road, so it has a shop on the ground floor)
+      for (const h of realH) { const [i] = nearestIdx(h.b.x, h.b.y), p = T[i], d = Math.hypot(p.x - h.b.x, p.y - h.b.y), ux = (p.x - h.b.x) / d, uy = (p.y - h.b.y) / d;
+        if ((h.b.levels > 2 || h.b.church || h.b.label) && d - Math.max(h.L, h.D) / 2 < 330) for (let k = 0; k < 3 && ux * h.nx + uy * h.nz < 0.705; k++) { [h.nx, h.nz] = [h.nz, -h.nx]; [h.L, h.D] = [h.D, h.L]; }   // (the big ones turn their best side to the circuit)
+        h.main = i > N * 0.56 && i < N * 0.97 && d - h.D / 2 < 210 && ((p.x - h.b.x) * h.nx + (p.y - h.b.y) * h.nz) > d * 0.7; }
+      var flats = CAPE.buildCapeTown({ THREE, list: realH, hash, tex: photo, scene, sunDir: SUN_DIR.toArray(), nearRoad: b => roadDist(b.x, b.y), FAR_CULL });
+    } else for (const list of by.values()) for (const o of buildHouses({ THREE, list, groundH, hash, tex: photo, scene })) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.position.lengthSq()) FAR_CULL.push(o); }
     addGround(flatGeo(yards), realGround(groundMat('#b5b2a8', -11.5, { map: asphaltTex }), 'tarmac', 90, '#9a9a96', 0.35), -11.5);
   }
   const bm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.9 })); bm.castShadow = bm.receiveShadow = true; scene.add(bm);
@@ -3881,7 +3886,9 @@ if (REAL) {   // the realistic ones: six species, leafy hedges, long grass and w
     }
   }
   const { createFoliage } = await import('./real/foliage.js');
-  foliage = createFoliage({ THREE, renderer, scene, trees, hedges: hedgeSegs, verge, bushes, groundH, hash, anisotropy: Math.min(4, ANISO) });
+  const grown = CAPE ? trees.map((t, i) => ({ ...t, sp: CAPE.capeTree(t, i, hash, groundH(t.x, t.y), SHORE.land(t.x, t.y)) })) : trees;   // (Cape Town: which of them are palms, stone pines, milkwoods)
+  foliage = createFoliage({ THREE, renderer, scene, trees: grown.filter(t => typeof t.sp !== 'string'), hedges: hedgeSegs, verge, bushes, groundH, hash, cape: !!CAPE, anisotropy: Math.min(4, ANISO) });
+  if (CAPE) { const a = foliage, p = CAPE.createPalms({ THREE, renderer, scene, trees: grown.filter(t => typeof t.sp === 'string'), groundH, hash, anisotropy: Math.min(4, ANISO) }); foliage = { ...a, palms: p, update(c, t) { a.update(c, t); p.update(c, t); }, setQuality(q, two) { a.setQuality(q, two); p.setQuality(q, two); }, setFogEnd(v) { a.setFogEnd(v); p.setFogEnd(v); } }; }
   foliage.setFogEnd(FOG_END); foliage.setQuality(QL, TWO);
   if (THEME.mountain) {   // boulders: grey quartzite, sunk into the hill, a few of them together
     const m = new Mesher(), gs = [0, 1, 2, 3].map(k => lumpy(new THREE.IcosahedronGeometry(1, 1), 0.5, 700 + k * 13)), a = new THREE.Vector3(), rc = ['#8d8a84', '#9b9890', '#777672', '#a39d90'].map(col), moss = col('#7d8258');
@@ -4540,7 +4547,7 @@ function render(dt) {
   if (TWO) { renderSplit(dt); return; }
   const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
   updateCamera(dt, v);
-  if (foliage) foliage.update(camera, now / 1000);
+  if (foliage) foliage.update(camera, now / 1000); if (CAPE) flats.update([camera]);
   renderer.render(scene, camera);
   projCam = camera;
   drawView(v);
@@ -4551,7 +4558,7 @@ function renderSplit(dt) {
   const hTop = Math.floor(H / 2), W0 = W, H0 = H;
   VIEWS.forEach((v, k) => Object.assign(v, { car: humans[k], x: 0, y: k ? hTop : 0, w: W, h: k ? H - hTop : hTop }));
   for (const v of VIEWS) updateCamera(dt, v);
-  if (foliage) foliage.update(VIEWS.map(v => v.cam), now / 1000);
+  if (foliage) foliage.update(VIEWS.map(v => v.cam), now / 1000); if (CAPE) flats.update(VIEWS.map(v => v.cam), 0.7);
   // shadows: one pass covering both cars if they're near each other, otherwise a pass per half
   let perView = null;
   if (sun.castShadow) {
@@ -4662,7 +4669,7 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();
