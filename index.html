@@ -233,8 +233,8 @@
           <kbd>,</kbd> "Special delivery!" · <kbd>M</kbd> horn · <kbd>L</kbd> back on the road</div><div class="pad" id="lp2"></div></div>
     </div>
     <div class="blurb" style="font-size:14px"><kbd>P</kbd> pause · <kbd>N</kbd> mute (in two-player <kbd>M</kbd> is Nuala's horn) · <kbd>Tab</kbd> swap the controllers round<br>
-      Controllers: the first one in is P1, the second P2. Press <b>A</b> to join, push left / right to swap sides, up / down to change your vehicle (<b>X</b> to see them all), <b>Start</b> to go, <b>B</b> to go back.</div>
-    <button id="lobbyGo">AWAY YE GO! (Enter<span class="padonly"> / Start</span>)</button> <button id="lobbyBack" class="small">BACK (Esc<span class="padonly"> / B</span>)</button>
+      Controllers: the first one in is P1, the second P2, and each stays with its player from then on. To trade, hold <b>Y</b> for a second. Press <b>A</b> to join, up / down to change your vehicle (<b>X</b> to see them all), <b>Start</b> to go, <b>B</b> to go back.</div>
+    <button id="lobbyGo">AWAY YE GO! (Enter<span class="padonly"> / Start</span>)</button> <button id="lobbySwap" class="small">SWAP CONTROLLERS (Tab<span class="padonly"> / hold Y</span>)</button> <button id="lobbyBack" class="small">BACK (Esc<span class="padonly"> / B</span>)</button>
   </div>
 </div>
 <div id="online" class="overlay hidden">
@@ -1327,11 +1327,16 @@ const PAD_XPAD_RAW = {
   pause: [B(7)], reset: [B(6)], mute: [B(10)], left: [AX(6, 0, -1)], right: [AX(6, 0, 1)], steer: { i: 0, r: 0, s: 1 },
 };
 const PAD_ACTIONS = ['gas', 'brake', 'drift', 'boost', 'horn', 'yock', 'pause', 'reset', 'mute'];
-// one of these per player: pads[0] is P1 (and the only one in 1-player), pads[1] is P2. Pads take the slots in the
-// order they connect; in 2-player they can swap round on the "who's driving" screen.
-const mkPad = slot => ({ slot, id: null, idx: -1, map: null, prev: {}, used: false, up: 0, down: 0, steer: 0, hand: false, boost: false, seen: {}, ax0ok: false, nav: 0, joined: false });
-const pads = [mkPad(0), mkPad(1)], pad = pads[0];
+// one of these per player: pads[0] is P1, pads[1] is P2 (in 1-player either drives). New pads take the slots in the order they
+// connect and then keep them (see seatPads); only swapPads, on the "who's driving" screen, changes who has which.
+const mkPad = slot => ({ slot, id: null, idx: -1, map: null, prev: {}, used: false, up: 0, down: 0, steer: 0, hand: false, boost: false, seen: {}, ax0ok: false, nav: 0, navV: 0, scr: null, rep: null, pickPrev: null, swapT: 0, joined: false });
+const pads = [mkPad(0), mkPad(1)], pad = pads[0]; let lastPad = pad;   // (lastPad: the one touched last)
 const padOrder = new Map(); let padSeq = 0;   // gamepad index -> when we first heard of it
+// whose controller is whose, remembered through sleeping, reloads and restarts: { id, idx } per player, or null. (Two of the same model
+// have the same id, so the index counts too: a pad keeps that for as long as it's connected, reloads included.) lost: it dropped out since the page loaded
+const padOwners = (() => { let o = null; try { o = JSON.parse(localStorage.getItem('dezzie.padOwners')); } catch (_) {} return [0, 1].map(k => o && o[k] && typeof o[k].id === 'string' ? { id: o[k].id, idx: o[k].idx } : null); })();
+function savePadOwners() { try { localStorage.setItem('dezzie.padOwners', JSON.stringify(padOwners.map(o => o && { id: o.id, idx: o.idx }))); } catch (_) {} }
+const strayHeld = new Map(); let swapAsked = false;   // pads without a player: index -> was a button down last time; and a swap to do once both pads are read
 const P2N = MAP_ID === 'capetown' ? 'Kobus' : 'Nuala';   // (WHO isn't built yet here: the P2 name per map)
 const SLOT_NAME = ['Dezzie', P2N];
 let toastT = 0;
@@ -1382,29 +1387,31 @@ document.getElementById('padLayoutBtn').addEventListener('click', e => { e.stopP
 function padConnected(P, g) {
   if (P.id !== null) return;
   P.id = g.id; P.idx = g.index; P.map = padMapFor(g); P.seen = {}; P.joined = false; P.nav = 0;
+  padOwners[P.slot] = { id: g.id, idx: g.index }; savePadOwners();
   P.ax0ok = g.axes.length > 0 && Math.abs(g.axes[0]) < 0.3;
   P.prev = {}; const st = padRead(g, P); for (const k of PAD_ACTIONS) P.prev[k] = st[k] > 0.5;   // held buttons don't fire on connect
   document.body.classList.add('pad'); updatePadHelp();
   if (/nintendo|switch|pro controller|057e/i.test(g.id) && !padLayout) { padLayout = 'nintendo'; for (const Q of pads) { const h = padOf(Q); if (h) Q.map = padMapFor(h); } updatePadHelp(); }
   // controllers report their buttons in all sorts of orders, so the first time we see one, ask for each control
   if (!localStorage.getItem(padKey(g))) startPadSetup(P, g);
-  else toast(P.slot === 0 && pads[1].id === null ? 'Controller connected → P1 (your buttons)' : `Controller ${P.slot + 1} → P${P.slot + 1} (${SLOT_NAME[P.slot]})`);
+  else toast(pads[1 - P.slot].id === null && state !== 'lobby' && !TWO ? `Controller connected → P${P.slot + 1}${P.slot ? ' in two-player' : ''} (your buttons)` : `Controller ${g.index + 1} → P${P.slot + 1} (${SLOT_NAME[P.slot]})`);
 }
 function padDisconnected(P) {
   if (P.id === null) return;
-  const slot = P.slot; Object.assign(P, mkPad(slot));
+  const slot = P.slot; Object.assign(P, mkPad(slot));   // (its place is kept for it: padOwners)
+  if (padOwners[slot]) padOwners[slot].lost = true;
   if (padSetup && padSetup.P === P) endPadSetup(false);
   if (pads.every(Q => Q.id === null)) document.body.classList.remove('pad');
   toast(pads[1 - slot].id === null && slot === 0 ? 'Controller disconnected' : `P${slot + 1} controller disconnected`);
-  if ((state === 'race' || state === 'countdown') && !paused && (slot === 0 || TWO)) onPress('p');
+  if ((state === 'race' || state === 'countdown') && !paused && (TWO || P === lastPad)) onPress('p');
   updatePadHelp();
 }
 addEventListener('gamepadconnected', e => { if (!padOrder.has(e.gamepad.index)) padOrder.set(e.gamepad.index, padSeq++); });
 addEventListener('gamepaddisconnected', e => { const P = pads.find(P => P.id !== null && P.idx === e.gamepad.index); if (P) padDisconnected(P); padOrder.delete(e.gamepad.index); });
-// rumble goes to whoever's car it is (in 1-player, Dezzie's pad)
+// rumble goes to whoever's car it is (in 1-player, the pad in use)
 function rumble(ms, c) {
   if (c && c.remote) return;
-  const P = c && c.player && TWO ? pads[c.pi] : pad;
+  const P = c && c.player && TWO ? pads[c.pi] : lastPad.id !== null ? lastPad : pads[1 - lastPad.slot];
   if (P.id === null) return;
   const g = padOf(P), va = g && g.vibrationActuator;
   if (va && va.playEffect) try {
@@ -1446,20 +1453,35 @@ function padRead(g, P = pad) {
   out.steer = clamp(sx + (out.right > 0.5 ? 1 : 0) - (out.left > 0.5 ? 1 : 0), -1, 1);
   return out;
 }
+// find players for the controllers that haven't one. A player's own controller always gets its old place back; a strange one takes a
+// place that's nobody's, or, by pressing a button when it's needed, the place of one that isn't there
+function seatPads(list) {
+  const down = g => g.buttons.some(b => b.pressed || b.value > 0.5);
+  let free = list.filter(g => !pads.some(P => P.id !== null && P.idx === g.index));
+  const pressed = new Set(free.filter(g => down(g) && !strayHeld.get(g.index)));
+  const fresh = new Set(free.filter(g => !strayHeld.has(g.index)));
+  strayHeld.clear(); for (const g of free) strayHeld.set(g.index, down(g));
+  if (!free.length || pads.every(P => P.id !== null)) return;
+  // whoever's pressing goes first, then the order they connected (a standard-mapped one first if they came together)
+  for (const g of free) if (!padOrder.has(g.index)) padOrder.set(g.index, padSeq++);
+  free.sort((a, b) => (pressed.has(b) - pressed.has(a)) || (padOrder.get(a.index) - padOrder.get(b.index)) || ((b.mapping === 'standard') - (a.mapping === 'standard')));
+  const seat = fits => { for (const P of pads) { const g = P.id === null && free.find(g => fits(g, padOwners[P.slot])); if (g) { free = free.filter(h => h !== g); padConnected(P, g); } } };
+  seat((g, o) => o && g.id === o.id && g.index === o.idx);
+  // the same model, just turned up under another index. A pad gets the lowest index going, so a higher one while the old one's empty is a mate's pad of
+  // the same make, not this one moved (unless this one was seen to drop out)
+  seat((g, o) => o && fresh.has(g) && g.id === o.id && (o.lost || g.index < o.idx || list.some(h => h.index === o.idx)));
+  seat((g, o) => !o);
+  const claims = g => pressed.has(g) && (state === 'lobby' || TWO || pads.every(P => P.id === null));
+  seat((g, o) => claims(g) && g.id === o.id); seat(claims);
+}
 function pollPad() {
   const list = padList().filter(g => g.connected !== false);
-  for (const P of pads) if (P.id !== null && !list.some(g => g.index === P.idx)) padDisconnected(P);
-  // new pads take the free slots in the order they connected (a standard-mapped one first if they came together)
-  const free = list.filter(g => !pads.some(P => P.id !== null && P.idx === g.index));
-  if (free.length && pads.some(P => P.id === null)) {
-    for (const g of free) if (!padOrder.has(g.index)) padOrder.set(g.index, padSeq++);
-    free.sort((a, b) => (padOrder.get(a.index) - padOrder.get(b.index)) || ((b.mapping === 'standard') - (a.mapping === 'standard')));
-    for (const g of free) { const P = pads.find(P => P.id === null); if (!P) break; if (!pads.some(Q => Q.idx === g.index)) padConnected(P, g); }
-  }
+  for (const P of pads) if (P.id !== null && !list.some(g => g.index === P.idx && g.id === P.id)) padDisconnected(P);
+  seatPads(list);
   for (const P of pads) {
     if (P.id === null) continue;
     const g = list.find(g => g.index === P.idx); if (!g) continue;
-    if (padSetup) { if (padSetup.P === P) padSetupStep(g); continue; }
+    if (padSetup) { P.swapT = 0; if (padSetup.P === P) padSetupStep(g); continue; }
     if (padPick) {   // whichever face button they accelerate with tells us the layout
       const p = g.buttons.map(b => b.pressed);
       if (!P.pickPrev) { P.pickPrev = p; continue; }   // (the press that opened the question isn't the answer)
@@ -1468,6 +1490,7 @@ function pollPad() {
     }
     padStep(P, g);
   }
+  if (swapAsked) { swapAsked = false; if (state === 'lobby') swapPads(); }
 }
 // ---- the menus with a controller: stick or D-pad about the buttons, gas presses, brake goes back. The garage and the online screen
 // only show which button is picked once a controller is being used on them.
@@ -1500,7 +1523,8 @@ function padStep(P, g) {
   const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
   const vert = padVert(g, hatIdx), updown = vert && vert !== P.navV ? vert : 0; P.navV = vert;
   if ((any || (updown && state !== 'race' && state !== 'countdown')) && !P.used) { P.used = true; disableTouch(); }
-  if (any || vert) padT = performance.now();
+  if (any || vert) { padT = performance.now(); lastPad = P; }
+  if (state !== 'lobby' || !now1.yock) P.swapT = 0;
   // held over: keeps going after a moment. (Coming onto a screen with it already held doesn't count, or a race's steering would run about the menu)
   const scr = OSK.on ? 'osk' : paused ? 'pause' : state, side = st.steer > 0.6 ? 1 : st.steer < -0.6 ? -1 : 0;
   if (scr !== P.scr) { P.scr = scr; P.rep = { x: { d: side, t: Infinity }, y: { d: vert, t: Infinity } }; }
@@ -1529,7 +1553,9 @@ function padStep(P, g) {
     else if (hit('brake')) { if (P.joined) { P.joined = false; updateLobby(); } else closeLobby(); }
     else if (hit('reset')) startPadSetup(P);
     else if (dy) PICK.lobbyKey(P.slot ? dy > 0 ? 'arrowright' : 'arrowleft' : dy > 0 ? 'd' : 'a');
-    else if (flick && (flick > 0) === (P.slot === 0)) swapPads();
+    // held down for a second: trade controllers (a flick of the stick used to, and did it by accident)
+    if (hit('yock')) { P.swapT = performance.now(); toast(`Keep holding ${padName('yock')} to swap the controllers`, 1000); }
+    else if (P.swapT && performance.now() - P.swapT > 900) { P.swapT = 0; swapAsked = true; }
   } else if (state === 'online') {
     if (padSetup) { /* nothing */ }
     else if (hit('pause')) netEnter();
@@ -1550,11 +1576,13 @@ function padStep(P, g) {
   if (hit('mute')) toggleMute();
   P.prev = now1;
 }
-// swap the two controllers between P1 and P2 (on the "who's driving" screen)
+// swap the two controllers between P1 and P2 (on the "who's driving" screen), for good. One that's asleep swaps places too
 function swapPads() {
+  if (padSetup) return; if (pads.every(P => P.id === null)) { toast('No controllers to swap: press a button on one'); return; }
   const a = Object.assign({}, pads[0]); Object.assign(pads[0], pads[1], { slot: 0 }); Object.assign(pads[1], a, { slot: 1 });
+  padOwners.reverse(); savePadOwners(); lastPad = pads[1 - lastPad.slot]; for (const P of pads) P.swapT = 0;
   sfx('tick'); updateLobby(); updatePadHelp();
-  if (pads[0].id !== null || pads[1].id !== null) toast(pads.map((P, k) => `P${k + 1}: ${P.id === null ? 'keyboard' : 'controller ' + (padOrder.get(P.idx) + 1)}`).join(' · '));
+  toast(pads.map((P, k) => `P${k + 1}: ${P.id === null ? 'keyboard' : 'controller ' + (P.idx + 1)}`).join(' · '));
 }
 // ---- controller set-up: press each control when asked (one pad at a time; a second one waits its turn)
 const SETUP_STEPS = [
@@ -1865,7 +1893,7 @@ function updateLobby() {
   pads.forEach((P, k) => {
     const el = document.getElementById('lp' + (k + 1)), g = padOf(P);
     el.className = 'pad' + (g ? P.joined ? ' in' : ' on' : '');
-    el.innerHTML = g ? `🎮 Controller ${padOrder.has(P.idx) ? padOrder.get(P.idx) + 1 : ''}: ${g.id.replace(/\(.*?\)/g, '').trim().slice(0, 40) || 'gamepad'}${P.joined ? ' · IN! (A again to go)' : ' · press A to join'}`
+    el.innerHTML = g ? `🎮 Controller ${P.idx + 1}: ${g.id.replace(/\(.*?\)/g, '').trim().slice(0, 40) || 'gamepad'}${P.joined ? ' · IN! (A again to go)' : ' · press A to join'}`
       + ` <button class="small" data-setup="${k}">SET UP BUTTONS</button>` : 'No controller: keyboard (or press a button on a controller)';
   });
   document.querySelectorAll('#lobby [data-setup]').forEach(b => b.onclick = e => { e.stopPropagation(); initAudio(); startPadSetup(pads[+b.dataset.setup]); });
@@ -1876,6 +1904,7 @@ function toggleMute() {
 }
 document.getElementById('twoBtn').onclick = () => { initAudio(); openLobby(); };
 document.getElementById('lobbyGo').onclick = () => { initAudio(); startRace(true); };
+document.getElementById('lobbySwap').onclick = e => { e.currentTarget.blur(); swapPads(); };
 document.getElementById('lobbyBack').onclick = () => closeLobby();
 document.getElementById('menuBtn').onclick = () => goTitle();
 function onPress(k) {
@@ -4966,7 +4995,7 @@ showModeInfo(); WX?.built(); newRace(); state = 'title'; ultraReady = true; if (
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, padOwners, savePadOwners, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if (window.DZ) Object.assign(DZ, { OSK, acctNav, netNav, PICK, vehById, loadVeh, BIKE, horn });
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
