@@ -23,7 +23,7 @@
     // title: every button can be reached
     const all = [...document.querySelectorAll('#title button')].filter(b => b.offsetParent), missed = []; for (const b of all) if (!await go(() => b)) missed.push(b.id || b.textContent); ok('title: all ' + all.length + ' buttons', !missed.length, missed);
     if (await go(() => document.querySelector('#title [data-gfx=low]'))) await PAD.tap('A'); ok('title: graphics', document.querySelector('#title [data-gfx=low]').classList.contains('on'));
-    if ($('mayOff')) { await go('mayOn'); await PAD.tap('A'); ok('title: mayhem on', DZ.MAYHEM); await go('mayOff'); await PAD.tap('A'); ok('title: mayhem off', !DZ.MAYHEM); }
+    await go('mayOn'); await PAD.tap('A'); ok('title: mayhem on', DZ.MAYHEM); await go('mayOff'); await PAD.tap('A'); ok('title: mayhem off', !DZ.MAYHEM);
     // the layout question waits for an answer; the button set-up can be got out of
     if (await go('padLayoutBtn')) { await PAD.tap('A'); await turns(); ok('layout: the question stays up', !$('padpick').classList.contains('hidden')); await PAD.tap('A'); ok('layout: answered', $('padpick').classList.contains('hidden')); }
     await go('padSetupBtn'); await PAD.tap('A'); ok('set-up opens', !$('padsetup').classList.contains('hidden')); await PAD.hold('Y', 4500); ok('set-up: holding a button cancels', $('padsetup').classList.contains('hidden') && DZ.state === 'title');

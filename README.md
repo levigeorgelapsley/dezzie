@@ -47,8 +47,9 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
     lap's points or its format change). No garage upgrades, no quid. Medal times are in `MEDALS`; a map that isn't listed gets worked-out ones.
   - The Pension Cup (P): a race on every map in `MAP_IDS` (`game/cup.js`: weather by round, points, EASY/NORMAL/HARD), kept in `dezzie.cup`
     between page loads. Adding a map changes the rounds, so a cup that's under way is dropped.
-  - Mayhem (Z, off to begin with, always on on Mamore Gap): the traffic, near misses, slipstream and combos on the other maps, for one player
-    or split screen, no quid. In the code `EXP` means "those rules are on", `THEME.exp` "this is the experimental map".
+  - Mayhem (Z, off to begin with, on any map; kept in `dezzie.mayhem`): traffic, near misses, slipstream and combos, for one player
+    or split screen, no quid. Never in the cup, time trials or online. In the code `EXP` means "those rules are on"; `THEME.exp` is about
+    the map only (Mamore Gap and Inishyock: a short lap with checkpoints, no online races, no quid).
   - `tools/modes-test.js` (paste after `tools/bot.js`) tests all this: `tryAll()`, `ttRun()`, `contactSheet()`, `badShaders()`, and `seedRun()`, which
     boils a seeded race down to a hash to compare with another version. Compare freshly loaded pages: sounds draw random numbers too.
 - Ultra (`?q=ultra`, or by hand; never picked by auto, not on touch screens, and split screen gets high): `real/ultra.js`, with the picture passes
@@ -118,13 +119,13 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   OSM coastline along the loop's axis. Modern shop and building names from OSM are left out.
 - **Mamore Gap** (`?map=mamore`, "Dezzie's Mamore Gap Mayhem"): the **experimental** map, a 3.5 km loop in Inishowen. The shore
   road (L1581) and the climb towards the Gap (L1531) are real; the hairpin descent back to the lough is made up, as no real road
-  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `EXP` (Mayhem), so
-  the other maps play exactly as before: two-way traffic (`makeTraffic`, `updateTraffic`), near misses (`nearMiss`), slipstream and
+  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). The mechanics that started here are now Mayhem
+  (`EXP`), a choice on every map and off to begin with: two-way traffic (`makeTraffic`, `updateTraffic`), near misses (`nearMiss`), slipstream and
   slingshot (`updateTow`), and a combo that makes each of those, and each sheep or pedestrian, fill more of the boost until a crash
-  wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Eleven numbered checkpoints plus the start line
+  wipes it (`risk`, `comboBreak`). With Mayhem on the boost barely refills by itself. Eleven numbered checkpoints plus the start line
   (`gates` in `THEMES.mamore`, lap point indexes: pick them again if the loop is re-baked) stop you skipping parts of the lap: pass one
   outside its posts (`GATE_W` beyond the road's edge), or gain more than `GATE_CUT` points in one go, and you're put back
-  (`updateProgress`, `putBack`). No online races and no quid on this map while the rules change;
+  (`updateProgress`, `putBack`). No online races and no quid on this map (the accounts server only knows Donegal and Cape Town);
   split screen works.
   Its look and sound: `REAL` covers it too, with its own haze and ground colours (`hillCol`: grass, moor grass, heather, bog), gorse,
   rushes and boulders instead of fields and hedges. Traffic is built in `real/cars.js` like the racers (`out.hatch`, `bus`, `silage`;
@@ -137,8 +138,8 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   and the lighthouse, over a humpy bog road and down to the harbour. Wet sand by the water is fast and dry sand isn't; the tide comes in
   as the leader goes round, so the fast line of the first lap is under a foot of sea on the second. Cars leave the ground over humps. The
   broken pier at the harbour cuts the corner: jump the gap at about 420 units/s or more (top speed is about 625) and it saves two or
-  three seconds, come up short and it's a swim and another go. Uses the `THEME.exp` rules (traffic, checkpoints, combos) as Mamore Gap
-  does; the checkpoints are given in metres (`ISLAND.GATES`) and turned into lap points on load. No online races; split screen works.
+  three seconds, come up short and it's a swim and another go. A `THEME.exp` map with checkpoints, as Mamore Gap
+  is, with Mayhem a choice; the checkpoints are given in metres (`ISLAND.GATES`) and turned into lap points on load. No online races; split screen works.
 - Baking a map (data under `~/claude/dezzie-racer-data/<map>/`, not in the repo):
   `python3 tools/bake_osm.py <data dir> maps/<map>.js <map>` then
   `python3 tools/bake_dem.py <dem.tif> maps/<map>.js <bake dir> <map>`. Waypoints, origin and village spots for each map are
