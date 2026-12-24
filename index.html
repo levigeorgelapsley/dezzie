@@ -333,6 +333,9 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSound } from './sound/sound.js';   // every sound but the voices
 import * as ACC from './accounts/client.js';   // accounts: quid and upgrades (see accounts/README.md)
+import { vehById, vehLoader, playHorn, FALL_QUIPS } from './game/vehicles.js';   // what people can drive besides the usual, and its horns
+import { makePicker } from './game/pick.js';   // the "pick yer vehicle" screen
+import * as BIKE from './game/bike.js';   // what two wheels do differently
 import { makeBlood } from './game/blood.js';   // a wee splatter under whatever gets hit
 import { pickCond, pageURL, wetRules, gust, LOOKS, COND_IDS, CONDS, read as recall, write as remember } from './game/conditions.js';   // rain, night, storm
 import { makeTrial, glassCar, drawTrial, fmt2, fmtD, MEDAL, bestLap } from './game/ghost.js';   // the time trial
@@ -992,6 +995,23 @@ const CUP = makeCup({ ids: MAP_IDS, THEMES });
 let MAYHEM = recall('dezzie.mayhem') === '1', EXP = !!THEME.exp;
 let cars, player, peds, sheep, cows, bales, potholes, particles, texts, skids;
 let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0, now = 0;
+// what a best lap and its ghost are kept under: the weather, and the vehicle if it isn't the map's usual one (a bike's lap is no use to a Polo)
+const trialKey = () => { const p = PICK && PICK.chosen(0); return COND.id + (p && p.veh.id !== THEME.p1 ? '.' + p.veh.id : ''); };
+let PICK = null;   // the "pick yer vehicle" screen (game/pick.js), and what each player has picked
+// A player's car if they've picked something other than the usual: what to change on the car newRace0 makes (null: nothing at all, so the usual
+// ones drive exactly as they always have). Online everyone has the usual. c.veh is only there on a picked one; c.bike if it leans.
+function pickedCar(k) {
+  const p = PICK && !NET.on ? PICK.chosen(k) : null; if (!p) return null;
+  const V = p.veh, usual = k ? THEME.p2 : THEME.p1;
+  return { veh: V, type: CTB[V.model] ? V.model : CTB.polo ? 'polo' : usual, eng: V.engine, kind: V.kind, bike: !!V.leans, paint: p.paint, maxSpeed: V.maxSpeed, accel: V.accel, turn: V.turn, mass: V.mass,
+    len: V.len, wid: V.wid, r: V.r, hold: V.grip, offHold: V.offGrip || 1, off: V.off, fill: V.fill };
+}
+// who's in it: Dezzie or Nuala (Kobus) as ever, with the vehicle's own plate, and nobody shouting about a Polo that isn't there
+function pickedWho(k, V) {
+  const w = WHO[k ? THEME.p2 : THEME.p1]; if (!V) return w;
+  return Object.assign({}, w, { plate: THEME.sea ? V.za : V.plate, complaints: w.complaints.filter(t => !/POLO|POST VAN|CORTINA|KOMBI/.test(t)).concat(['What in God\'s name is THAT?!', `Who gave ${w.nick} the keys?!`]) },
+    k ? { ready: THEME.sea ? 'Kobus left the board at home' : 'Nuala\'s got the pensions in a carrier bag' } : null);
+}
 // two players: split screen, Dezzie (P1, top) and Nuala the Post (P2, bottom). humans = the cars people drive.
 // Each human car carries its own stats, banner, speech bubble, quip, camera shake and lap/village/stuck trackers.
 let TWO = false, humans = [], lateT = 0;
@@ -1069,11 +1089,11 @@ function newRace0() {
   cars = [
     // speeds are game units/s (the road is 7.5 units to the metre); accel is set so 0 to top speed takes the same time as ever
     ...THEME.ai.map(o => makeCar(Object.assign({}, o, CAR_SIZE[o.type]))),
-    makeCar(Object.assign({ name: 'Dezzie', type: THEME.p1, maxSpeed: 625, accel: 250, turn: 2.05, mass: 1, player: true }, CAR_SIZE[THEME.p1])),
+    makeCar(Object.assign({ name: 'Dezzie', type: THEME.p1, maxSpeed: 625, accel: 250, turn: 2.05, mass: 1, player: true }, CAR_SIZE[THEME.p1], pickedCar(0))),
   ];
   placeOnGrid(cars[0], -5, -40); placeOnGrid(cars[1], -5, 40); placeOnGrid(cars[2], -10, 40); placeOnGrid(cars[3], -10, -40);
   if (TWO || NET.on) {   // Nuala lines up beside Dezzie; Bridie drops to the back row
-    cars.push(makeCar(Object.assign({ name: WHO[THEME.p2].nick, type: THEME.p2, maxSpeed: 625, accel: 250, turn: 2.05, mass: 1.1, player: true, len: 70, wid: 34 }, CAR_SIZE[THEME.p2])));
+    cars.push(makeCar(Object.assign({ name: WHO[THEME.p2].nick, type: THEME.p2, maxSpeed: 625, accel: 250, turn: 2.05, mass: 1.1, player: true, len: 70, wid: 34 }, CAR_SIZE[THEME.p2], pickedCar(1))));
     placeOnGrid(cars[2], -15, 0); placeOnGrid(cars[4], -10, 40);
   }
   player = NET.on && NET.role === 'guest' ? cars[4] : cars[3]; humans = TWO || NET.on ? [cars[3], cars[4]] : [cars[3]];
@@ -1085,7 +1105,7 @@ function newRace0() {
   if (MODE === 'tt') { cars = [player]; placeOnGrid(player, -42, 0); }   // (back up the road: the first lap has a flying start like the rest)
   if (!TWO && !NET.on && MODE !== 'tt') { player.fx = fx;   // garage upgrades: single player only (two-player and online races stay level)
     player.maxSpeed *= fx.top_speed; player.accel *= fx.accel; }
-  humans.forEach((c, k) => Object.assign(c, { pi: k, who: WHO[c.type], stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
+  humans.forEach((c, k) => Object.assign(c, { pi: k, who: pickedWho(k, c.veh), driver: k ? 'nuala' : 'dezzie', stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
     banner: null, bubble: null, quip: null, hintT: 0, lastLap: 1, lastVillage: -2, shake: 0 }));
   traffic = EXP ? makeTraffic() : [];
   peds = [];
@@ -1123,7 +1143,7 @@ function newRace0() {
     const q = T[i], lat = rand(-65, 65) * (q.hw / ROAD_HALF);
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
   }
-  TRIAL = MODE !== 'tt' ? null : makeTrial({ map: MAP_ID, cond: COND.id, N, T, STEP, wet: WET, splits: (GATES.length ? GATES.filter(g => g > 0 && g < N - 40) : [1, 2, 3, 4, 5, 6, 7].map(k => Math.round(N * k / 8))), on: {
+  TRIAL = MODE !== 'tt' ? null : makeTrial({ map: MAP_ID, cond: trialKey(), N, T, STEP, wet: WET, splits: (GATES.length ? GATES.filter(g => g > 0 && g < N - 40) : [1, 2, 3, 4, 5, 6, 7].map(k => Math.round(N * k / 8))), on: {
     lap(t, better, was, medal) {
       player.banner = { text: fmt2(t), sub: (better ? was === null ? 'THAT\'S THE ONE TO BEAT' : `BEST YET! ${fmtD(t - was)}` : `${fmtD(t - was)} on your best`) + (medal >= 0 ? ` · ${MEDAL[medal][2]}` : ''), t: 3 };
       if (!player.bot) { sfx(better ? 'finish' : 'lap'); if (better) sfx('cheer', { wait: 0.2 }); }
@@ -1467,7 +1487,10 @@ function padStep(P, g) {
   } else if (state === 'title') {
     if (hit('gas') || hit('pause')) onPress('enter');
     if (hit('reset')) startPadSetup(P);
+    if (hit('horn')) PICK.open(0);
+  } else if (state === 'pick') { PICK.pad(hit, flick);
   } else if (state === 'lobby') {
+    if (hit('horn')) { P.prev = now1; PICK.open(P.slot); return; }
     if (hit('gas')) { if (P.joined) startRace(true); else { P.joined = true; sfx('ok'); toast(`P${P.slot + 1} (${SLOT_NAME[P.slot]}) is in!`); updateLobby(); } }
     else if (hit('pause')) startRace(true);
     else if (hit('brake')) { if (P.joined) { P.joined = false; updateLobby(); } else closeLobby(); }
@@ -1692,6 +1715,7 @@ function renderAcct() {
 function reportResult(st) {
   const box = gid('finQuid'), me = player;
   if (THEME.exp) { box.textContent = 'No quid on the experimental map (yet).'; return; }
+  if (humans.some(h => h.veh)) { box.textContent = 'No quid for that one: the garage only pays out when everybody\'s in the usual motors.'; return; }   // (its limits on what's believable are set by those)
   if (EXP) { box.textContent = 'No quid with MAYHEM on. The insurance took it.'; return; }
   if (MODE === 'cup' && CUP.data?.diff === 'easy') { box.textContent = 'No quid in the EASY cup. The glory will have to do.'; return; }
   if (!ACC.loggedIn()) { box.innerHTML = 'Log in in the garage (<b>G</b> on the title screen) to earn quid for races like that.'; return; }
@@ -1751,7 +1775,7 @@ MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
 function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
 // the line under the big buttons: what's in store with the options as they are
 function showModeInfo() {
-  const t = bestLap(MAP_ID, COND.id, N), n = CUP.next();
+  const t = bestLap(MAP_ID, trialKey(), N), n = CUP.next();
   MENU.info([COND.id !== 'evening' && `<b>${condName(COND)}</b>: ${{ rain: 'slippery out there, brake early', night: 'mind what\'s beyond the headlights', storm: 'slippery, dark, and the wind shoves the car about' }[COND.id]}`,
     MAYHEM && !THEME.exp && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && `Your best lap here: <b>${fmt2(t)}</b>`].filter(Boolean).join(' · ')
     || 'One race, one lap at a time, or the whole cup. Pick your road and your weather.');
@@ -1778,6 +1802,7 @@ function startRace(two = TWO) {
   for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
   if (TOUCH) two = false;   // no split screen on phones
   if (two !== TWO) { TWO = two; applyMode(); }
+  if (PICK && PICK.busy && !NET.on) { const was = state; PICK.busy.then(() => { if (state === was) startRace(two); }); return; }   // (picked it this second and its model's still on the way: go as soon as it's here, not in a Polo's body)
   newRace(); state = 'countdown';
 }
 function openLobby() {
@@ -1826,8 +1851,10 @@ function onPress(k) {
     if (k === 'o') { openOnline(); return; }
     if (k === 'c') { setMap(MAP_IDS[(MAP_IDS.indexOf(MAP_ID) + 1) % MAP_IDS.length]); return; }
     if (k === 'g') { openAcct(); return; }
+    if (k === 'k') { PICK.open(0); return; }
     if (k === 'v') { nextGfx(); return; }
     if (k.startsWith('arrow') && !TOUCH) MENU.nav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0);
+  } else if (state === 'pick') { if (!padSetup) PICK.key(k); if (k !== 'n' && k !== 'm') return;
   } else if (state === 'cup') {
     if (k === 'enter') MENU.cupNav.press(); else if (k === 'escape') goTitle();
     else if (k.startsWith('arrow')) MENU.cupNav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0);
@@ -1843,6 +1870,7 @@ function onPress(k) {
     if (k === 'enter') { startRace(true); return; }
     if (k === 'escape') { closeLobby(); return; }
     if (k === 'tab') swapPads();
+    if (PICK.lobbyKey(k)) return;
   } else if (state === 'finished') {
     if (k === 'enter') { goAgain(); return; }
     if (k === 'escape' && !TOUCH && !padSetup) { goTitle(); return; }
@@ -2114,7 +2142,7 @@ function yock(h = player) {
 // nothing sent online (each end does it for its own pedestrians).
 function updateGranda(dt) {
   for (const c of cars) {
-    if (c.type !== 'polo') continue;
+    if (c.driver !== 'dezzie' || THEME.sea) continue;   // (whatever he's driving; he's not a granda yet in 1975)
     if (c.grandaCd > 0) c.grandaCd -= dt;
     if (c.throwT > 0) {   // still flinging (about 0.8 s worth), from the window towards the child
       c.throwT -= dt; c.throwAcc = (c.throwAcc || 0) + dt * 14;
@@ -2126,7 +2154,7 @@ function updateGranda(dt) {
       }
       if (c.throwT <= 0) c.throwTo = null;
     }
-    if (state !== 'race' || c.sunk > 0 || c.grandaCd > 0) continue;
+    if (state !== 'race' || c.sunk > 0 || c.fall > 0 || c.grandaCd > 0) continue;
     let kid = null, best = 190;
     for (const p of peds) if (p.kind === 'child' && p.state === 'walk' && !(p.grandaCd > 0)) { const d = Math.hypot(p.x - c.x, p.y - c.y); if (d < best) { best = d; kid = p; } }
     if (!kid) continue;
@@ -2141,13 +2169,23 @@ function updateGranda(dt) {
 function horn(h = player) {
   if (NET.on && h === player) netSend({ t: 'e', k: 'horn' });
   const big = h.fx && h.fx.horn > 1;   // the big horn from the garage: a five-note fanfare that clears the road further out
+  const own = h.veh && (!big || h.veh.joke) ? h.veh.horn : null;   // (a picked vehicle's own horn; the garage's big one goes on top of the rest, but the jokes keep theirs: it's their trick)
+  if (own) {
+    playHorn(own, { AC, out: master, sea: THEME.sea, g: SND ? SND.place(h.x, h.y, ears()).g : 0, sfx: (n, rate = 1) => sfx(n, { x: h.x, y: h.y, rate, gap: 0.12 }) });
+    if (own === 'chime') {   // the ice cream van: grown-ups come running, right out in front of it (the children have the sense to stay put), and the other drivers' minds wander
+      for (const p of peds) if (p.state === 'walk' && p.kind !== 'child' && Math.hypot(p.x - h.x, p.y - h.y) < 750) { p.flee = 0; p.wait = 0; p.tx = h.x + h.vx * 1.3 + rand(-40, 40); p.ty = h.y + h.vy * 1.3 + rand(-40, 40); if (!p.say && Math.random() < 0.35) p.say = { text: pick(['A 99!', 'With a flake!', 'Me first!', 'Two scoops!']), t: 1.6 }; }
+      for (const c of cars) if (!c.player && Math.hypot(c.x - h.x, c.y - h.y) < 450) c.wobble = 0.8;
+      return;
+    }
+    if (own === 'toll') for (const c of cars) if (!c.player && c.prog > h.prog && Math.hypot(c.x - h.x, c.y - h.y) < 900 && !(c.respect > -9)) { c.respect = 3.5; addText(c.x, c.y - 40, pick(['Sorry for yer trouble', 'After you', 'God rest him']), '#cfd4ff', 24); }   // (the hearse: they ease off to let it by, once every so often)
+  } else
   sfx(big ? 'horn_big' : THEME.sea ? 'horn_old' : h.pi ? 'horn_van' : 'horn_polo', { x: h.x, y: h.y, rate: THEME.sea && h.pi ? 0.88 : 1, gap: 0.12 });
   for (const p of peds) if (p.state === 'walk' && Math.hypot(p.x - h.x, p.y - h.y) < (big ? 700 : 420)) { p.flee = 2; p.fleeC = h; }
   for (const s of sheep) if (s.state === 'walk' && Math.hypot(s.x - h.x, s.y - h.y) < 420) { s.tx = s.x + (s.x - h.x) * 1.5; s.ty = s.y + (s.y - h.y) * 1.5; s.wait = 0; }
 }
 function resetToRoad(c, msg) {
   const i = THEME.exp && c.player ? c.idx : nearestIdx(c.x, c.y, c.idx)[0], p = T[i];   // (with checkpoints: exactly where they'd got to)
-  c.x = p.x + p.nx * c.lane * 0.5; c.y = p.y + p.ny * c.lane * 0.5; c.angle = p.a; c.speed = 0; c.vx = 0; c.vy = 0; c.idx = i;
+  c.x = p.x + p.nx * c.lane * 0.5; c.y = p.y + p.ny * c.lane * 0.5; c.angle = p.a; c.speed = 0; c.vx = 0; c.vy = 0; c.idx = i; if (c.bike) c.fall = c.wob = c.steer = 0;
   if (c.player && msg) addText(c.x, c.y - 40, msg, '#fff', 26);
 }
 
@@ -2180,13 +2218,19 @@ function aiInput(c) {
   const rubber = clamp(1 + gap / N * 0.9, 0.88, 1.1);
   // corner speed: the fastest it can go round the tightest bend ahead with a bit of lock in hand (yaw rate = speed x curvature)
   const corner = Math.max(c.maxSpeed * (HWV ? c.player ? 0.2 : 0.27 : 0.35), (HWV && c.player ? 0.4 : AI_CORNER) * c.turn / Math.max(mc, 1e-6));   // (c.player: driving for someone who dropped out online)
-  const target = Math.min(c.maxSpeed * c.skill * rubber, corner * RULES.corner, jam);
+  const target = Math.min(c.maxSpeed * c.skill * rubber * (c.respect > 0 ? 0.7 : 1), corner * RULES.corner, jam);
   return { up: c.speed < target, down: c.speed > target + 45, steer: clamp(diff * (HWV && c.player ? 5 : 2.6), -1, 1), hand: false, boost: false };
 }
 
+// what game/bike.js needs from here when somebody comes off
+const KNOCK = { sfx, puff, addText, comboBreak, buzz, pick, quips: [], back: c => resetToRoad(c, `Back on, ${c.who.nick}`) };
+const knockOff = (c, hard) => c.bike && !c.remote && bikeOff(c, hard);
+function bikeOff(c, hard) { KNOCK.quips = FALL_QUIPS[c.driver] || FALL_QUIPS.dezzie; return BIKE.bikeKnock(c, hard, KNOCK); }
 const vmagOf = c => Math.hypot(c.vx, c.vy);
 function updateCar(c, inp, dt) {
   if (c.sunk > 0) { c.sunk -= dt; if (c.sunk <= 0) resetToRoad(c, c.player ? THEME.fished : null); return; }
+  if (c.bike && BIKE.bikeFall(c, dt, KNOCK)) return;
+  if (c.respect > -9) c.respect -= dt;
   if (c.wobble > 0) c.wobble -= dt;
   if (c.arm > 0) c.arm -= dt;
   if (c.potCd > 0) c.potCd -= dt;
@@ -2194,7 +2238,7 @@ function updateCar(c, inp, dt) {
   const surf = ISLE ? ISLE.surface(c) : null;   // (Inishyock: sand, shallow water, thin air)
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 10; c.gas = !!inp.up || (!!inp.down && c.speed < 5); c.offRoad = !onRoad;   // (for the sound)
-  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (EXP && c.player ? 0.012 : 0.035) * dt);   // (experimental map: boost is mostly earned)
+  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (EXP && c.player ? 0.012 : 0.035) * (c.fill || 1) * dt);   // (experimental map: boost is mostly earned)
   if (c.turbo > 0) c.turbo -= dt;
   if (c.player) {
     const sliding = inp.hand && Math.abs(c.speed) > 190 && Math.abs(inp.steer) > 0.3;
@@ -2204,7 +2248,7 @@ function updateCar(c, inp, dt) {
     } else if (!inp.hand) {
       if ((c.driftT || 0) > 0.7) {
         c.turbo = c.driftT > 1.4 ? 1.1 : 0.6; if (!c.remote && !c.bot) sfx('valve', { rate: c.driftT > 1.4 ? 1 : 1.18 });
-        addText(c.x, c.y, c.driftT > 1.4 ? (THEME.sea ? 'SUPER CORTINA TURBO!' : 'SUPER PENSION TURBO!') : 'MINI-TURBO!', c.driftT > 1.4 ? '#ff9a2e' : '#5ab4ff', 26, 1);
+        addText(c.x, c.y, c.driftT > 1.4 ? (c.veh ? `SUPER ${THEME.sea ? 'PAY-PACKET' : 'PENSION'} TURBO!` : THEME.sea ? 'SUPER CORTINA TURBO!' : 'SUPER PENSION TURBO!') : 'MINI-TURBO!', c.driftT > 1.4 ? '#ff9a2e' : '#5ab4ff', 26, 1);
       }
       c.driftT = 0;
     }
@@ -2213,7 +2257,7 @@ function updateCar(c, inp, dt) {
   // so it pulls a bit slower uphill and runs on a bit downhill (the AI too)
   const ca0 = Math.cos(c.angle), sa0 = Math.sin(c.angle), wb = c.len * 0.32;
   c.slope = (slopeH(c.x + ca0 * wb, c.y + sa0 * wb) - slopeH(c.x - ca0 * wb, c.y - sa0 * wb)) / (2 * wb); if (ISLE) c.slope = c.air > 4 ? 0 : clamp(c.slope, -0.4, 0.4);
-  const maxSp = c.maxSpeed * (surf ? surf.v : 1) * (onRoad ? 1 : 0.5) * (c.boosting ? 1 + 0.45 * (c.fx ? c.fx.boost_power : 1) : 1) * (c.turbo > 0 ? 1.2 : 1) * (1 + 0.08 * (c.tow || 0)) * clamp(1 - c.slope * HILL_TOP, 0.88, 1.1);
+  const maxSp = c.maxSpeed * (surf ? surf.v : 1) * (onRoad ? 1 : c.off || 0.5) * (c.boosting ? 1 + 0.45 * (c.fx ? c.fx.boost_power : 1) : 1) * (c.turbo > 0 ? 1.2 : 1) * (1 + 0.08 * (c.tow || 0)) * clamp(1 - c.slope * HILL_TOP, 0.88, 1.1);
   if (c.turbo > 0 && inp.up) c.speed += 350 * dt;
   // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
   const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
@@ -2228,7 +2272,7 @@ function updateCar(c, inp, dt) {
     // the wheel winds on gently (about 0.6 s to full lock, slower still at speed) and comes back faster
     const back = Math.abs(inp.steer) < Math.abs(c.steer) || inp.steer * c.steer < 0;
     const sp01 = clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1);
-    const rate = back ? 4 : 1.5 - 0.45 * sp01;
+    const rate = (back ? 4 : 1.5 - 0.45 * sp01) * BIKE.quick(c, sp01);
     const want = clamp(inp.steer - c.steer, -rate * dt, rate * dt);
     // and the last bit of the way is eased, so it doesn't snap onto full lock
     c.steer += want * (back ? 1 : 0.55 + 0.45 * (1 - Math.abs(c.steer)));
@@ -2238,12 +2282,13 @@ function updateCar(c, inp, dt) {
   let steerEff = c.steer, speedSoft = 1;
   if (c.player) {
     const s = clamp(Math.abs(c.speed) / c.maxSpeed, 0, 1);
-    speedSoft = 1 - 0.45 * s * s;
+    speedSoft = (1 - 0.45 * s * s) * BIKE.nimble(c, s);
     steerEff = c.steer * (0.5 + 0.5 * Math.abs(c.steer));
   }
   c.angle += steerEff * c.turn * turnF * speedSoft * dt * (surf && surf.kind === 'air' ? 0.35 : 1) * (inp.hand ? (c.player ? 1.45 : 1.5) : 1);
+  if (c.wob > 0) c.angle += BIKE.bikeSteer(c, dt);
   const hx = Math.cos(c.angle), hy = Math.sin(c.angle);
-  const grip = inp.hand ? (c.player ? 2.4 : 1.3) * RULES.hand : (onRoad ? 7.5 : 3.5) * (c.fx ? c.fx.grip : 1) * (surf ? surf.g : 1) * RULES.grip;   // (RULES: all 1 in the dry)
+  const grip = inp.hand ? (c.player ? 2.4 : 1.3) * RULES.hand : (onRoad ? 7.5 : 3.5) * (c.fx ? c.fx.grip : 1) * (c.hold ? c.hold * (onRoad ? 1 : c.offHold) : 1) * (surf ? surf.g : 1) * RULES.grip;   // (RULES: all 1 in the dry)
   const g = Math.min(1, grip * dt);
   c.vx += (hx * c.speed - c.vx) * g; c.vy += (hy * c.speed - c.vy) * g;
   if (inp.hand) c.speed *= (1 - (c.player ? 0.3 : 0.7) * dt);
@@ -2257,7 +2302,7 @@ function updateCar(c, inp, dt) {
   const slip = vmag > 25 ? Math.abs(wrapA(Math.atan2(c.vy, c.vx) - c.angle)) : 0;
   if ((slip > 0.22 && slip < 2.9 && vmag > 110) || (inp.hand && vmag > 75)) {
     for (const s of [-1, 1]) {
-      const rx = c.x - hx * 22 - hy * 13 * s, ry = c.y - hy * 22 + hx * 13 * s;
+      const tk = c.bike ? 0.8 : 13, rx = c.x - hx * 22 - hy * tk * s, ry = c.y - hy * 22 + hx * tk * s;
       const key = s < 0 ? 'lsk' : 'rsk';
       if (c[key]) skids.push({ x1: c[key][0], y1: c[key][1], x2: rx, y2: ry, life: 14 });
       c[key] = [rx, ry];
@@ -2269,7 +2314,8 @@ function updateCar(c, inp, dt) {
   // exhaust
   if ((c.type === 'polo' || c.type === 'cortina') && Math.random() < 0.35) puff(c.x - hx * 36, c.y - hy * 36, 1, 'rgba(90,90,90,.45)', 15, 6, 1.0);
   if (c.type === 'tractor' && Math.random() < 0.5) puff(c.x + hx * 18 + hy * 5, c.y + hy * 18 - hx * 5, 1, 'rgba(30,30,30,.55)', 20, 8, 1.2);
-  if (c.boosting) { puff(c.x - hx * 38, c.y - hy * 38, 2, Math.random() < .5 ? '#ffb000' : '#ff4a00', 40, 8, 0.35, 0, 'flame'); }
+  if (c.veh && c.veh.smoke && Math.random() < c.veh.smoke[1]) puff(c.x - hx * c.veh.smoke[2], c.y - hy * c.veh.smoke[2], 1, c.veh.smoke[0], 15, 5, 1.0);
+  if (c.boosting) { const bk = c.veh ? c.len / 2 + 4 : 38; puff(c.x - hx * bk, c.y - hy * bk, 2, Math.random() < .5 ? '#ffb000' : '#ff4a00', 40, 8, 0.35, 0, 'flame'); }
 
   // river
   if (ISLE ? ISLE.sinks(c) : inRiver(c.x, c.y, -10)) {
@@ -2296,6 +2342,7 @@ function updateCar(c, inp, dt) {
   if (c.potCd <= 0 && Math.abs(c.speed) > 60) for (const ph of potholes) {
     if (Math.abs(c.x - ph.x) < 30 && Math.abs(c.y - ph.y) < 30 && Math.hypot(c.x - ph.x, c.y - ph.y) < ph.r + 12) {
       c.potCd = 0.6; c.speed *= 0.95; c.angle += rand(-0.04, 0.04);   // just a jolt: a little speed, barely any swerve
+      if (c.bike) { c.speed *= 0.86; BIKE.bikeWobble(c, 1); }   // (a good deal worse on two wheels)
       puff(ph.x, ph.y, 10, 'rgba(90,80,70,.7)', 120, 6, 0.6);
       if (c.player && c.remote) c.stats.potholes++;
       else if (c.player) {
@@ -2309,6 +2356,7 @@ function updateCar(c, inp, dt) {
   for (const b of bales) if (b.alive && Math.hypot(c.x - b.x, c.y - b.y) < c.r + 18) {
     b.alive = false; c.speed *= 0.8; puff(b.x, b.y, 40, THEME.sea ? '#b8bcc0' : '#e8cf6a', 260, 5, 1.2, 0, 'straw'); sfx(THEME.sea ? 'bin' : 'straw', { x: b.x, y: b.y });
     if (c.player) addText(b.x, b.y - 40, THEME.baleSay, '#ffe680', 30);
+    if (c.bike) { c.speed *= 0.85; BIKE.bikeWobble(c, 0.8); }
   }
   // stuck AI
   if (!c.player) {
@@ -2340,6 +2388,7 @@ function bounce(c, nx, ny, msg) {
     c.vx -= 1.5 * vn * nx; c.vy -= 1.5 * vn * ny;
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
     if (-vn > 60) sfx(-vn > 330 ? 'crash' : 'bump', { x: c.x, y: c.y, g: clamp(-vn / 420, 0.25, 1.1), gap: 0.12 });
+    if (knockOff(c, -vn / BIKE.THROW)) return;
     if (-vn > 125) {
       puff(c.x - nx * c.r, c.y - ny * c.r, 12, '#ddd', 150, 5, 0.5);
       if (c.player && !c.remote) { c.shake = Math.min(25, -vn / 12.5); buzz(40, c); if (msg) addText(c.x, c.y - 50, msg, '#fff', 30); }
@@ -2348,7 +2397,7 @@ function bounce(c, nx, ny, msg) {
 }
 function carCollisions() {
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
-    const a = cars[i], b = cars[j]; if (a.sunk > 0 || b.sunk > 0) continue;
+    const a = cars[i], b = cars[j]; if (a.sunk > 0 || b.sunk > 0 || a.fall > 0 || b.fall > 0) continue;
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = a.r + b.r;
     if (d < m && d > 0.01) {
       const nx = dx / d, ny = dy / d, ov = m - d, tot = a.mass + b.mass;
@@ -2360,6 +2409,7 @@ function carCollisions() {
         a.vx -= jj * nx / a.mass * ka; a.vy -= jj * ny / a.mass * ka; b.vx += jj * nx / b.mass * kb; b.vy += jj * ny / b.mass * kb;
         for (const c of [a, b]) c.speed = c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle);
         if (-rv > 45) sfx(-rv > 300 ? 'crash' : Math.abs((b.vx - a.vx) * ny - (b.vy - a.vy) * nx) > -rv * 1.5 ? 'scrape' : 'bump', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, g: clamp(-rv / 300, 0.25, 1), gap: 0.16 });
+        for (const c of [a, b]) knockOff(c, -rv / BIKE.THROW_CAR);
         if (-rv > 100 && (a.player || b.player)) {
           const other = a.player ? b : a;
           for (const c of [a, b]) if (c.player) c.shake = 12;
@@ -2432,6 +2482,7 @@ function launchPed(p, c, sp) {
     addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!', 'STRIKE!', 'POW!', 'Hup ye go!', 'WHEEE!']), '#ff5050', 36);
     if (stats.skittled % 5 === 0) addText(p.x, p.y - 80, stats.skittled + ' SKITTLED! ' + THEME.boost + ' REFILL', '#ffd400', 26, 2);
     if (!c.quip && !c.bubble && Math.random() < 0.45) c.quip = { text: pick(c.who.quips), t: 1.8 };
+    BIKE.bikeWobble(c, 0.65);
   } else if (Math.random() < 0.5) addText(p.x, p.y - 40, c.name + ' got one!', '#ffffff', 22);
 }
 
@@ -2454,6 +2505,7 @@ function updateSheep(dt) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9); bleed(s, c, sp, 19);
+          BIKE.bikeWobble(c, 0.8);
           if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } if (EXP) risk(c, null, 0.07); }
         }
         break;
@@ -2530,7 +2582,7 @@ function updateTraffic(dt) {
     t.s = (t.s + t.dir * t.speed * dt / STEP + N) % N;
     placeTraffic(t);
     for (const c of cars) {
-      if (c.sunk > 0 || Math.abs(c.x - t.x) > 200 || Math.abs(c.y - t.y) > 200) { if (c.player) t.near[c.pi] = null; continue; }
+      if (c.sunk > 0 || c.fall > 0 || Math.abs(c.x - t.x) > 200 || Math.abs(c.y - t.y) > 200) { if (c.player) t.near[c.pi] = null; continue; }
       const x0 = c.x, y0 = c.y;
       collideBox(c, { x: t.x, y: t.y, w: t.len, h: t.wid, a: t.angle }, pick(TRAF_HIT));
       const hit = Math.abs(c.x - x0) + Math.abs(c.y - y0) > 0.01;
@@ -2551,7 +2603,7 @@ function nearMiss(c, t, hit) {
     t.near[c.pi] = null;
     if (n.hit || n.gap > NEAR || n.rel < 200 || c.speed < 200) return;
     const shave = n.gap < SHAVE; c.stats.near = (c.stats.near || 0) + 1;
-    risk(c, shave ? 'SHAVED IT!' : t.dir < 0 ? 'NEAR MISS!' : 'SQUEEZED BY!', shave ? 0.26 : 0.16, shave ? '#ff5ad0' : '#ffd400');
+    risk(c, shave ? 'SHAVED IT!' : t.dir < 0 ? 'NEAR MISS!' : 'SQUEEZED BY!', (shave ? 0.26 : 0.16) * (c.bike ? 1.35 : 1), shave ? '#ff5ad0' : '#ffd400');
     if (!c.remote) sfx(HORN[t.type], { x: t.x, y: t.y, rate: t.dir < 0 ? 0.92 : 1, gap: 0.3 });   // (an angry horn, going away)
   }
 }
@@ -2746,6 +2798,7 @@ function showFinish() {
   html += `"Some yock there boys" said: <b>${stats.yocks}</b> times &nbsp;·&nbsp; ${THEME.stat.cows}: <b>${stats.cows}</b> &nbsp;·&nbsp; ${THEME.stat.swims}: <b>${stats.swims}</b>`;
   if (MODE === 'cup') { const n = CUP.data?.res.length, pts = CUP.record(MAP_ID, st.map(c => c.player ? 'me' : c.name), player.finishTime, stats); if (pts) html += `<br>Pension Cup, round ${n + 1}: <b>${pts.me} points</b>`; }
   if (EXP) html += `<br>Near misses: <b>${stats.near || 0}</b> &nbsp;·&nbsp; Slingshots: <b>${stats.slings || 0}</b> &nbsp;·&nbsp; Best combo: <b>x${stats.bestCombo || 0}</b>`;
+  if (stats.falls) html += `<br>Times off the bike: <b>${stats.falls}</b>`;
   document.getElementById('finResults').innerHTML = html;
   document.getElementById('finish').classList.remove('hidden');
   reportResult(st);
@@ -2754,7 +2807,7 @@ function showFinish() {
 function showFinish2(st, fmt) {
   const [a, b] = humans, pa = st.indexOf(a), pb = st.indexOf(b), win = pa < pb ? a : b, lose = win === a ? b : a;
   document.getElementById('finTitle').textContent = `${win.who.nick.toUpperCase()} BEATS ${lose.who.nick.toUpperCase()}!`;
-  let sub = win === a ? THEME.winP1 : THEME.winP2;
+  let sub = humans.some(h => h.veh) ? `${win.who.nick} brought the right tool for the job. ${lose.who.nick} wants a word with whoever picked that thing.` : win === a ? THEME.winP1 : THEME.winP2;
   if (st.indexOf(win) === 0) sub += ` And ${win.who.nick} won the whole Grand Prix!`;
   else sub += ` Mind you, ${st[0].name}${st[0].type === 'tractor' ? '\'s tractor' : ''} beat the pair of them.`;
   if (!lose.finished) sub += ` ${lose.who.nick} is still out on the road somewhere.`;
@@ -2764,7 +2817,7 @@ function showFinish2(st, fmt) {
   html += `<table class="vs"><tr><td></td><td class="me">${a.who.nick.toUpperCase()}</td><td class="me2">${b.who.nick.toUpperCase()}</td></tr>`
     + row('Finished', c => ORD[st.indexOf(c)] + (c.finished ? ' · ' + fmtTime(c.finishTime) : ' (DNF)'))
     + row('Pedestrians skittled', c => c.stats.skittled) + row(THEME.stat.sheep, c => c.stats.sheep) + row('Potholes found', c => c.stats.potholes)
-    + row('Shouts out the window', c => c.stats.yocks) + row(THEME.stat.cows, c => c.stats.cows) + row(THEME.stat.swims, c => c.stats.swims) + '</table>';
+    + row('Shouts out the window', c => c.stats.yocks) + row(THEME.stat.cows, c => c.stats.cows) + row(THEME.stat.swims, c => c.stats.swims) + (a.stats.falls || b.stats.falls ? row('Times off the bike', c => c.stats.falls || 0) : '') + '</table>';
   document.getElementById('finResults').innerHTML = html;
   document.getElementById('finish').classList.remove('hidden');
   reportResult(st);
@@ -2902,7 +2955,7 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
   { const g = TRIAL && TRIAL.pose(); if (g) { const [a, b] = M(g.x, g.y); ctx.fillStyle = 'rgba(160,225,255,.95)'; ctx.beginPath(); ctx.arc(a, b, 4.5, 0, 7); ctx.fill(); } }   // (your best lap)
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
-    ctx.fillStyle = CAR_DOT[c.type];
+    ctx.fillStyle = c.veh ? c.veh.dot : CAR_DOT[c.type];
     ctx.beginPath(); ctx.arc(a, b, c.player ? 6 : 4.5, 0, 7); ctx.fill(); if (c.player) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
   }
   if (humans.length > 1) for (const c of humans) {   // P1 / P2 labels by the dots
@@ -4356,9 +4409,10 @@ function buildCar(c) {
   const addWheel = (x, z, r, w, isFront, tyre, hub) => { const wm = wheelMesh(r, w, tyre, hub); wm.position.set(x, r, z); B.add(wm); wheels.push(wm); if (isFront) front.push(wm); };
   let arm = null;
   let tail = null;
+  let rider = null;
   if (CTB[c.type]) {
-    const r = CTB[c.type](L, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); }, c);
-    arm = r.arm; tail = r.tail;
+    const r = CTB[c.type](L, (w, isFront, own) => { if (!own) B.add(w); wheels.push(w); if (isFront) front.push(w); }, c);   // (own: a bike's wheels are in L already, so they lean with it)
+    arm = r.arm; tail = r.tail; rider = r.rider || null;
   } else if (c.type === 'polo') {
     const r = buildPolo(L, (w, isFront) => { B.add(w); wheels.push(w); if (isFront) front.push(w); });
     arm = r.arm; tail = r.tail;
@@ -4397,7 +4451,7 @@ function buildCar(c) {
   B.traverse(o => { if (o.material === glassM) o.renderOrder = 1; if (o.isMesh) o.castShadow = true; });
   sh.visible = !sun.castShadow;
   scene.add(G);
-  return { G, B, L, front, wheels, arm, sh, tail };
+  return { G, B, L, front, wheels, arm, sh, tail, rider };
 }
 
 // ---- pedestrians as sprites (the original drawings), sheep and cows as little models
@@ -4548,14 +4602,14 @@ function sync3D() {
       const soft = c.type === 'tractor' || c.type === 'van' || c.type === 'kombi' ? 1.35 : 1, sp01 = Math.min(1.2, Math.abs(vf) / c.maxSpeed);
       const tr = -c.steer * sp01 * 0.085 * soft, tp = clamp(v.acc * 0.00011, -0.05, 0.035) * soft; v.lr ??= 0; v.lrV ??= 0; v.lp ??= 0; v.lpV ??= 0;
       for (let k = 0; k < 2; k++) { const h = st / 2; v.lrV += (150 * (tr * stiff - v.lr) - 13 * v.lrV) * h; v.lr += v.lrV * h; v.lpV += (170 * (tp * stiff - v.lp) - 12 * v.lpV) * h; v.lp += v.lpV * h; }
-      v.L.rotation.set(v.lr, 0, v.lp);
-      const cap = { tractor: 0.14, subaru: 0.2, van: 0.24, micra: 0.33, polo: 0.42 }[c.type] || 0.3;   // (less than half a spoke a frame, or they seem to run backwards)
+      v.L.rotation.set(v.lr, 0, v.lp); if (c.bike) BIKE.bikePose(c, v, st, now, CALM); else if (v.rider) BIKE.riderPose(c, v, st);
+      const cap = { tractor: 0.14, subaru: 0.2, van: 0.24, micra: 0.33, polo: 0.42, honda50: 0.15, tourer: 0.15, vintage: 0.15 }[c.type] || 0.3;   // (less than half a spoke a frame, or they seem to run backwards)
       for (const w of v.wheels) {   // (eased off at speed; the back ones lock on the handbrake)
         const om = vf / w.position.y; if (!(c.driftT > 0 && !v.front.includes(w))) w.rotation.z -= clamp(om / (1 + Math.abs(om) / 40) * st, -cap, cap);
       }
     }
     v.B.position.y = c.potCd > 0.35 ? Math.sin((0.6 - c.potCd) * 40) * 3 : 0;
-    for (const w of v.front) w.rotation.y = -c.steer * 0.45;
+    for (const w of v.front) w.rotation.y = -c.steer * (c.bike ? 0.4 - 0.3 * Math.min(1, Math.abs(vf) / 300) : 0.45);
     if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : NIGHT ? 1.4 : 0.4;
     if (v.arm) { v.arm.visible = c.arm > 0; v.arm.rotation.x = Math.sin(now * 0.025) * 0.45 - 0.2; }
     if (c.sunk > 0) { const s = c.sunk / 1.3; v.G.position.y = (ISLE ? ISLE.tide : 0) - (1 - s) * 34; v.G.rotation.z = (1 - s) * 0.4; v.sh.visible = false; }   // (the Foyle's surface is y = 0)
@@ -4613,10 +4667,10 @@ function updateCamera(dt, v = VIEWS[0]) {
   const sp = Math.hypot(c.vx, c.vy), portrait = v.h > v.w;
   // (a split-screen half is short and wide: a touch higher and aimed lower, so the car sits up off the bottom edge;
   // higher again behind the tall van)
-  const lift = TWO ? 12 + (c.type === 'van' ? 10 : 0) : c.type === 'van' ? 8 : 0;
+  const tall = c.veh ? c.veh.tall : c.type === 'van', lift = TWO ? 12 + (tall ? 10 : 0) : tall ? 8 : 0;
   // speed: the view widens and drops a little, and a boost throws the car forward before the camera catches up
   const s01 = Math.min(1.4, sp / 625), rush = c.boosting || c.turbo > 0 ? 1 : 0, ease = CALM ? 0.3 : 1; v.rush = lerp(v.rush || 0, rush, Math.min(1, (rush ? 7 : 2.2) * dt));
-  const dist = (portrait ? 175 : 150) + sp * 0.04 + v.rush * 10 * ease, hgt = (portrait ? 78 : 66) + sp * 0.012 + lift;
+  const dist = (portrait ? 175 : 150) * (c.veh && c.veh.kind !== 'car' ? 0.84 : 1) + sp * 0.04 + v.rush * 10 * ease, hgt = (portrait ? 78 : 66) + sp * 0.012 + lift;
   const fx = Math.cos(v.yaw), fy = Math.sin(v.yaw);
   const sh = (c.shake || 0) * 0.35 + (paused ? 0 : v.rush * s01 * 0.5 * ease);
   // hills: the camera rides the car's ground height (eased, so it doesn't bob over every bump) and aims a little
@@ -4715,6 +4769,7 @@ function drawParticles() {
 function render(dt) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!cars || !R) return;
+  if (PICK && PICK.isOpen) { PICK.render(dt); return; }
   sync3D();
   const all = WX && (traffic.length ? cars.concat(traffic) : cars); if (WX) WX.frame(paused ? 0 : dt, all, humans, !paused && (state === 'race' || state === 'countdown' || state === 'finished'), WIND);
   if (TWO) { renderSplit(dt); return; }
@@ -4796,7 +4851,7 @@ function drawView(v) {
   ctx.globalAlpha = 1;
   ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
   for (const c of cars) if (c !== me && c.sunk <= 0) {   // name tags over everyone else (in 2-player, the other human too)
-    const s = proj(c.x, c.type === 'tractor' || c.type === 'van' ? 80 : 56, c.y); if (!s || s[3] > 1800 || s[0] < -50 || s[0] > W + 50) continue;
+    const s = proj(c.x, c.type === 'tractor' || c.type === 'van' || (c.veh && c.veh.tall) ? 80 : 56, c.y); if (!s || s[3] > 1800 || s[0] < -50 || s[0] > W + 50) continue;
     const name = c.player ? `P${c.pi + 1} ${c.name}` : c.name;
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(name, s[0], s[1]); ctx.fillStyle = c.player ? c.who.col : '#fff'; ctx.fillText(name, s[0], s[1]);
   }
@@ -4805,7 +4860,7 @@ function drawView(v) {
   }
   for (const h of humans) {
     if (!h.bubble && !h.quip) continue;
-    const ps = proj(h.x, h.type === 'van' ? 60 : 46, h.y); if (!ps) continue;
+    const ps = proj(h.x, h.type === 'van' || (h.veh && h.veh.tall) ? 60 : 46, h.y); if (!ps) continue;
     const [px, py] = ps;
     if (h.bubble) {
       const pop = Math.min(1, (2.8 - h.bubble.t) * 8), wob = Math.sin(now * 0.02) * 2;
@@ -4846,7 +4901,21 @@ function frame(t) {
   render(dt);
   requestAnimationFrame(frame);
 }
-WX?.built(); newRace(); state = 'title'; ultraReady = true; if (QL === 3) setQuality(3);
+// the "pick yer vehicle" screen; and anything picked last time needs its model here before the first race is built
+const loadVeh = vehLoader(CTB, { today: { THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null } });
+PICK = makePicker({ THREE, renderer, MAP_ID, usual: [THEME.p1, THEME.p2], people: [WHO[THEME.p1].nick, WHO[THEME.p2].nick], load: loadVeh, env: () => scene.environment, size: () => [W, H], sfx,
+  state: s => { if (s !== undefined) { state = s; if (s === 'title') { setTitleSel(); showModeInfo(); } } return state; },
+  honk: V => { initAudio(); if (AC) playHorn(V.horn, { AC, out: master, sea: THEME.sea, sfx: (n, rate = 1) => sfx(n, { rate, gap: 0.12 }) }); },
+  build(k, V, paint) {   // the real thing, as it'll be on the road, only it's put on the stand instead of in the race
+    const c = makeCar({ name: V.name, veh: V, type: CTB[V.model] ? V.model : CTB.polo ? 'polo' : THEME.p1, bike: !!V.leans, kind: V.kind, player: true, driver: k ? 'nuala' : 'dezzie', paint, len: V.len, wid: V.wid });
+    const v = buildCar(c); scene.remove(v.G); v.car = c; v.sh.visible = true; v.t0 = 0; if (v.arm) v.arm.visible = false; return v;
+  },
+  pose(v, dt) {   // ticking over: a bike sways from side to side to show how it leans; now and then the driver waves
+    v.t0 += dt; const a = v.car.bike ? Math.sin(v.t0 * 0.9) * 0.34 : 0; v.L.rotation.x = a; for (const w of v.front) w.rotation.y = -Math.sin(v.t0 * 0.9) * 0.3; if (v.rider && v.rider.lean) v.rider.lean(a);
+    if (v.arm) { v.arm.visible = v.t0 % 7 > 5; v.arm.rotation.x = Math.sin(v.t0 * 25) * 0.45 - 0.2; }
+  } });
+for (const k of [0, 1]) { const p = PICK.chosen(k); if (p) await loadVeh(p.veh.model); }
+showModeInfo(); WX?.built(); newRace(); state = 'title'; ultraReady = true; if (QL === 3) setQuality(3);
 // the page was reloaded on the way to somewhere (another map for the next round of the cup, the default weather for an online race): carry on
 { let go = null; try { go = sessionStorage.getItem('dezzie.open'); sessionStorage.removeItem('dezzie.open'); } catch (_) {}
   if (go === 'online') openOnline(); else if (go === 'cuprace') { const n = CUP.next(); if (n && n.map === MAP_ID && n.cond === COND.id) startMode('cup'); else openCup(); } }
@@ -4854,6 +4923,7 @@ WX?.built(); newRace(); state = 'title'; ultraReady = true; if (QL === 3) setQua
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
 if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (window.DZ) Object.assign(DZ, { PICK, vehById, loadVeh, BIKE, horn });
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();

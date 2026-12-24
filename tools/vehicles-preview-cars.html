@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage cars preview</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9dbbe6; font: 12px system-ui, sans-serif; }
+  #hud { position: fixed; left: 6px; top: 6px; background: rgba(0,0,0,.55); color: #fff; padding: 5px 8px; border-radius: 6px; white-space: pre; pointer-events: none; }
+  #bar { position: fixed; left: 6px; bottom: 6px; } #bar button { font: inherit; margin-right: 3px; }
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="hud"></div><div id="bar"></div>
+<script type="module">
+// Preview of real/garage-cars.js in the game's evening light, without the game. ?only=hiace,landy (default: all in a row)
+// ?view=chase|front|side|back|top|close stops the orbit there, ?driver=nuala, ?arm=1 shows the waving arm, ?far=1 the far version,
+// ?old=1 puts today's cars in the row too, ?grid=1 shows four angles at once, ?sheet=hiace shows that car's sheet. Drag to orbit, wheel to zoom.
+import * as THREE from 'three';
+import { makeGarageCars, GARAGE_SPECS } from '../real/garage-cars.js';
+import { makeCars, CAR_SPECS } from '../real/cars.js';
+const Q = new URLSearchParams(location.search), C = h => new THREE.Color(h);
+// the same light, tone curve and sky colours as EVE in index.html
+const EVE = { sun: [-0.9, 0.39, 0.12], light: '#ffc67f', power: 9.2, shade: '#cbd2e4', bounce: '#a08f70', fill: 2.25, haze: '#f0d0a6', mid: '#9dbbe6', top: '#2f68bd' };
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = agxDefaultContrastApprox( color );',
+  'color = agxDefaultContrastApprox( color ); color = pow(color, vec3(1.18)); color = max(vec3(0.0), mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.2));');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.6; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(), sunDir = new THREE.Vector3(...EVE.sun).normalize(); scene.background = C(EVE.haze).lerp(C(EVE.mid), 0.5); scene.fog = new THREE.Fog(EVE.haze, 500, 2500);
+scene.add(new THREE.HemisphereLight(EVE.shade, EVE.bounce, EVE.fill)); const sun = new THREE.DirectionalLight(EVE.light, EVE.power); sun.position.copy(sunDir).multiplyScalar(600); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 200, bottom: -200, near: 10, far: 1300 }); sun.shadow.mapSize.set(2048, 1024); sun.shadow.normalBias = 0.6; scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4a4c50' })); ground.receiveShadow = true; scene.add(ground);
+
+const H = { THREE, skinC: '#f0c4a0', sunDir, sky: [EVE.haze, EVE.mid, EVE.top], far: Q.get('far') ? 1 : undefined }, B = makeGarageCars(H), old = Q.get('old') ? makeCars(H) : {}, SPECS = Object.assign({}, GARAGE_SPECS, old.polo ? CAR_SPECS : {});
+const names = Q.get('only') ? Q.get('only').split(',') : Object.keys(SPECS), cars = [], info = []; let t0 = performance.now();
+names.forEach((n, i) => {
+  const G = new THREE.Group(), L = new THREE.Group(), wheels = [], front = []; G.add(L); G.position.z = (i - (names.length - 1) / 2) * 62; scene.add(G);
+  const t = performance.now(), r = (B[n] || old[n])(L, (w, f) => { G.add(w); wheels.push(w); if (f) front.push(w); }, { driver: Q.get('driver') || 'dezzie' }), ms = performance.now() - t;
+  if (r.arm) r.arm.visible = !!Q.get('arm'); G.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const lod = L.children[0], tri = m => m.geometry.attributes.position.count / 3, b = new THREE.Box3().setFromObject(lod.children[0]);
+  info.push(`${n.padEnd(9)} body ${tri(lod.children[0])}  wheels ${wheels.reduce((a, w) => a + tri(w), 0)}  far ${tri(lod.children[1])} tris   len ${(b.max.x - b.min.x).toFixed(1)} wid ${(b.max.z - b.min.z).toFixed(1)} hgt ${b.max.y.toFixed(1)}  spec ${SPECS[n].len} x ${SPECS[n].wid}   made in ${ms.toFixed(0)} ms`);
+  cars.push({ n, G, L, wheels, front, ...r });
+});
+const hud = document.getElementById('hud'); if (Q.get('hud') !== '0') hud.textContent = info.join('\n'); else hud.remove();
+if (Q.get('sheet')) { const c = B.debug(Q.get('sheet')).sheet; c.style.cssText = 'position:fixed;inset:0;height:100%;background:#f0f'; document.body.appendChild(c); }
+
+// chase is the game's own camera (150 behind, 66 up, looking 140 ahead). The others: turn, height, distance, what height to look at, lens
+const row = Math.max(1, names.length * 0.62), VIEWS = { chase: null, front: [35, 14, 115 * row, 15, 40], side: [90, 7, 115 * row, 15, 40], left: [270, 9, 115 * row, 15, 40], back: [205, 16, 115 * row, 15, 40], rear: [180, 8, 100 * row, 15, 40], top: [150, 60, 130 * row, 12, 40], close: [212, 22, 62, 20, 45], face: [22, 10, 70, 15, 45] };
+const camera = new THREE.PerspectiveCamera(40, 1, 2, 9000); let az = 30, el = 14, dist = 120 * row, ty = 15, fov = 40, chase = false, spin = true, drag = null;
+const setView = window.setView = n => { spin = false; chase = n === 'chase'; if (!chase) [az, el, dist, ty, fov] = VIEWS[n]; };
+for (const n of ['orbit', ...Object.keys(VIEWS)]) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => n === 'orbit' ? (spin = true, chase = false) : setView(n); document.getElementById('bar').append(b); }
+if (Q.get('view')) setView(Q.get('view'));
+addEventListener('pointerdown', e => { if (e.target.tagName !== 'BUTTON') drag = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => { if (!drag) return; chase = spin = false; az += (e.clientX - drag[0]) * 0.3; el = Math.min(85, Math.max(-5, el + (e.clientY - drag[1]) * 0.3)); drag = [e.clientX, e.clientY]; });
+addEventListener('wheel', e => dist = Math.min(2500, Math.max(30, dist * (1 + Math.sign(e.deltaY) * 0.1))));
+function shoot(x, y, w, h, v) {
+  camera.aspect = w / h; if (v === 'chase' || !v && chase) { camera.fov = 60; camera.position.set(-150 * Math.max(1, row * 0.6), 66, 0); camera.lookAt(140, 20, 0); }
+  else { const [a, e, d, t, f] = v ? VIEWS[v] : [az, el, dist, ty, fov], A = a * Math.PI / 180, E = e * Math.PI / 180; camera.fov = f; camera.position.set(Math.cos(A) * Math.cos(E) * d, t + Math.sin(E) * d, Math.sin(A) * Math.cos(E) * d); camera.lookAt(0, t, 0); }
+  camera.updateProjectionMatrix(); renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(scene, camera);
+}
+const frame = window.frame = now => {
+  const dt = Math.min(0.1, (now - t0) / 1000); t0 = now; if (spin && !drag) az += dt * 12; const brake = Math.sin(now / 700) > 0.6;
+  for (const c of cars) { for (const w of c.wheels) w.rotation.z -= dt * 3; for (const w of c.front) w.rotation.y = Math.sin(now / 1500) * 0.3; c.tail.emissiveIntensity = brake ? 4 : 0.4; if (c.arm) c.arm.rotation.x = Math.sin(now * 0.0025) * 0.45 - 0.2; }
+  const W = innerWidth, V = innerHeight; if (renderer.domElement.width !== Math.floor(W * renderer.getPixelRatio()) || renderer.domElement.height !== Math.floor(V * renderer.getPixelRatio())) renderer.setSize(W, V);
+  renderer.setScissorTest(true); if (Q.get('grid')) (Q.get('grid') === '1' ? ['chase', 'back', 'front', 'left'] : Q.get('grid').split(',')).forEach((v, i) => shoot(i % 2 * W / 2, (1 - (i >> 1)) * V / 2, W / 2, V / 2, v)); else shoot(0, 0, W, V);
+};
+renderer.setAnimationLoop(frame); window.cars = cars; window.renderer = renderer;
+</script>
+</body>
+</html>

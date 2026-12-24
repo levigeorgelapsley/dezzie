@@ -255,7 +255,7 @@ export function makeWeather(o) {
       let n = 0; for (const l of lamps) if (n < GMAX - 200) put(n++, l.x, l.y - 1, l.z, col3.lamp, WET ? 44 : 34);
       for (const c of cars) { if (c.sunk > 0 || n > GMAX - 8) continue; const ca = Math.cos(c.angle), sn = Math.sin(c.angle), g = c.z ?? groundH(c.x, c.y), tall = c.type === 'tractor' || c.type === 'silage' ? 24 : 14.5, wd = c.wid * 0.31;
         const rise = (groundH(c.x + ca * 22, c.y + sn * 22) - groundH(c.x - ca * 22, c.y - sn * 22)) / 44, br = c.braking ? 1.35 : 0.5;
-        for (const s of [-1, 1]) { const f = c.len * 0.5, x = c.x - sn * s * wd, z = c.y + ca * s * wd;
+        for (const s of c.bike ? [0] : [-1, 1]) { const f = c.len * 0.5, x = c.x - sn * s * wd, z = c.y + ca * s * wd;
           put(n++, x + ca * f, g + tall + rise * f, z + sn * f, col3.head, 22, ca, sn);
           put(n++, x - ca * f, g + tall + 2 - rise * f, z - sn * f, col3.tail.map(v => v * br), c.braking ? 17 : 11, -ca, -sn); } }
       glow.geometry.setDrawRange(0, n); for (const k of ['position', 'aC', 'aD']) glow.geometry.attributes[k].needsUpdate = true;

@@ -17,7 +17,9 @@ export const CAR_SPECS = { polo: { len: 68, wid: 34 }, van: { len: 70, wid: 34 }
 export const LIFT = 0.7;  // the road's surface lies about this far above the ground height the game puts cars at
 export const FAR = 620;   // units from the camera at which the cheap version takes over
 
-export function makeCars(H) {
+// ext (optional): one more car, described elsewhere (real/garage-cars.js) but made with everything in here: { name, shape, tyre, rim,
+// wheel, sleeve, armAt, cells(cell, s), paint(T), make(K, lo, T) }. It gets a sheet of its own, and today's cars aren't drawn or built.
+export function makeCars(H, ext) {
   // H.cast: another place's cars (capetown-cars.js), built with the same curves, sheet, shader and kit of parts as Donegal's
   const CAST = H.cast || null;
   const { THREE } = H, SKIN = H.skinC || '#f0c4a0', PI = Math.PI, V3 = THREE.Vector3;
@@ -79,6 +81,7 @@ export function makeCars(H) {
       nG: 3, LGF: 7, LGR: 4, roof: [[-34, 31.6], [-10, 32.2], [2, 32.1], [8, 31.4]], rcrown: 0.9, cowl: 19.4, boot: -40,
     },
   };
+  if (ext) SHAPES[ext.name] = Object.assign({}, ext.shape);
   if (CAST) { for (const n in SHAPES) delete SHAPES[n]; Object.assign(SHAPES, CAST.shapes()); }
   for (const n in SHAPES) { const s = SHAPES[n]; s.name = n; for (const k of ['F', 'R', 'W', 'cr', 'T', 'GF', 'GR', 'GW', 'roof']) s[k] = key(s[k]); }
 
@@ -134,6 +137,7 @@ export function makeCars(H) {
   const ROW = CAST ? CAST.rows : { polo: [0, 9.4], subaru: [236, 8], micra: [420, 8], van: [624, 7] }, YR = CAST ? CAST.yr : { polo: [2.4, 26.6], subaru: [2, 24.6], micra: [2.4, 27], van: [2.4, 34] };
   const C = {};   // cells by car: side, front, rear
   for (const n in SHAPES) {
+    if (ext) { if (n === ext.name) C[n] = ext.cells(cell, SHAPES[n]); continue; }
     const s = SHAPES[n], [py, k, o = 0] = ROW[n], [y0, y1] = YR[n], X = s.x0 + 1, HZ = CAST ? 17.4 : 16;
     C[n] = { side: cell(o, py, k, -X, X, y0, y1), front: cell(o + 2 * X * k + 4, py, k, -0.6, HZ, y0, y1), rear: cell(o + 2 * X * k + 8 + (HZ + 0.6) * k, py, k, -0.6, HZ, y0, y1) };
   }
@@ -144,7 +148,7 @@ export function makeCars(H) {
   const mesh = (p, a, b, c, d, st = 0.75) => { for (let y = b + st * 0.6; y < d; y += st) p.rect(a, y, c, y + st * 0.35, '#33363a'); };
   const pillarX = (s, y, k = 0.66) => s.GF(y) - s.LGF * k;    // where the side glass may start, behind the windscreen pillar
 
-  if (!CAST) { // ---- Polo
+  if (!CAST && !ext) { // ---- Polo
     const s = SHAPES.polo, c = C.polo;
     c.side.draw(p => {
       base(p, s); creaseLine(p, s);
@@ -185,7 +189,7 @@ export function makeCars(H) {
       p.glass(screen(s, 18.2, 23.2, 0.83), 1, 0.9); p.tail([[-3, 23.6], [3.2, 23.6], [3, 24.1], [-3, 24.1]], 0.1); p.line([[0, 18.5], [4, 18.8], [7.4, 19.3]], '#08080a', 0.36);
     });
   }
-  if (!CAST) { // ---- Bridie's Micra
+  if (!CAST && !ext) { // ---- Bridie's Micra
     const s = SHAPES.micra, c = C.micra;
     c.side.draw(p => {
       base(p, s);
@@ -217,7 +221,7 @@ export function makeCars(H) {
       p.glass(screen(s, 18.9, 23.4, 0.8, 1), 1.6, 0.8); p.line([[0, 19.1], [-1, 19.4], [6, 20.3]], '#08080a', 0.36); p.tail([[-3, 24], [2.6, 24], [2.4, 24.5], [-3, 24.5]], 0.1);
     });
   }
-  if (!CAST) { // ---- Young Ciarán's rally-replica saloon
+  if (!CAST && !ext) { // ---- Young Ciarán's rally-replica saloon
     const s = SHAPES.subaru, c = C.subaru;
     c.side.draw(p => {
       base(p, s); creaseLine(p, s);
@@ -249,7 +253,7 @@ export function makeCars(H) {
       p.glass(screen(s, 16.7, 22.1, 0.84), 1, 0.8);
     });
   }
-  if (!CAST) { // ---- Nuala's post van
+  if (!CAST && !ext) { // ---- Nuala's post van
     const s = SHAPES.van, c = C.van;
     c.side.draw(p => {
       base(p, s);
@@ -323,6 +327,10 @@ export function makeCars(H) {
     for (const x of [31, 69]) { c.beginPath(); c.arc(x, 29, 13, 0, 7); c.fillStyle = '#30343a'; c.fill(); c.beginPath(); c.arc(x, 29, 11, 0, 7); c.fillStyle = '#d9e0e5'; c.fill(); c.beginPath(); c.arc(x - 2, 27, 5, 0, 7); c.fillStyle = '#fff'; c.fill(); } });
   P.trLamp = px(972, 862, 40, 40); P.trLamp.raw((c, w) => { c.fillStyle = '#b30a0c'; c.fillRect(0, 0, w, w); c.fillStyle = 'rgba(255,90,70,.6)'; for (let y = 5; y < w; y += 8) c.fillRect(0, y, w, 3); c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,.75)'; c.fillRect(0, 0, w, w); });
 
+  // what a garage car is made with (the second half is added below, once it exists)
+  const T = ext && { THREE, PI, V3, H, clamp, lerp, smooth, cell, px, cx, pen, base, creaseLine, screen, mesh, pillarX, P, C, rim, disc, metal, nuts, lipRing, spokes, F1, s: SHAPES[ext.name] };
+  if (ext) ext.paint(T);
+
   if (CAST) CAST.paint({ SHAPES, C, P, cell, base, creaseLine, screen, mesh, pillarX, rim, disc, metal, nuts, lipRing, lerp });
   const sheet = new THREE.CanvasTexture(cv); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 4;
 
@@ -356,7 +364,7 @@ export function makeCars(H) {
           diffuseColor.a = 1.0; float gloss = vM.x, metalK = vM.y;
           if (!gl_FrontFacing) { if (glassK > 0.5) discard; diffuseColor.rgb = vec3(0.022, 0.022, 0.025); gloss = 0.0; metalK = 0.0; }
           gloss *= mix(0.3, 1.0, smoothstep(0.004, 0.03, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));
-          if (glassK > 0.5) { diffuseColor.a = vM.z > 0.5 ? 1.0 : 0.5; diffuseColor.rgb = vec3(0.012, 0.017, 0.02); gloss = 2.4; metalK = 0.0; }
+          if (glassK > 0.5) { diffuseColor.a = vM.z > 0.5 ? 1.0 : 0.5 + min(vM.z, 0.0); diffuseColor.rgb = vec3(0.012, 0.017, 0.02); gloss = 2.4; metalK = 0.0; }
           float fromL = uFrom.r + uFrom.g + uFrom.b;
           if (fromL > 0.0) {
             float dL = diffuseColor.r + diffuseColor.g + diffuseColor.b, same = (1.0 - smoothstep(0.08, 0.17, distance(diffuseColor.rgb / max(dL, 0.001), uFrom / fromL))) * smoothstep(0.0, 0.02, dL) * (1.0 - lampK);
@@ -383,7 +391,7 @@ export function makeCars(H) {
   // ================================================================ geometry
   const WHITE = P.white.uv(8, 8);
   class Kit {
-    constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.m = []; this.solid = 0; }
+    constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.m = []; this.solid = 0; }   // solid: 1 = windows drawn solid (nothing inside), below 0 = clearer glass, to show off what's behind it
     vert(p, n, uv, c, g, m) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.t.push(uv[0], uv[1]); this.c.push(c.r, c.g, c.b); this.m.push(g, m, this.solid); }
     mirror(from = 0) { // copy everything from vertex `from` on to the other side
       const N = this.p.length / 3;
@@ -464,7 +472,7 @@ export function makeCars(H) {
     });
     const nY = pos[0].length - 1 - NB, iF = cols.findIndex(q => q.end > 0 && q.ze === B), iR = cols.findIndex(q => q.end < 0 && q.ze === B);
     const side = { uv: v => c.side.uv(v.x, v.y), c: white, m: s.metal }, front = { uv: v => c.front.uv(v.z, v.y), c: white, m: s.metal }, rear = { uv: v => c.rear.uv(v.z, v.y), c: white, m: s.metal };
-    const nose = s.x0 - 0.5, lid = { c: paint, m: s.metal, uv: (v, i) => { const e = Math.max(0.01, pos[i][nY].z), a = v.x > 0 ? (v.x - s.cowl) / (nose - s.cowl) : (-v.x + s.boot) / (nose + s.boot); return P.lid.uv(clamp(a, 0, 1) * 112 + 4, clamp(v.z / e, 0, 1) * 118 + 1); } }, plain = { c: paint, m: s.metal };
+    const nose = s.x0 - 0.5, lid = { c: s.lid ? new THREE.Color(s.lid) : paint, m: s.metal, uv: (v, i) => { const e = Math.max(0.01, pos[i][nY].z), a = v.x > 0 ? (v.x - s.cowl) / (nose - s.cowl) : (-v.x + s.boot) / (nose + s.boot); return P.lid.uv(clamp(a, 0, 1) * 112 + 4, clamp(v.z / e, 0, 1) * 118 + 1); } }, plain = { c: paint, m: s.metal };
     K.skin(pos, (i, j) => {
       if (j < nY) return i < iF ? front : i >= iR ? rear : side;
       const x = pos[i][j].x; if (s.bed && x < s.bed) return null; if (x > s.cowl - 2 || x < s.boot + 2) return lid; return j === nY || x < (s.shut ?? -99) ? plain : null;   // (bed: a pickup's open back. shut: closed in behind here)
@@ -488,11 +496,11 @@ export function makeCars(H) {
       let yt = s.roof(0); for (let k = 0; k < 4; k++) yt = s.roof(pt(q, yt).x);
       const r = (lo ? [0, 1] : [0, 0.3, 0.55, 0.8, 1]).map(t => pt(q, lerp(y0, yt, t))), E = r[r.length - 1], ze = q.ze ?? 1, ex = q.end ? q.end * (1 - (q.ze > 0.9 ? 0.6 : q.ze > 0.8 ? 0.35 : 0)) : 0;
       const A = lo ? E : new V3(E.x - ex * 0.45, E.y + 0.4, E.z - 0.3 * ze), D = lo ? E : new V3(E.x - ex * 1.5, E.y + 0.75, E.z - 1.1 * ze); if (!lo) r.push(A, D);
-      for (let k = 1; k <= NB; k++) { const f = 1 - k / NB; r.push(new V3(D.x, D.y + s.rcrown * smooth((D.x + s.GR(24) + 1) / 9) * smooth((xH - D.x) / 9) * (1 - f * f), D.z * f)); }
+      for (let k = 1; k <= NB; k++) { const f = 1 - k / NB; r.push(new V3(D.x, D.y + s.rcrown * smooth((D.x + (s.crownX ?? s.GR(24) + 1)) / 9) * smooth((xH - D.x) / 9) * (1 - f * f), D.z * f)); }
       return r;
     });
     const nY = lo ? 1 : 4, iF = cols.findIndex(q => q.end > 0 && q.ze === B), iR = cols.findIndex(q => q.end < 0 && q.ze === B);
-    const side = { uv: v => c.side.uv(v.x, v.y), c: white, m: s.metal }, front = { uv: v => c.front.uv(v.z, v.y), c: white, m: s.metal }, rear = { uv: v => c.rear.uv(v.z, v.y), c: white, m: s.metal }, plain = { c: paint, m: s.metal };
+    const side = { uv: v => c.side.uv(v.x, v.y), c: white, m: s.metal }, front = { uv: v => c.front.uv(v.z, v.y), c: white, m: s.metal }, rear = { uv: v => c.rear.uv(v.z, v.y), c: white, m: s.metal }, plain = { c: s.top ? new THREE.Color(s.top) : paint, m: s.metal };
     K.skin(pos, (i, j) => j >= nY ? plain : i < iF ? front : i >= iR ? rear : side, v => new V3(v.x * 0.7 - 2, y0 - 2, v.z * 0.3));
   }
 
@@ -694,15 +702,22 @@ export function makeCars(H) {
     card(K, P.traffic, 9, 2, -65.95, 12.2, 0, -PI / 2);
   }
 
+  if (ext) { Object.assign(T, { Kit, place, box, ball, tube, rbox, bar, card, tub, house, wheel, person, flatCap, people, cabin, mirrorPod, handle, SKIN, lamp: P.trLamp }); MAKE[ext.name] = (K, lo) => ext.make(K, lo, T); }
+
   // ================================================================ build
   const cache = {};
   function geo(n) {
     if (cache[n]) return cache[n];
     const K = new Kit(), L = new Kit(); L.solid = 1;
+    if (n.includes('~')) {   // 'van~dezzie': one of these with another of the people at the wheel (somebody picked it to race in)
+      const [b, w] = n.split('~'), own = cache[b]; delete cache[b]; other = people[w];
+      const g = geo(b); other = null; if (own) cache[b] = own; else delete cache[b]; return cache[n] = g;
+    }
     if (n[0] === '+') {   // a racer's shape with somebody else at the wheel
       const b = n.slice(1), own = cache[b]; delete cache[b]; other = LOCALS[b];
       const g = geo(b); other = null; if (own) cache[b] = own; else delete cache[b]; return cache[n] = g;
     }
+    if (ext && n !== ext.name) { const [b, d] = n.split('@'); other = people[d]; const g = geo(b); other = null; delete cache[b]; return cache[n] = g; }   // 'hiace@nuala': who's driving
     if (n === 'bus') {
       K.solid = 1; bus(K, false); bus(L, true);   // (nothing's modelled inside: its glass is only dark)
       const w = [[36, 9.6, 17.2], [-34, 9.6, 17.2]]; for (const [x, r, z] of w) for (const k of [1, -1]) addTo(L, wheel(r, 6, P.rvan, { lo: true, n: 10 }), x, r, z * k, k);
@@ -723,9 +738,9 @@ export function makeCars(H) {
       for (const t of [TR.front, TR.rear]) for (const z of [1, -1]) addTo(L, trWheel(t.R, t.w, true), t.x, t.R, t.z * z, z);
       return cache[n] = { body: K.geo(), far: L.geo(), wheels: [TR.front, TR.rear].map(t => [t.x, t.R, t.z, trWheel(t.R, t.w).geo()]) };
     }
-    const s = SHAPES[n], w = s.wheel, rc = CAST ? P[s.rim] : { polo: P.rpolo, micra: P.rmic, subaru: P.rsub, van: P.rvan }[n], ww = s.ww || { polo: 4, van: 4, micra: 3.6, subaru: 4.6 }[n];
+    const s = SHAPES[n], w = s.wheel, rc = CAST ? P[s.rim] : { polo: P.rpolo, micra: P.rmic, subaru: P.rsub, van: P.rvan }[n] || P[ext.rim], ww = s.ww || { polo: 4, van: 4, micra: 3.6, subaru: 4.6 }[n] || ext.tyre;
     for (const [k, lo] of [[K, false], [L, true]]) if (!MAKE[n](k, lo)) k.mirror();
-    const deep = n === 'polo' || n === 'subaru', g = wheel(w.R, ww, rc, s.wheelOpt || { lip: n === 'subaru' ? '#c9a13a' : n === 'polo' ? '#c3c8cd' : '#7b8086', dish: deep ? 0.45 : 0.85, dish2: deep ? 0.55 : 1 }).geo();
+    const deep = n === 'polo' || n === 'subaru', g = wheel(w.R, ww, rc, s.wheelOpt || (ext && ext.wheel) || { lip: n === 'subaru' ? '#c9a13a' : n === 'polo' ? '#c3c8cd' : '#7b8086', dish: deep ? 0.45 : 0.85, dish2: deep ? 0.55 : 1 }).geo();
     for (const x of [w.f, w.r]) for (const z of [1, -1]) addTo(L, wheel(w.R, ww, rc, { lo: true, n: 10 }), x, w.R, w.z * z, z);
     return cache[n] = { body: K.geo(), far: L.geo(), wheels: [[w.f, w.R, w.z, g], [w.r, w.R, w.z, g]] };
   }
@@ -744,9 +759,13 @@ export function makeCars(H) {
       const up = lod.update; lod.update = function (cam) { up.call(this, cam); for (const w of wheels) w.visible = near.visible; };
       B.add(lod);   // (first, so it's updated before the wheels are looked at)
       G.wheels.forEach(([x, y, z, g], i) => { for (const k of [-1, 1]) { const w = new THREE.Mesh(g, mat); w.receiveShadow = true; w.position.set(x, y + LIFT, z * k); if (k < 0) w.scale.z = -1; wheels.push(w); addWheelObj(w, i === 0); } });
-      let arm = null; if (ARMS[n]) { arm = armGroup(mat, ...ARMS[n]); arm.visible = false; B.add(arm); }
+      const A = ARMS[n.split('~')[0]]; let arm = null; if (A) { arm = armGroup(mat, ...A); arm.visible = false; B.add(arm); }
       return { arm, tail: mat.userData.tail };
     };
+  }
+  if (ext) {   // (its own material each time, so two of them in one race don't share brake lights)
+    const make = (n, who) => { ARMS[n] ||= [who.top, null, ext.armAt]; return build(n); };
+    return { [ext.name]: (B, add, c) => { const d = people[c?.driver] ? c.driver : 'dezzie', n = ext.name + '@' + d; delete mats[n]; return make(n, people[d])(B, add); }, sheet: cv, geo };
   }
   if (CAST) { const o = { sheet: cv, stats: () => Object.fromEntries(CAST.order.map(n => { const g = geo(n), t = x => x.attributes.position.count / 3; return [n, { body: t(g.body), wheels: g.wheels.reduce((a, w) => a + 2 * t(w[3]), 0), far: t(g.far) }]; })) }; for (const n of CAST.order) o[n] = build(n); return o; }
   const out = {}; for (const n of ['polo', 'van', 'micra', 'subaru', 'tractor']) out[n] = build(n);
@@ -754,6 +773,10 @@ export function makeCars(H) {
   const hm = build('+micra', SHAPES.micra.paint), hp = build('+polo', SHAPES.polo.paint);
   out.hatch = (B, add, c) => { return (c.look % 2 ? hm : hp)(B, add, c.paint); };
   out.bus = build('bus'); const rig = build('silage', TR.red); out.silage = (B, add, c) => rig(B, add, c.look % 2 ? '#1d5fa8' : '#1c6b2c');
+  // as they come, unless whoever's driving (c.driver) isn't the owner or it's been painted (c.paint): only for cars picked in game/pick.js
+  for (const [n, owner, from] of [['polo', 'dezzie', SHAPES.polo.paint], ['van', 'nuala', SHAPES.van.paint], ['micra', '', SHAPES.micra.paint], ['subaru', '', SHAPES.subaru.paint], ['tractor', '', TR.red]]) {
+    const own = out[n]; out[n] = (B, add, c) => { const who = c && c.driver && c.driver !== owner ? '~' + c.driver : ''; return who || (c && c.paint) ? build(n + who, from)(B, add, c.paint) : own(B, add); };
+  }
   out.sheet = cv; out.stats = () => Object.fromEntries(['polo', 'van', 'micra', 'subaru', 'tractor'].map(n => { const g = geo(n), t = x => x.attributes.position.count / 3; return [n, { body: t(g.body), wheels: g.wheels.reduce((a, w) => a + 2 * t(w[3]), 0), far: t(g.far) }]; }));
   return out;
 }

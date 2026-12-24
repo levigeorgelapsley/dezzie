@@ -14,7 +14,13 @@ const ENG = {
   kombi: { bank: 'beetle', lo: 27, hi: 104, g: 1.05, top: 4000, gears: 4 }, beetle: { bank: 'beetle', lo: 28, hi: 116, g: 0.9, top: 4600, gears: 4 },
   hatch: { bank: 'micra', lo: 27, hi: 128, g: 0.9, top: 4400 }, bus: { bank: 'van', lo: 22, hi: 68, g: 1.35, top: 3000, gears: 4 }, silage: { bank: 'tractor', lo: 23, hi: 72, g: 1.4, top: 3000, gears: 3 },   // (Mamore Gap's traffic)
   valiant: { bank: 'lada', lo: 24, hi: 108, g: 1.15, top: 3000, gears: 3 }, bakkie: { bank: 'lada', lo: 26, hi: 124, g: 1, top: 3700, gears: 4 },
+  // the ones people can pick (game/vehicles.js): the same recordings, over other rev ranges
+  racer: { bank: 'subaru', lo: 48, hi: 330, g: 1, top: 9000, gears: 5 }, tourer: { bank: 'subaru', lo: 26, hi: 172, g: 1.05, top: 5200 }, vintage: { bank: 'tractor', lo: 22, hi: 104, g: 1.15, top: 4200, gears: 4 },
+  fifty: { bank: 'micra', lo: 34, hi: 196, g: 0.6, top: 7000, gears: 3 }, quad: { bank: 'van', lo: 28, hi: 132, g: 1, top: 4600, gears: 4 }, corolla: { bank: 'polo', lo: 29, hi: 192, g: 1.1, top: 6600 },
+  hiace: { bank: 'van', lo: 24, hi: 88, g: 1.2, top: 3300 }, landy: { bank: 'tractor', lo: 26, hi: 92, g: 1.15, top: 3400, gears: 4 }, icecream: { bank: 'van', lo: 23, hi: 74, g: 1.05, top: 3000, gears: 4 }, hearse: { bank: 'polo', lo: 22, hi: 90, g: 0.75, top: 2400, gears: 4 },
 };
+// each map only fetches its own recordings: the nearest thing on the other one, for a vehicle that's away from home
+const ALT = { polo: 'lada', micra: 'beetle', subaru: 'lada', tractor: 'beetle', van: 'beetle', lada: 'polo', beetle: 'van' };
 // how loud each one-off is, and how much its pitch may wander so no two are the same
 const LOUD = { crash: 0.95, bump: 0.6, scrape: 0.42, pothole: 0.8, thud: 0.8, scream: 0.62, straw: 0.7, bin: 0.6, splash: 0.95, paper: 0.5, valve: 0.4, tick: 0.22, ok: 0.3, lap: 0.4,
   count: 0.34, go: 0.4, finish: 0.45, cheer: 0.5, sheep: 0.5, cow: 0.85, gull: 0.4, penguin: 0.6, bird: 0.3, horn_polo: 0.55, horn_van: 0.5, horn_old: 0.5, horn_big: 0.6, start: 0.6 };
@@ -59,7 +65,8 @@ export function makeSound(AC, out, map) {
   const engines = new Map();
   const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(2.2 * x + 0.18) - Math.tanh(0.18); }
   function engine(c) {
-    const E = ENG[c.type] || ENG.polo, names = Object.keys(CLIPS).filter(n => n.startsWith('e_' + E.bank + '_')); if (!names.length || !names.every(has)) return null;
+    const E = ENG[c.eng || c.type] || ENG.polo, bankOf = b => Object.keys(CLIPS).filter(n => n.startsWith('e_' + b + '_')), here = n => { const f = FILES[CLIPS[n][0]]; return !f.map || f.map === map; };
+    let names = bankOf(E.bank); if (names.length && !here(names[0])) names = bankOf(ALT[E.bank]); if (!names.length || !names.every(has)) return null;
     const sum = AC.createGain(), drive = AC.createWaveShaper(), lp = AC.createBiquadFilter(), vol = AC.createGain(), pan = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain();
     drive.curve = curve; lp.type = 'lowpass'; lp.Q.value = 0.4; lp.frequency.value = 1200; vol.gain.value = 0; sum.connect(drive); drive.connect(lp); lp.connect(vol); vol.connect(pan);
     const steps = names.map(n => ({ f: +n.split('_')[2], s: source(n, true), g: AC.createGain(), on: 0 })).sort((a, b) => a.f - b.f);

@@ -19,6 +19,18 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   `relay/deploy.sh [pi address]` installs it. Testing: run the relay locally (`python3 relay/relay.py --port 8091`) and open
   `tools/online-test.html` (host and guest side by side), or add `?relay=ws://localhost:8091` to the game's address.
   Bump `NET_V` in `index.html` when the race setup or the messages change: the relay only pairs matching versions.
+- Vehicles (title: PICK YER VEHICLE, or K; in the two-player lobby A/D and ←/→ swap each player's, or the button on their card, or
+  the horn button on a controller): twenty of them on every map, kept per player in `dezzie.veh`. `game/vehicles.js` is the list, as
+  plain data (speed, grip, weight, horn, sound, paint...), and fetches only the model files a pick needs: `real/cars.js`,
+  `maps/capetown-cars.js`, `real/bikes.js`, `real/garage-cars.js` (if one won't load, it's a Polo's body on top). `game/pick.js` is the
+  screen, drawn by the game's own renderer. Who's driving (`c.driver`, `c.who`) is separate from what they're driving (`c.type`, and
+  `c.veh`, which only a picked one has). A map's usual car is stored as "the usual" and goes down exactly the old path, so its laps are
+  the same to the last bit. Online everyone has the usual; a race with any other vehicle in it pays no quid.
+- Motorbikes (`game/bike.js`; `leans: true` in the list): quick steering, light, narrow, poor on grass. A knock harder than `THROW` (or
+  `THROW_CAR` against another car) throws the rider off for two seconds; sheep, people and potholes only set it weaving. The leaning,
+  wheelies and tucking in are looks. The sidecar outfit and the quad don't lean and can't be fallen off. The jokes have a trick each:
+  the ice cream van's chime brings the grown-ups running, the hearse's horn slows the others down, the tractor shoves everything and the wee
+  fifty's boost never runs dry for long.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
   a headless lap test), `?q=low|med|high|ultra` forces a graphics tier.
 - Graphics can be set by hand on the title and pause screens (V): auto, low, medium or high, remembered in `dezzie.gfx`. Low, medium
@@ -45,6 +57,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   real cost of a frame on any machine (how to run it is at the top of the file).
 - Trees and hedges (`real/foliage.js`), cars (`real/cars.js`), walls, bales, potholes and lights (`real/props.js`) and people and animals (`people/`) are made in code, textures
   included: nothing was downloaded, so there is nothing to credit. `?people=0` and `?real=0` bring the old look back (testing).
+- Extra cars for the garage (`real/garage-cars.js`: builder's van, boy racer's saloon, farm 4x4, ice cream van, hearse): only their curves, drawings and extras; `makeCars(H, ext)`
+  in `real/cars.js` builds them, each on first use with a sheet of its own. Preview: `tools/vehicles-preview-cars.html` (options at the top of the file).
 - Realistic look (Donegal and Mamore Gap): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
   OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
 - Cape Town has its own realistic look (`CAPE` in `index.html`, null with `?real=0`): the light, Atlantic, sea wall, promenade, Lion's Head and Table

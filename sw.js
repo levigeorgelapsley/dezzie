@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v18';
+const CACHE = 'dezzie-v19';
 const CORE = [
   './',
   'index.html',
@@ -24,6 +24,9 @@ const CORE = [
   'maps/inishyock.js',
   'maps/inishyock-play.js',
   'accounts/client.js',
+  'game/vehicles.js',
+  'game/bike.js',
+  'game/pick.js',
   'game/blood.js',
   'game/conditions.js',
   'game/weather.js',
@@ -35,6 +38,8 @@ const CORE = [
   'real/island.js',
   'real/foliage.js',
   'real/cars.js',
+  'real/bikes.js',
+  'real/garage-cars.js',
   'real/capetown-scenery.js',
   'real/capetown-buildings.js',
   'real/capetown-cars.js',
