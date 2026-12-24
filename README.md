@@ -30,6 +30,11 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   included: nothing was downloaded, so there is nothing to credit. `?people=0` and `?real=0` bring the old look back (testing).
 - Realistic look (Donegal and Mamore Gap): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
   OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
+- Cape Town has its own realistic look (`CAPE` in `index.html`, null with `?real=0`): the light, Atlantic, sea wall, promenade, Lion's Head and Table
+  Mountain (`real/capetown-scenery.js`), Sea Point's flats, shops, Victorian semis and churches on the OSM footprints (`real/capetown-buildings.js`), palms
+  and stone pines (`real/palms.js`, `real/foliage.js`), the 1975 cars (`real/capetown-cars.js`, built with the kit in `real/cars.js`), and the people, gulls and
+  penguins (`people/capetown.js`). Looks only: the ground is reshaped for the picture (`SHORE`), but the driving still uses the old heights (`slopeH`).
+  `tools/shots.js`, `view.js` and `lineup.js` draw contact sheets of places, buildings, people and cars with `?debug=1`.
 - Evening light (Donegal): `EVE` in `index.html` holds the sun's direction, colours and haze; the fog glows towards the sun.
 - Car and camera movement (both maps): body lean and dip and the wheel spin are in `sync3D`, the wider view with speed, the boost
   kick and the camera's bank in `updateCamera` (much gentler with the device's reduced-motion setting). Looks only: no effect on the race.
