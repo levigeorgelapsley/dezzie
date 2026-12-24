@@ -9,7 +9,7 @@ window.lineup = (f, side, { from = 0, n = 8, gap = 26, d = 80, up = 34, face = 1
 };
 window.animals = (f, side, { n = 6, d = 60, up = 26, face = 1, fly = false, cows = false, gap = 17, aim = 6 } = {}) => {
   const N = DZ.N, t = DZ.T[Math.floor(N * f)], tx = Math.cos(t.a), ty = Math.sin(t.a), at = (i, s) => [t.x + t.nx * s + tx * i, t.y + t.ny * s + ty * i];
-  (cows ? DZ.cows : DZ.sheep).slice(0, n).forEach((w, k) => { [w.x, w.y] = at((k - (n - 1) / 2) * gap, side); w.wait = 99; if (!cows) { w.state = fly ? 'fly' : 'walk'; w.z = fly ? 14 : 0; } });
+  (cows ? DZ.cows : DZ.sheep).slice(0, n).forEach((w, k) => { [w.x, w.y] = at((k - (n - 1) / 2) * gap, side); w.wait = 99; w.a ??= t.a; if (!cows) { w.state = fly ? 'fly' : 'walk'; w.z = fly ? 14 : 0; } });
   const g = cam => { const q = at(0, side - face * d), a = at(0, side); cam.position.set(q[0], DZ.groundH(...a) + up, q[1]); cam.fov = 40; cam.lookAt(a[0], DZ.groundH(...a) + aim, a[1]); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = (f + 0.012) % 1; return g;
 };
 // parked(k, az, d, up): car k (0 the player, then the others) by itself on the grid at a share of the lap, seen from az radians round from its nose

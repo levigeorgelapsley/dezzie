@@ -648,7 +648,7 @@ const TH = new Float32Array(TNX * TNY), TNRM = new Float32Array(TNX * TNY * 2);
 for (let j = 0; j < TNY; j++) for (let i = 0; i < TNX; i++) TH[j * TNX + i] = groundA(TX0 + i * TG, TY0 + j * TG);
 // Cape Town's realistic look redraws the shore and the hill (promenade, beach, true proportions); the slopes the cars feel
 // (slopeH) stay as they were, so it drives the same, and the same as the other end online
-const TH0 = CAPE && TH.slice(), SHORE = CAPE && CAPE.shapeGround({ TH, TNX, TNY, TG, TX0, TY0, T, N, roadNear, riverNear, RIV });
+const TH0 = CAPE && TH.slice(), SHORE = CAPE && CAPE.shapeGround({ TH, TNX, TNY, TG, TX0, TY0, T, N, roadNear, riverNear, RIV, roads: OSM_SIDE });
 for (let j = 0; j < TNY; j++) for (let i = 0; i < TNX; i++) {   // smooth normals (x and z parts; y is 1 before normalising)
   const k = j * TNX + i, hx = (TH[j * TNX + Math.min(TNX - 1, i + 1)] - TH[j * TNX + Math.max(0, i - 1)]) / (2 * TG), hz = (TH[Math.min(TNY - 1, j + 1) * TNX + i] - TH[Math.max(0, j - 1) * TNX + i]) / (2 * TG);
   TNRM[k * 2] = -hx; TNRM[k * 2 + 1] = -hz;

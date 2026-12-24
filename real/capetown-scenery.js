@@ -13,7 +13,7 @@ export const LIGHT = { sun: [-0.62, 0.74, -0.3], light: '#fff1d6', power: 8.6, s
 // The baked heights put the edge of the sea half way up a grassy bank, and Signal Hill at twice its height (it hid the whole
 // skyline). This reworks the drawn height grid only: a level promenade out to the sea wall, the beach falling from there to
 // the water's edge the game uses, and the hill eased down to its real proportions. The physics keep the original heights.
-export function shapeGround({ TH, TNX, TNY, TG, TX0, TY0, T, N, roadNear, riverNear, RIV }) {
+export function shapeGround({ TH, TNX, TNY, TG, TX0, TY0, T, N, roadNear, riverNear, RIV, roads }) {
   let cx = 0, cz = 0; for (const p of T) { cx += p.x / N; cz += p.y / N; } const shoreS = Math.sign(RIV.reduce((a, p) => a + (cx - p.x) * p.nx + (cz - p.y) * p.ny, 0));
   const land = (x, y) => { const r = riverNear(x, y), k = Math.min(r.i | 0, RIV.length - 2), p = RIV[k]; return r.d * (Math.sign((x - r.x) * p.nx + (y - r.y) * p.ny) * shoreS || 1) - r.h; };   // distance inland of the water's edge (negative: out to sea)
   const out = { only: null };   // (only: 'beach' / 'walk' while the ground layers either side of the wall are laid, so neither climbs it)
@@ -37,6 +37,11 @@ export function shapeGround({ TH, TNX, TNY, TG, TX0, TY0, T, N, roadNear, riverN
     if (w && n.d > 88 && (x - p.x) * p.nx + (y - p.y) * p.ny > 0) { TH[k] = n.d <= w ? beach(n.h, 0, bd + n.d - w) - 16 : beach(n.h, n.d - w, bd); continue; }
     if (h > 620) { const e = h - 620; h = 620 + e * 0.24 + 90 * Math.sin(x / 830 + y / 1310) * smooth(e / 2600) + 60 * Math.sin(y / 420 - x / 610) * smooth(e / 1800); }
     if (bd < 320) h = lerp(-3, h, smooth(bd / 320)); TH[k] = h;
+  }
+  // the car park and slipways at the water's edge stand on a low quay instead of wading out into the surf
+  for (const [, , f] of roads) for (let a = 0; a < f.length - 2; a += 2) {
+    const ax = f[a] * S, ay = f[a + 1] * S, dx = f[a + 2] * S - ax, dy = f[a + 3] * S - ay, L = Math.hypot(dx, dy); if (land(ax, ay) > 320 && land(ax + dx, ay + dy) > 320) continue;
+    for (let s = 0; s <= L; s += TG / 2) { const x = ax + dx * s / L, y = ay + dy * s / L, c = Math.round((x - TX0) / TG), r = Math.round((y - TY0) / TG); if (land(x, y) > 200) continue; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const k = (r + v) * TNX + c + u; if (k >= 0 && k < TH.length) TH[k] = Math.max(TH[k], 12); } }
   }
   return Object.assign(out, { W, land, level });
 }
@@ -272,8 +277,9 @@ export function makeShore({ THREE, scene, T, N, shore,  groundH, hash, tex, addG
   for (const [b, list] of [[bench, benches], [lamp, lamps], [bin, bins]]) { if (!list.length) continue; const im = new THREE.InstancedMesh(b.geo(THREE), railM, list.length); list.forEach(([x, y, a], i) => im.setMatrixAt(i, M.compose(V.set(x, groundH(x, y), y), Q.setFromAxisAngle(Y, -a), one))); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); PROPS.push(im); out.push(im); }
 
   // rocks: dark, sea-worn boulders in reefs along the water's edge and heaped at the foot of the wall
-  const shapes = [0, 1, 2].map(k => {
-    const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, c = new Float32Array(p.count * 3), n3 = (x, y, z) => Math.sin(x * 2.3 + k * 4) * Math.sin(y * 2.9 + k) * Math.sin(z * 2.1 + k * 2.7);
+  // (0-2 the big ones, which throw shadows; 3-5 the same with fewer sides for the many small ones, which don't)
+  const shapes = [0, 1, 2, 3, 4, 5].map(kd => {
+    const k = kd % 3, g = new THREE.IcosahedronGeometry(1, kd < 3 ? 2 : 1), p = g.attributes.position, c = new Float32Array(p.count * 3), n3 = (x, y, z) => Math.sin(x * 2.3 + k * 4) * Math.sin(y * 2.9 + k) * Math.sin(z * 2.1 + k * 2.7);
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = 1 + 0.42 * n3(x, y, z) + 0.13 * Math.sin(x * 7 + z * 5 + k) * Math.sin(y * 8), q = Math.round(y * r * 3.4) / 3.4; p.setXYZ(i, x * r * (1.25 - k * 0.12), lerp(y * r, q, 0.55) * 0.72, z * r); }
     g.computeVertexNormals(); const nn = g.attributes.normal, sum = new Map(), kk = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 500)).join();   // (corners half softened: worn, not cut)
     for (let i = 0; i < p.count; i++) { const e = sum.get(kk(i)) || [0, 0, 0]; e[0] += nn.getX(i); e[1] += nn.getY(i); e[2] += nn.getZ(i); sum.set(kk(i), e); }
@@ -282,16 +288,16 @@ export function makeShore({ THREE, scene, T, N, shore,  groundH, hash, tex, addG
     for (let i = 0; i < p.count; i++) { const wet = smooth((0.12 - p.getY(i)) * 3), v = 0.75 + 0.35 * hash(Math.round(p.getX(i) * 9) + k, Math.round(p.getZ(i) * 9)) + nn.getY(i) * 0.1; c[i * 3] = lerp(0.2, 0.045, wet) * v; c[i * 3 + 1] = lerp(0.175, 0.042, wet) * v; c[i * 3 + 2] = lerp(0.15, 0.038, wet) * v; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
   });
-  const rocks = [[], [], []], E = new THREE.Euler();
+  const rocks = [[], [], [], [], [], []], E = new THREE.Euler();
   for (let i = PROM0 + 2; i < PROM1 - 2; i++) {
     const reef = Math.pow(hash(Math.floor(i / 17), 61), 0.8) * (0.35 + 0.65 * hash(Math.floor(i / 5), 62)), [wx, wz] = P(i, W[i]), bd = land(wx, wz);
-    const put = (d, r, sink) => { d = Math.max(d, r * 1.5 + 5); const j = (hash(i, d + 9) - 0.5) * 30, x = wx + T[i].nx * d - T[i].ny * j, z = wz + T[i].ny * d + T[i].nx * j; rocks[Math.floor(hash(i, d * 3) * 3)].push([x, Math.max(groundH(x, z), -8) + r * sink, z, r, hash(d, i) * 6.28, hash(i * 3, d)]); };
+    const put = (d, r, sink) => { d = Math.max(d, r * 1.5 + 5); const j = (hash(i, d + 9) - 0.5) * 30, x = wx + T[i].nx * d - T[i].ny * j, z = wz + T[i].ny * d + T[i].nx * j; rocks[Math.floor(hash(i, d * 3) * 3) + (r < 15 ? 3 : 0)].push([x, Math.max(groundH(x, z), -8) + r * sink, z, r, hash(d, i) * 6.28, hash(i * 3, d)]); };
     if (bd < 80) for (let k = 0; k < 3; k++) if (hash(i, 70 + k) < 0.75) put(10 + 26 * k + hash(i, 74 + k) * 14, 9 + 15 * hash(i, 77 + k), 0.12);
     const n = Math.round(reef * 4.2); for (let k = 0; k < n; k++) put(bd - 30 + (hash(i, 80 + k) - 0.35) * 190, 6 + 26 * Math.pow(hash(i, 90 + k), 2.2), 0.1);
   }
   const rockM = new THREE.MeshLambertMaterial({ vertexColors: true });
   rocks.forEach((l, k) => { const by = new Map(); for (const q of l) { const key = Math.floor(q[0] / 2600) * 99 + Math.floor(q[2] / 2600); (by.get(key) || by.set(key, []).get(key)).push(q); }
-    for (const t of by.values()) { const im = new THREE.InstancedMesh(shapes[k], rockM, t.length); t.forEach(([x, y, z, r, a, b], i) => im.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromEuler(E.set((b - 0.5) * 0.5, a, (b * 7 % 1 - 0.5) * 0.5)), new THREE.Vector3(r * (0.9 + b * 0.6), r * (0.6 + 0.5 * b), r)))); im.receiveShadow = true; im.castShadow = true; im.computeBoundingSphere(); scene.add(im); out.push(im); } });
+    for (const t of by.values()) { const im = new THREE.InstancedMesh(shapes[k], rockM, t.length); t.forEach(([x, y, z, r, a, b], i) => im.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromEuler(E.set((b - 0.5) * 0.5, a, (b * 7 % 1 - 0.5) * 0.5)), new THREE.Vector3(r * (0.9 + b * 0.6), r * (0.6 + 0.5 * b), r)))); im.receiveShadow = true; im.castShadow = k < 3; im.computeBoundingSphere(); scene.add(im); out.push(im); } });
   return out;
 }
 
