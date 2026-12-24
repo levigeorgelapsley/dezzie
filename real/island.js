@@ -348,14 +348,14 @@ export function buildIsland(H) {
         body *= 0.82 + 0.36 * w1.b;
         vec3 R = reflect(-V, N); R.y = abs(R.y); float F = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0); F = min(F, 0.75);
         vec3 sky = mix(${glsl(EVE.haze, 0.95)}, ${glsl(EVE.mid, 0.95)}, smoothstep(0.0, 0.22, R.y)); sky = mix(sky, ${glsl(EVE.top)}, smoothstep(0.2, 0.9, R.y));
-        float sg = max(dot(R, uSun), 0.0); vec3 c = mix(body * 1.55, sky, F) + ${glsl(EVE.light)} * (pow(sg, 260.0) * 5.0 + pow(sg, 24.0) * 0.16);
+        float sg = max(dot(R, uSun), 0.0); vec3 c = mix(body * ${(1.55 * H.DIM).toFixed(3)}, sky, F) + ${glsl(EVE.light)} * (pow(sg, 260.0) * 5.0 + pow(sg, 24.0) * 0.16);
         // foam: lines of breakers on the strand (they come in with the swell and spread as they break), a restless collar round the rocks, the odd white horse out at sea
         float D = depth / ${ISLAND.SLOPE.toFixed(3)}, nz = w2.b, nb = texture2D(uWave, p / 900.0 + 0.3).b, onS = smoothstep(0.35, 0.65, bd.g) * step(${(430 * S).toFixed(1)}, vP.z) * step(vP.x, ${(470 * S).toFixed(1)});
         float ph = D / 330.0 + uTime * 0.085 + nb * 0.9, f = fract(ph), run = smoothstep(0.70, 0.93, f) * (1.0 - smoothstep(0.985, 1.0, f)), br = run * smoothstep(1500.0, 500.0, D) * smoothstep(0.25 + 0.35 * smoothstep(300.0, 1300.0, D), 0.75, nz + run * 0.35);
         float lap = smoothstep(46.0, 6.0, D + (nb - 0.5) * 60.0 + sin(uTime * 0.9 + nb * 9.0) * 16.0) * smoothstep(0.22, 0.6, nz);
         float rk = smoothstep(125.0 + 60.0 * sin(uTime * 0.8 + nb * 12.0), 0.0, off + (nz - 0.5) * 110.0) * smoothstep(0.3, 0.72, w3.b * 0.5 + nz * 0.55) * (1.0 - onS) * calm;
         float wh = smoothstep(0.80, 0.93, w1.b * 0.6 + nz * 0.5) * smoothstep(700.0, 1700.0, off) * 0.55;
-        float foam = clamp(max(max(br, lap) * onS, max(rk, wh)), 0.0, 1.0); c = mix(c, vec3(0.93, 0.97, 1.0) * 1.25, foam * 0.92);
+        float foam = clamp(max(max(br, lap) * onS, max(rk, wh)), 0.0, 1.0); c = mix(c, vec3(0.93, 0.97, 1.0) * ${(0.3 + 0.95 * H.DIM).toFixed(3)}, foam * 0.92);
         float a = clamp(1.0 - exp(-depth / 6.0), 0.0, 1.0); a = max(a * mix(1.0, 0.93, sand), foam * smoothstep(0.0, 1.2, depth + 0.6));
         gl_FragColor = vec4(c, a);
         #include <tonemapping_fragment>
