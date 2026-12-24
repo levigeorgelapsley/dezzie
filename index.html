@@ -463,6 +463,7 @@ THEMES.mamore = Object.assign({}, THEMES.donegal, {
   champ: 'KING O\' THE GAP!',
 });
 if (MD.THEME) THEMES[MAP_ID] = Object.assign({}, THEMES.donegal, MD.THEME);   // (Inishyock's text lives with its map)
+else THEMES.inishyock = { title: 'INISHYOCK', ai: ['Big Packie', 'Ferry Ciarán', 'Bridie Mór'].map(name => ({ name })) };   // (all the other maps need of it: the cup's list of rounds and rivals)
 const THEME = THEMES[MAP_ID];
 const S = 7.5, ROAD_HALF = 85, STEP = 24; let LAPS = 2;   // (a time trial has no end of them)
 const KMH = 0.19; // speedo: game units/s to km/h on the dial (the Polo tops out at about 120, 170 on the Pension Boost)
@@ -1742,7 +1743,7 @@ document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 
 // ---- modes: the title picks 1 or 2 players; 2 goes through the "who's driving" screen (state 'lobby')
 // and TIME TRIAL and the PENSION CUP (state 'cup': its own screen) are one player only
-const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP' };
+const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP', inishyock: 'INISHYOCK' };
 const placeName = id => PLACES[id] || (THEMES[id].title || id).replace(/^.*?[:·–-] */, '').toUpperCase();
 const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, mayhemLocked: !!THEME.exp, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
   restart: () => { if (!paused || MODE === 'cup') return; unpause(); startRace(TWO); }, quit: () => quitRace() });
