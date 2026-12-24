@@ -4366,7 +4366,8 @@ function sync3D() {
     const ca = Math.cos(c.angle), sa = Math.sin(c.angle), wb = c.len * 0.32, tw = c.wid * 0.45;
     const hF = groundH(c.x + ca * wb, c.y + sa * wb), hB = groundH(c.x - ca * wb, c.y - sa * wb);
     const hR = groundH(c.x - sa * tw, c.y + ca * tw), hL = groundH(c.x + sa * tw, c.y - ca * tw);
-    const pitch = Math.atan2(hF - hB, 2 * wb), roll = -Math.atan2(hR - hL, 2 * tw), gz = Math.max((hF + hB + hR + hL) / 4, groundH(c.x, c.y));
+    const pitch = Math.atan2(hF - hB, 2 * wb), roll = -Math.atan2(hR - hL, 2 * tw), gz0 = Math.max((hF + hB + hR + hL) / 4, groundH(c.x, c.y));
+    const gz = CAPE && v.gz - gz0 < 60 ? Math.max(gz0, v.gz - 0.42 * clamp(now - (v.t ?? now), 0, 50)) : gz0;   // (off the sea wall it drops to the sand, it doesn't pop)
     if (v.gz === undefined || Math.abs(v.gz - gz) > 60) { v.gz = gz; v.pitch = pitch; v.roll = roll; }
     v.gz = gz; v.pitch += (pitch - v.pitch) * 0.35; v.roll += (roll - v.roll) * 0.35; c.z = gz;
     v.G.position.set(c.x, gz, c.y); v.G.rotation.set(v.roll, -c.angle, v.pitch, 'YZX');

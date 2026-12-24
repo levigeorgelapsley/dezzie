@@ -77,7 +77,7 @@ export class Build {
 // should. Drawn as far away as the depth buffer goes, behind everything, back to front. The table is raised by TM so it shows
 // over Signal Hill, which hides more of it from down here than anybody's picture of Cape Town does.
 export function makeSkyline({ THREE, scene, sunDir, haze }) {
-  const pos = [], cs = [], idx = [], sun = new THREE.Vector3(...sunDir).normalize(), hz = new THREE.Color(haze).lerp(new THREE.Color('#7da4d6'), 0.45);
+  const pos = [], cs = [], rk = [], idx = [], sun = new THREE.Vector3(...sunDir).normalize(), hz = new THREE.Color(haze).lerp(new THREE.Color('#7da4d6'), 0.45);
   const h1 = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }, n1 = x => { const i = Math.floor(x), f = x - i; return lerp(h1(i), h1(i + 1), f * f * (3 - 2 * f)); };
   const n2 = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = smooth(x - i), g = smooth(y - j), h = (a, b) => h1(a * 57.3 + b * 113.7 + 3.1); return lerp(lerp(h(i, j), h(i + 1, j), f), lerp(h(i, j + 1), h(i + 1, j + 1), f), g); };
   const ROCK = [new THREE.Color('#a89c8c'), new THREE.Color('#7f7a74')], BUSH = [new THREE.Color('#66724a'), new THREE.Color('#87855a')], SHADE = new THREE.Color('#5d7396'), c = new THREE.Color(), d = new THREE.Color();
@@ -92,14 +92,14 @@ export function makeSkyline({ THREE, scene, sunDir, haze }) {
       c.copy(BUSH[0]).lerp(BUSH[1], n2(p[0] / 900, p[2] / 700 + p[1] / 500)).lerp(d.copy(ROCK[0]).lerp(ROCK[1], f.dark || 0), f.rock);
       const k = 0.24 + 1.15 * lit; c.multiplyScalar(k); c.lerp(d.copy(SHADE).multiplyScalar(0.55), (1 - Math.min(1, lit * 1.6)) * 0.5);
       c.lerp(hz, f.haze + 0.16 * smooth(1 - p[1] / (f.top || 4000)));
-      pos.push(p[0], p[1], p[2]); cs.push(c.r, c.g, c.b);
+      pos.push(p[0], p[1], p[2]); cs.push(c.r, c.g, c.b); rk.push(f.rock, 1 - f.haze);
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, e = a + nu + 1, f = e + 1; idx.push(a, e, b, b, e, f); }
   }
   // a mountain wall: a crest line [x, z, height], a cliff over a skirt of scree, cut by ravines
   function wall(line, o) {
     const at = u => { const t = u * (line.length - 1), i = Math.min(line.length - 2, t | 0), f = t - i, a = line[i], b = line[i + 1]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f), t]; };
-    const gully = (t, v) => { let g = 0; for (const [f, a] of o.gully) { const x = n1(t * f + a * 9.1); g += a * Math.pow(Math.abs(x * 2 - 1), 0.7); } return g; };
+    const gully = (t, v) => { let g = 0; for (const [f, a] of o.gully) { const x = n1(t * f + a * 9.1 + (n2(t * 2.3 + a * 5, v * 5) - 0.5) * 0.9); g += a * (0.45 + 1.1 * n1(t * 0.8 + a * 31)) * Math.pow(Math.abs(x * 2 - 1), 0.7); } return g; };   // (they wander as they come down, and some are deeper than others)
     sheet(o.nu, o.nv, (u, v) => {
       const [x, z, h0, t] = at(u), a = at(Math.max(0, u - 0.02)), b = at(Math.min(1, u + 0.02)); let nx = -(b[1] - a[1]), nz = b[0] - a[0]; const l = Math.hypot(nx, nz) || 1; nx /= -l; nz /= -l; if (nz > 0 !== !!o.south) { nx = -nx; nz = -nz; }   // (faces the town)
       const h = h0 + (n1(t * 6.3) - 0.5) * o.rough + (n1(t * 19) - 0.5) * o.rough * 0.5, cl = o.cliff, gl = gully(t, v), steep = clamp(h / o.full, 0, 1);
@@ -115,7 +115,7 @@ export function makeSkyline({ THREE, scene, sunDir, haze }) {
   wall([[1500, 5100, 960], [1050, 5650, 880], [800, 6200, 700], [620, 6500, 800], [420, 6900, 640], [240, 7250, 775], [60, 7650, 610], [-110, 8000, 760], [-300, 8450, 600], [-520, 8850, 730], [-720, 9300, 560], [-960, 9750, 700], [-1200, 10200, 520], [-1500, 10700, 620], [-1850, 11200, 420], [-2300, 11700, 380], [-2800, 12200, 160], [-3300, 12700, 0]],
     { nu: 150, nv: 14, cliff: 0.4, gully: [[2.1, 0.7], [5.3, 0.3]], bite: 210, rough: 34, full: 700, lift: 1.5, haze: 0.5 });
   wall([[250, 3900, 90], [560, 4150, 180], [820, 4400, 330], [980, 4560, 520], [1080, 4640, 800], [1130, 4680, 1035], [1260, 4720, 1062], [1600, 4790, 1066], [2000, 4880, 1068], [2400, 4960, 1070], [2800, 5000, 1074], [3150, 4990, 1076], [3380, 4930, 1062], [3480, 4880, 960], [3650, 4790, 850], [3850, 4680, 800], [4050, 4580, 850], [4250, 4480, 930], [4420, 4410, 975], [4530, 4380, 1000], [4640, 4340, 965], [4830, 4270, 850], [5100, 4160, 690], [5500, 4000, 470], [6000, 3850, 280], [6700, 3700, 90], [7400, 3600, 0]],
-    { nu: 340, nv: 26, cliff: 0.42, gully: [[1.35, 0.6], [3.7, 0.4], [9.1, 0.16]], bite: 150, rough: 15, full: 1000, lift: TM, haze: 0.33 });
+    { nu: 340, nv: 26, cliff: 0.42, gully: [[1.35, 0.6], [3.7, 0.4], [9.1, 0.16]], bite: 150, rough: 15, full: 1000, lift: TM, haze: 0.25 });
   // Lion's Head: a rocky dome on a cone, its long back running north-east to Signal Hill
   { const cx = 0, cz = 2330, nu = 150, nv = 34, H = 669, L = 1.22;
     const prof = r => r < 0.045 ? 1 - r * 1.1 : r < 0.12 ? lerp(0.95, 0.76, (r - 0.045) / 0.075) : r < 0.2 ? lerp(0.76, 0.66, (r - 0.12) / 0.08) : r < 0.25 ? lerp(0.66, 0.565, (r - 0.2) / 0.05) : 0.565 * Math.pow(1 - (r - 0.25) / 0.75, 1.25);
@@ -125,9 +125,24 @@ export function makeSkyline({ THREE, scene, sunDir, haze }) {
         let h = H * prof(clamp(rr * (1 + (rid - 0.5) * 0.28 * smooth(rr * 7)), 0, 1)) + (rr < 1 ? (n2(x / 60, z / 60) - 0.5) * 26 * smooth(rr * 14) : 0); const spur = 235 * Math.exp(-Math.pow((x * 0.80 + z * 0.6) / 420, 2)) * smooth((x * 0.6 - z * 0.8) / 900); h = Math.max(h, spur);
         return [(cx + x) * S, h * S * L, (cz + z) * S]; },
       (u, v, p, n) => { const e = p[1] / (S * L * H); return { rock: smooth((1.02 - n.y) * 3.2 - 0.9 + (e - 0.55) * 2.2), dark: 0.5 * (0.5 + 0.5 * Math.sin(p[1] / S / 13)) + 0.3 * n2(p[0] / 300, p[1] / 160), haze: 0.17, top: H * S * L }; }); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); g.setIndex(idx);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); g.setAttribute('aRock', new THREE.Float32BufferAttribute(rk, 2)); g.setIndex(idx);
   const farOut = m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z = gl_Position.w * 0.99999;'); }; return m; };
-  const m = new THREE.Mesh(g, farOut(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }))); m.renderOrder = 101; m.frustumCulled = false; scene.add(m);
+  // finer than the triangles: beds of sandstone lying level across the cliffs, cracks and gullies down them, and scrub below
+  const mat = farOut(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false })), far0 = mat.onBeforeCompile;
+  mat.onBeforeCompile = sh => { far0(sh);
+    sh.vertexShader = 'attribute vec2 aRock; varying vec2 vRock; varying vec3 vM;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vRock = aRock; vM = position / ${S.toFixed(3)};`);
+    sh.fragmentShader = `varying vec2 vRock; varying vec3 vM;
+      float mh(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float mn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mh(i), mh(i + vec2(1.0, 0.0)), f.x), mix(mh(i + vec2(0.0, 1.0)), mh(i + 1.0), f.x), f.y); }\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float q = vM.x - vM.z * 0.55, wob = mn(vec2(q / 150.0, vM.y / 90.0)) - 0.5;
+      float beds = mn(vec2(q / 420.0, vM.y / 21.0 + wob * 2.4)) * 0.6 + mn(vec2(q / 130.0, vM.y / 8.0 + wob * 4.0)) * 0.4;
+      float cracks = mn(vec2(q / 34.0 + wob * 2.6, vM.y / 260.0)) * 0.6 + mn(vec2(q / 13.0 + wob * 5.0, vM.y / 110.0)) * 0.4;
+      float ledge = smoothstep(0.56, 0.74, beds) * smoothstep(0.35, 0.6, mn(vec2(q / 60.0, vM.y / 30.0 + 7.0)));   // scrub on the ledges
+      float bush = mn(vec2(q, vM.y * 1.6 + vM.z * 0.3) / 58.0) * 0.55 + mn(vec2(q, vM.y * 1.6 + vM.z * 0.3) / 17.0) * 0.45;
+      float rockK = smoothstep(0.25, 0.7, vRock.x + (bush - 0.5) * 0.5);
+      vec3 rockC = diffuseColor.rgb * (0.5 + 0.55 * beds + 0.5 * cracks) * mix(vec3(1.0), vec3(0.8, 0.9, 0.72), ledge * 0.7), bushC = diffuseColor.rgb * mix(vec3(0.72, 0.78, 0.7), vec3(1.24, 1.2, 1.12), smoothstep(0.25, 0.75, bush));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(bushC, rockC, rockK), vRock.y);`); };
+  const m = new THREE.Mesh(g, mat); m.renderOrder = 101; m.frustumCulled = false; scene.add(m);
   // the tablecloth: thin cloud lying along the top and slipping over the edge
   const W = 1024, Hc = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = Hc; const x = cv.getContext('2d'), im = x.createImageData(W, Hc);
   const fb = (a, b) => n2(a, b) * 0.5 + n2(a * 2.1 + 9, b * 2.1) * 0.27 + n2(a * 4.3, b * 4.3 + 5) * 0.15 + n2(a * 9, b * 9) * 0.08;
