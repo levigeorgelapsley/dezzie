@@ -123,7 +123,7 @@
   body.portrait .ped.brake{width:62px;height:62px;font-size:16px}
   body.portrait .ped.gas{width:78px;height:96px;font-size:24px}
   body.portrait #pedals{gap:8px}
-  body.portrait .tb.xs{top:102px!important}
+  body.portrait .tb.xs{top:102px!important} body.portrait.gates .tb.xs{top:160px!important}
   @media (max-height:520px){
     .overlay .panel{padding:8px 16px} .overlay svg{display:none} .plate{display:none}
     h1{font-size:clamp(28px,6vw,52px)} h2{font-size:16px;margin:2px 0 6px} .blurb{font-size:13px;margin:4px auto 8px}
@@ -436,8 +436,8 @@ const THEMES = {
 THEMES.mamore = Object.assign({}, THEMES.donegal, {
   id: 'mamore', title: 'Dezzie\'s Mamore Gap Mayhem', h1: 'DEZZIE\'S MAMORE GAP MAYHEM', h2: 'INISHOWEN · EXPERIMENTAL: TRAFFIC, NEAR MISSES, SLIPSTREAMS',
   blurb: 'Two laps up towards the Gap of Mamore and back down to Lough Swilly by a road the council never built. The road isn\'t closed. '
-    + 'Brush past traffic, tuck in behind the others and launch sheep to fill the Pension Boost. Do it without a crash and the combo climbs. Crash and it\'s gone.',
-  exp: true, mountain: true, vex: 1, shelf: 30, blend: 190, sheepRoad: 0.5,
+    + 'Brush past traffic, tuck in behind the others and launch sheep to fill the Pension Boost. Do it without a crash and the combo climbs. Crash and it\'s gone. Go through every checkpoint: miss one and you\'re put back.',
+  exp: true, gates: [0, 75, 150, 255, 375, 450, 530, 612, 713, 805, 901, 1000], mountain: true, vex: 1, shelf: 30, blend: 190, sheepRoad: 0.5,
   villages: [
     { name: 'THE GAP', ga: 'BEARNAS MHÁM MÓR', at: 'THEGAP_M', r: 120, tag: 'Mind yer clutch' },
     { name: 'LENAN', ga: 'LÍONÁN', at: 'LENAN_M', r: 330, tag: 'Mind the sheep' },
@@ -2050,7 +2050,7 @@ function horn(h = player) {
   for (const s of sheep) if (s.state === 'walk' && Math.hypot(s.x - h.x, s.y - h.y) < 420) { s.tx = s.x + (s.x - h.x) * 1.5; s.ty = s.y + (s.y - h.y) * 1.5; s.wait = 0; }
 }
 function resetToRoad(c, msg) {
-  const [i] = nearestIdx(c.x, c.y, c.idx), p = T[i];
+  const i = THEME.exp && c.player ? c.idx : nearestIdx(c.x, c.y, c.idx)[0], p = T[i];   // (with checkpoints: exactly where they'd got to)
   c.x = p.x + p.nx * c.lane * 0.5; c.y = p.y + p.ny * c.lane * 0.5; c.angle = p.a; c.speed = 0; c.vx = 0; c.vy = 0; c.idx = i;
   if (c.player && msg) addText(c.x, c.y - 40, msg, '#fff', 26);
 }
@@ -2487,16 +2487,31 @@ function aiTraffic(c) {
   return jam;
 }
 
-// the mountain: cutting a hairpin's corner down the hillside is fair game (slow going off the road, but shorter), skipping most of the lap isn't
-const CUT_MAX = 0.2;
+// checkpoints (the experimental map): gates across the road, one at the tip of every hairpin and the rest spread between them, so
+// there's no part of the lap worth skipping. Nobody human gets past one except between its posts: go round it, or jump from one
+// bit of road to another across the hillside, and you're put back where you left off. (Point 0, the start line, counts as one.)
+const GATES = THEME.exp ? THEME.gates : [], GATE_W = 40;   // (its posts stand this far outside the road's edge)
+document.body.classList.toggle('gates', GATES.length > 0);   // (the phone HUD is a line taller with them)
+const GATE_CUT = 22;      // points of the lap a car can gain in one go: a bit more than cutting tight inside a hairpin gives (24 units each)
+const gateNo = i => GATES.filter(g => g > 0 && g <= i).length;   // how many of this lap's a car at point i is past
+function putBack(c, prog, text) {
+  c.prog = prog; c.idx = ((prog % N) + N) % N; c.lane = 0; c.turbo = 0; c.boosting = false; c.driftT = 0; c.rd = 0; comboBreak(c);
+  resetToRoad(c); c.stats.missed = (c.stats.missed || 0) + 1;
+  c.banner = { text, sub: 'Back ye go!', t: 1.8 }; if (!c.remote && !c.bot) sfx('bump', { g: 0.6 });
+}
 function updateProgress(c, dt) {
-  const wide = THEME.exp && c.player, [i, d] = nearestIdx(c.x, c.y, wide ? null : c.idx); c.rd = d;
+  const gated = GATES.length > 0 && c.player && !c.finished; let [i, d] = nearestIdx(c.x, c.y, c.idx);
+  if (gated && d > T[i].hw + GATE_W) [i, d] = nearestIdx(c.x, c.y);   // (well off the road: is another part of it nearer?)
+  c.rd = d;
   let delta = i - c.idx; if (delta > N / 2) delta -= N; if (delta < -N / 2) delta += N;
-  if (wide && Math.abs(delta) > N * CUT_MAX) {   // back to where they left the road
-    const p = T[c.idx]; c.x = p.x; c.y = p.y; resetToRoad(c, 'That\'s not a shortcut, that\'s a cliff!'); comboBreak(c); return;
+  if (gated) {
+    for (let k = 1; k <= Math.min(delta, 50); k++) if (GATES.includes((c.idx + k) % N)) {
+      if (delta > GATE_CUT || d > T[i].hw + GATE_W) { putBack(c, c.prog + Math.min(0, k - 8), 'MISSED A CHECKPOINT!'); return; }
+      if ((c.idx + k) % N && !c.remote && !c.bot) sfx('ok', { g: 0.6, rate: 1.5 });
+    }
+    if (Math.abs(delta) > GATE_CUT) { putBack(c, c.prog, 'NO SHORTCUTS!'); return; }
   }
-  if (wide && delta > 40) risk(c, 'HAIRPIN? WHAT HAIRPIN?', 0.05, '#9aff7a');
-  if (Math.abs(delta) <= 40 || wide) c.prog += delta;
+  if (Math.abs(delta) <= 40) c.prog += delta;
   c.idx = i;
   const tang = T[i], along = c.vx * Math.cos(tang.a) + c.vy * Math.sin(tang.a);
   c.wrongT = along < -75 ? c.wrongT + dt : 0;
@@ -2661,7 +2676,7 @@ function drawHUD(c = player) {
   ctx.textAlign = 'left';
   if (TOUCH) { drawTouchHUD(c, st, pos, lap); return; }
   // left panel
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(12, 12, 230, 132, 12); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(12, 12, 230, GATES.length ? 158 : 132, 12); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 34px Impact, sans-serif'; ctx.fillText(`${ORD[pos]}`, 26, 52);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Impact, sans-serif'; ctx.fillText(`/ ${cars.length}`, 26 + ctx.measureText(ORD[pos]).width * 1.9, 52);
   ctx.font = 'bold 26px Impact, sans-serif'; ctx.fillText(`LAP ${c.finished ? LAPS : lap}/${LAPS}`, 120, 50);
@@ -2669,6 +2684,7 @@ function drawHUD(c = player) {
   ctx.fillText(`⏱ ${fmtTime(c.finished ? c.finishTime : raceTime)}`, 26, 80);
   ctx.fillText(`🚶 Skittled: ${stats.skittled}`, 26, 104);
   ctx.fillText(`${THEME.sheepEmoji} ${stats.sheep}   🕳 ${stats.potholes}`, 26, 128);
+  if (GATES.length) { ctx.fillStyle = '#ffd400'; ctx.fillText(`🚩 Checkpoint ${gatesDone(c)}/${GATES.length - 1}`, 26, 152); }
   if (TWO) {   // whose half this is
     const tag = `P${c.pi + 1} · ${c.who.nick.toUpperCase()}`;
     ctx.font = 'bold 22px Impact, sans-serif'; const tw = ctx.measureText(tag).width;
@@ -2709,13 +2725,15 @@ function drawCombo(c, x, y, w) {
   if (combo && tow) { ctx.fillStyle = '#5ad8ff'; ctx.font = 'bold 13px Impact, sans-serif'; ctx.textAlign = 'right'; ctx.fillText('TOW', x + w - 10, y - 14); ctx.textAlign = 'left'; }
   ctx.fillRect(x + 8, y - 6, (w - 16) * clamp(f, 0, 1), 3);
 }
+const gatesDone = c => c.finished ? GATES.length - 1 : c.prog < 0 ? 0 : gateNo(c.idx);
+const nextGate = c => c.finished ? -1 : c.prog < 0 ? 0 : GATES.find(g => g > c.idx) ?? 0;   // (its point on the lap)
 function drawStandings(st, x, y) {
   ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
   st.forEach((c, i) => { ctx.fillStyle = c.player ? c.who.col : '#fff'; ctx.fillText(`${ORD[i]}  ${c.name}`, x, y + i * 19); });
 }
 function drawTouchHUD(c, st, pos, lap) {
   const stats = c.stats;
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(8, 8, 158, 84, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(8, 8, 158, GATES.length ? 104 : 84, 10); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 24px Impact, sans-serif'; ctx.fillText(ORD[pos], 18, 36);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Impact, sans-serif'; ctx.fillText(`LAP ${c.finished ? LAPS : lap}/${LAPS}`, 70, 35);
   ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#ddd';
@@ -2723,7 +2741,8 @@ function drawTouchHUD(c, st, pos, lap) {
   ctx.fillText(`🚶 ${stats.skittled}  ${THEME.sheepEmoji} ${stats.sheep}  🕳 ${stats.potholes}`, 18, 74);
   ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(14, 82, 146, 5);
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; ctx.fillRect(14, 82, 146 * c.boost, 5);
-  if (THEME.exp) drawCombo(c, 14, 142, 146);
+  if (GATES.length) { ctx.fillStyle = '#ffd400'; ctx.fillText(`🚩 Checkpoint ${gatesDone(c)}/${GATES.length - 1}`, 18, 105); }
+  if (THEME.exp) drawCombo(c, 14, 154, 146);
   drawMinimap(104, 140);
   drawHints(c, false);
 }
@@ -2747,6 +2766,10 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
   for (let i = 0; i <= N; i += 4) ctx.lineTo(...M(T[i % N].x, T[i % N].y)); ctx.closePath(); ctx.stroke();
   ctx.font = `bold ${mw < 150 ? 9 : 11}px system-ui`; ctx.fillStyle = '#ffd400'; ctx.textAlign = 'center';
   for (const v of VILLAGES) { const [a, b] = M(v.x, v.y); ctx.fillText(v.name, a, b + (v.y < MB.cy ? -14 : 26)); }
+  for (const g of GATES) {   // checkpoints: a bar across the road, the next one yellow and bigger
+    const p = T[g], on = humans.some(h => nextGate(h) === g), [a, b] = M(p.x, p.y), k = on ? 9 : 5;
+    ctx.strokeStyle = on ? '#ffd400' : '#e8590c'; ctx.lineWidth = on ? 4 : 2.5; ctx.beginPath(); ctx.moveTo(a - p.nx * k, b - p.ny * k); ctx.lineTo(a + p.nx * k, b + p.ny * k); ctx.stroke();
+  }
   for (const t of traffic) { const [a, b] = M(t.x, t.y); ctx.fillStyle = t.dir < 0 ? '#ff8a8a' : '#c8ccd0'; ctx.fillRect(a - 2, b - 2, 4, 4); }   // (pinkish: coming towards you)
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
@@ -3660,6 +3683,24 @@ function skyMaterial(clouds) {
   const banner3 = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2 + 40, 34), stdM({ map: bt, side: THREE.DoubleSide }));
   banner3.position.set(-6, 128, 0); banner3.rotation.y = -Math.PI / 2; g.add(banner3);
   g.position.set(p.x, p.h, p.y); g.rotation.y = -p.a; g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+  // the checkpoints: two striped posts with a numbered banner between them (the start gantry is the last one). The next one to go through is bright yellow
+  var gate3 = [];
+  GATES.forEach((gi, n) => {
+    if (!gi) return;
+    const q = T[gi], o = q.hw + GATE_W, gg = new THREE.Group(), pm = new Mesher(), foot = s => groundH(q.x + q.nx * s * o, q.y + q.ny * s * o) - q.h;
+    for (const s of [-1, 1]) for (let k = -1; k < 9; k++) pm.box(0, Math.min(0, foot(s)) + 8 + k * 16, s * o, 7, 16, 7, col(k % 2 ? '#d9381e' : '#f2f0ea'));
+    gg.add(new THREE.Mesh(pm.geo(), vcMat()));
+    const mats = ['#ffd400', '#c9c5b8'].map((c, k) => {
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128; const x = cv.getContext('2d');
+      x.fillStyle = c; x.fillRect(0, 0, 1024, 128); for (let e = 0; e < 2; e++) for (let r = 0; r < 4; r++) for (let u = 0; u < 3; u++) { x.fillStyle = (r + u) & 1 ? '#111' : '#fff'; x.fillRect(e ? 928 + u * 32 : u * 32, r * 32, 32, 32); }
+      x.fillStyle = '#111'; x.font = 'bold 92px Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(`CHECKPOINT ${n}`, 512, 68, 780);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      return stdM(k ? { map: t } : { map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.45 });
+    });
+    const planes = [-1, 1].map(s => { const b = new THREE.Mesh(new THREE.PlaneGeometry(o * 2, 28), mats[1]); b.position.set(s * 0.6, 122, 0); b.rotation.y = s * Math.PI / 2; gg.add(b); return b; });
+    gg.position.set(q.x, q.h, q.y); gg.rotation.y = -q.a; gg.traverse(b => { if (b.isMesh) b.castShadow = true; }); scene.add(gg);
+    gate3.push({ gi, planes, mats, on: false });
+  });
 }
 
 // ---- buildings: walls, gable or hipped roofs, doors, windows, shop fascias
@@ -4296,6 +4337,7 @@ function resetScene() {
 
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _V = new THREE.Vector3(), _S = new THREE.Vector3(), _E = new THREE.Euler(0, 0, 0, 'YXZ');
 function sync3D() {
+  for (const g of gate3) { const on = humans.some(h => nextGate(h) === g.gi); if (on !== g.on) { g.on = on; for (const b of g.planes) b.material = g.mats[on ? 0 : 1]; } }
   for (const c of traffic.length ? cars.concat(traffic) : cars) {
     const v = R.cars.get(c);
     // on the ground: height from the four wheels, pitched and rolled to the slope (eased, so the body doesn't twitch)
@@ -4605,7 +4647,7 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();

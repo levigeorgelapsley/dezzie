@@ -81,8 +81,10 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `THEME.exp`, so
   the other maps play exactly as before: two-way traffic (`makeTraffic`, `updateTraffic`), near misses (`nearMiss`), slipstream and
   slingshot (`updateTow`), and a combo that makes each of those, and each sheep or pedestrian, fill more of the boost until a crash
-  wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Cutting a hairpin across the hillside counts; skipping
-  more than a fifth of the lap (`CUT_MAX`) puts you back on the road. No online races and no quid on this map while the rules change;
+  wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Eleven numbered checkpoints plus the start line
+  (`gates` in `THEMES.mamore`, lap point indexes: pick them again if the loop is re-baked) stop you skipping parts of the lap: pass one
+  outside its posts (`GATE_W` beyond the road's edge), or gain more than `GATE_CUT` points in one go, and you're put back
+  (`updateProgress`, `putBack`). No online races and no quid on this map while the rules change;
   split screen works.
   Its look and sound: `REAL` covers it too, with its own haze and ground colours (`hillCol`: grass, moor grass, heather, bog), gorse,
   rushes and boulders instead of fields and hedges. Traffic is built in `real/cars.js` like the racers (`out.hatch`, `bus`, `silage`;
