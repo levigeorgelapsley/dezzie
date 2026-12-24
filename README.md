@@ -29,7 +29,7 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
 - Motorbikes (`game/bike.js`; `leans: true` in the list): quick steering, light, narrow, poor on grass. A knock harder than `THROW` (or
   `THROW_CAR` against another car) throws the rider off for two seconds; sheep, people and potholes only set it weaving. The leaning,
   wheelies and tucking in are looks. The sidecar outfit and the quad don't lean and can't be fallen off. The jokes have a trick each:
-  the ice cream van's chime brings people running, the hearse's horn slows the others down, the tractor shoves everything and the wee
+  the ice cream van's chime brings the grown-ups running, the hearse's horn slows the others down, the tractor shoves everything and the wee
   fifty's boost never runs dry for long.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
   a headless lap test), `?q=low|med|high` forces a graphics tier.

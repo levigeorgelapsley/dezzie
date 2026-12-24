@@ -14,6 +14,7 @@ const CSS = `
 #pick .count{position:absolute;left:0;right:0;bottom:14px;text-align:center;font:bold 14px system-ui;opacity:.8;pointer-events:none}
 #pick .info{grid-area:info;align-self:center;margin:0 24px 20px 0;padding:18px 22px;background:rgba(10,14,10,.8);border:3px solid #ff7b00;border-radius:14px;min-height:0;max-height:calc(100% - 20px);overflow:auto;box-sizing:border-box}
 #pick.p2 .info{border-color:#2fb14a}
+body:has(#pick:not(.hidden)) #touch{visibility:hidden}
 #pick .nm{font:clamp(24px,3vw,42px)/1.05 Impact,'Arial Black',sans-serif;color:#ffd400;letter-spacing:1px}
 #pick .bl{font:17px/1.4 system-ui;margin:8px 0 14px;min-height:2.8em}
 #pick .bars{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;align-items:center;font:bold 14px system-ui;letter-spacing:.5px}

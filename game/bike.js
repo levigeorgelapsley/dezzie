@@ -54,7 +54,7 @@ export function bikePose(c, v, st, now, calm) {
   }
   if (v.wasDown) { v.wasDown = false; if (v.rider) tumble(c, v, 1, wb); }
   // into the corner, further the faster (with the last of the lock saved for the last of the lean), on a springy ease
-  const want = clamp(c.steer * (0.45 + 0.55 * Math.abs(c.steer)) * Math.pow(s, 0.8) * 1.05 * (c.driftT > 0 ? 1.15 : 1), -LEAN, LEAN) + Math.sin(now * 0.021) * (c.wob || 0) * 0.2;
+  const want = clamp(c.steer * (0.45 + 0.55 * Math.abs(c.steer)) * Math.pow(s, 0.8) * 1.6 * (c.driftT > 0 ? 1.15 : 1), -LEAN, LEAN) + Math.sin(now * 0.021) * (c.wob || 0) * 0.2;
   for (let k = 0; k < 2; k++) { const h = st / 2; E.vel += (120 * (want - E.lean) - 17 * E.vel) * h; E.lean += E.vel * h; }
   E.lean = clamp(E.lean, -LEAN - 0.05, LEAN + 0.05);
   // the front wheel comes up on the boost, and a little pulling away hard
