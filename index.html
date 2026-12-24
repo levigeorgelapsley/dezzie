@@ -335,7 +335,7 @@ import { makeSound } from './sound/sound.js';   // every sound but the voices
 import * as ACC from './accounts/client.js';   // accounts: quid and upgrades (see accounts/README.md)
 import { makeBlood } from './game/blood.js';   // a wee splatter under whatever gets hit
 import { pickCond, pageURL, wetRules, gust, LOOKS, COND_IDS, CONDS, read as recall, write as remember } from './game/conditions.js';   // rain, night, storm
-import { makeTrial, glassCar, drawTrial, fmt2, fmtD, MEDAL } from './game/ghost.js';   // the time trial
+import { makeTrial, glassCar, drawTrial, fmt2, fmtD, MEDAL, bestLap } from './game/ghost.js';   // the time trial
 import { makeCup, DIFFS } from './game/cup.js';   // the Pension Cup
 import { buildMenu, padVert } from './game/menu.js';
 // ---------------------------------------------------------------- basics
@@ -1751,9 +1751,9 @@ MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
 function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
 // the line under the big buttons: what's in store with the options as they are
 function showModeInfo() {
-  const best = recall(`dezzie.ghost.${MAP_ID}.${COND.id}`), t = best && JSON.parse(best), n = CUP.next();
+  const t = bestLap(MAP_ID, COND.id, N), n = CUP.next();
   MENU.info([COND.id !== 'evening' && `<b>${condName(COND)}</b>: ${{ rain: 'slippery out there, brake early', night: 'mind what\'s beyond the headlights', storm: 'slippery, dark, and the wind shoves the car about' }[COND.id]}`,
-    MAYHEM && !THEME.exp && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && t.N === N && `Your best lap here: <b>${fmt2(t.t)}</b>`].filter(Boolean).join(' · ')
+    MAYHEM && !THEME.exp && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && `Your best lap here: <b>${fmt2(t)}</b>`].filter(Boolean).join(' · ')
     || 'One race, one lap at a time, or the whole cup. Pick your road and your weather.');
   MENU.cupLabel(n && CUP.data.res.length ? `PENSION CUP: ROUND ${CUP.data.res.length + 1}` : 'PENSION CUP');
 }
@@ -2699,7 +2699,7 @@ function update(dt) {
       updateCar(c, inp, dt);
       updateProgress(c, dt);
     }
-    carCollisions(); if (ISLE) ISLE.update(dt, cars, state === 'race');
+    carCollisions(); if (ISLE) ISLE.update(dt, cars, state === 'race' && !TRIAL);   // (a time trial stays at low tide, so every lap is the same lap)
     if (EXP) { updateTraffic(dt); for (const h of humans) updateTow(h, dt); }
     if (TRIAL && state === 'race') TRIAL.tick(player, dt);
     if (finishDelay > 0) { finishDelay -= dt; if (finishDelay <= 0) showFinish(); }
