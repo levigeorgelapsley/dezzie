@@ -29,3 +29,33 @@ window.contactSheet = function (at, { cols = 3, steps = 3, v = 300, cam = null, 
   DZ.camHook = null; const im = new Image(); im.id = 'sheet'; im.src = c.toDataURL('image/jpeg', 0.92); im.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:99'; im.onclick = () => im.remove(); document.body.append(im); return im.decode().then(() => 'ok');
 };
 window.hideTitle = () => { for (const id of ['title', 'finish', 'cup']) document.getElementById(id).classList.add('hidden'); };
+// raceTo(s): a race started and run for s seconds without drawing, for a look at things
+window.raceTo = function (s = 6, two = false) { DZ.startRace(two); for (let i = 0; i < s * 60; i++) DZ.update(1 / 60); return DZ.state; };
+// ttRun({ laps }): a time trial driven by the bot; its lap times, what was saved, and whether the ghost is where the car was
+window.ttRun = function ({ laps = 3, boost = false } = {}) {   // boost: also uses the Pension Boost down the straights
+  DZ.startMode('tt'); const up = DZ.update; if (boost) DZ.update = dt => { const p = DZ.player; let mc = 0; for (let k = 0; k < 26; k += 2) mc = Math.max(mc, DZ.T[(p.idx + k) % DZ.N].curv); DZ.keys.shift = mc < 0.0022 && (p.boost > 0.25 || (p.boosting && p.boost > 0.03)); if (DZ.keys.shift) { DZ.keys.arrowup = true; DZ.keys.arrowdown = false; } up(dt); };
+  let r; try { r = botRun({ laps: laps + 0.1, maxT: 900 }); } finally { DZ.update = up; DZ.keys.shift = false; }
+  const t = DZ.TRIAL; return { laps: t.laps.map(v => +v.toFixed(3)), best: t.best, medals: t.medals, ghost: t.ghost && { n: t.ghost.n, t: t.ghost.t }, bytes: (localStorage.getItem(`dezzie.ghost.${DZ.MAP_ID}.${DZ.COND.id}`) || '').length, delta: t.delta, offPct: r.offPct, missed: DZ.player.stats.missed || 0 };
+};
+// tryAll(): one player, split screen, mayhem (both) and a time trial on this map and in this weather, one after the other, in short
+window.tryAll = function ({ laps = 1, what = '1 2 m m2 t' } = {}) {
+  const out = {}, W = what.split(' '), one = r => { const n = DZ.traffic.length, h = DZ.humans.map(h => h.stats); return { t: r.lapTime ?? r.players.map(p => p.time + (p.finished ? '' : ' DNF')).join(), off: r.offPct, ai: r.ai?.map(s => s.replace(/.* /, '')).join(' '), traffic: n || undefined, near: n ? h.map(s => (s.near || 0) + '/' + (s.slings || 0) + '/x' + (s.bestCombo || 0)).join(' ') : undefined, swims: h.map(s => s.swims).join(), missed: h.map(s => s.missed || 0).join() }; };
+  DZ.goTitle(); DZ.now = 100000; const was = DZ.MAYHEM;
+  const run = (k, f) => { if (W.includes(k)) out[k] = seeded(11, f); };
+  DZ.setMayhem(false); run('1', () => one(botRun({ laps, maxT: 900 }))); run('2', () => one(botRun2())); DZ.goTitle();
+  DZ.setMayhem(true); run('m', () => one(botRun({ laps, maxT: 900 }))); run('m2', () => one(botRun2())); DZ.goTitle(); DZ.setMayhem(was);
+  run('t', () => ttRun({ laps: 2 })); DZ.goTitle(); return out;
+};
+// slideTest(): full lock for half a second at speed, foot down: how many degrees the car is sliding, and how far it went on
+window.slideTest = function (v = 520) {
+  DZ.goTitle(); DZ.startRace(false); while (DZ.state === 'countdown') DZ.update(1 / 60); const p = DZ.player, q = DZ.T[Math.floor(DZ.N * 0.12)], K = DZ.keys; Object.assign(p, { x: q.x, y: q.y, angle: q.a, idx: Math.floor(DZ.N * 0.12), prog: Math.floor(DZ.N * 0.12), speed: v, vx: Math.cos(q.a) * v, vy: Math.sin(q.a) * v, steer: 1 });
+  let slip = 0; K.arrowup = K.arrowright = true; for (let i = 0; i < 30; i++) { DZ.update(1 / 60); const d = p.angle - Math.atan2(p.vy, p.vx); slip = Math.max(slip, Math.atan2(Math.sin(d), Math.cos(d))); } K.arrowup = K.arrowright = false; DZ.goTitle(); return +(slip * 57.3).toFixed(1);
+};
+// coldShaders(): every shader thrown away and compiled again as if for the first time (each made unique, so no cache has it), in ms, then the frame time
+window.coldShaders = function (edit = t => t) {
+  const gl = document.getElementById('gl').getContext('webgl2'), old = gl.shaderSource, b = new Uint8Array(4), r = 1e4 + Math.random() * 1e6, flush = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0;
+  gl.shaderSource = function (s, t) { n++; t = edit(t); old.call(gl, s, t.includes('gl_FragColor') || t.includes('pc_fragColor') ? t.replace(/void main\(\) ?\{/, `void main() { if (gl_FragCoord.x < -${r.toFixed(3)}) discard;`) : t); };
+  const seen = new Set(); DZ.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); } });
+  const t = performance.now(); DZ.render(0.016); flush(); const first = performance.now() - t; gl.shaderSource = old; delete gl.shaderSource;
+  const ms = []; for (let i = 0; i < 20; i++) { const q = performance.now(); DZ.render(0.016); flush(); ms.push(performance.now() - q); } ms.sort((a, b) => a - b); return { first: Math.round(first), shaders: n, frame: +ms[10].toFixed(1) };
+};

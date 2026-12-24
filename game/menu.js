@@ -86,6 +86,7 @@ export function buildMenu(o) {
   return {
     nav, cupNav, quitBtn: qu,
     mayhem(v) { $('#mayOn').classList.toggle('on', v); $('#mayOff')?.classList.toggle('on', !v); },
+    canRestart(v) { re.style.display = v ? '' : 'none'; },
     info(html) { info.innerHTML = html; }, cupLabel(t) { cup.textContent = t + ' (P)'; },
     // the cup's one screen, whichever stage it's at: signing on, between rounds, or the prizegiving
     drawCup(c, a) {

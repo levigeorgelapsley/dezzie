@@ -1721,7 +1721,7 @@ document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP' };
 const placeName = id => PLACES[id] || (THEMES[id].title || id).replace(/^.*?[:·–-] */, '').toUpperCase();
 const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, mayhemLocked: !!THEME.exp, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
-  restart: () => { if (!paused) return; unpause(); startRace(TWO); }, quit: () => quitRace() });
+  restart: () => { if (!paused || MODE === 'cup') return; unpause(); startRace(TWO); }, quit: () => quitRace() });
 MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
 function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
 // the line under the big buttons: what's in store with the options as they are
@@ -1749,7 +1749,7 @@ function drawCup() {
     back: () => goTitle(), abandon() { CUP.abandon(); drawCup(); }, fresh() { CUP.abandon(); drawCup(); } });
 }
 function startRace(two = TWO) {
-  MENU.hideCup();
+  MENU.hideCup(); MENU.canRestart(MODE !== 'cup');   // (no second goes at a round of the cup, short of walking off)
   for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
   if (TOUCH) two = false;   // no split screen on phones
   if (two !== TWO) { TWO = two; applyMode(); }
@@ -2191,7 +2191,7 @@ function updateCar(c, inp, dt) {
   if (c.turbo > 0 && inp.up) c.speed += 350 * dt;
   // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
   const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
-  if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * dt;
+  if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * RULES.pull * dt;
   else if (inp.down) c.speed -= (c.speed > 0 ? 450 * RULES.brake : c.accel * 0.6) * (0.25 + 0.75 * downAmt) * dt;
   else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 130 * dt);
   if (Math.abs(c.speed) > 5 || Math.abs(c.slope) > 0.06) c.speed -= HILL_G * c.slope * dt;   // (parked on a gentle slope it stays put)
@@ -4760,7 +4760,7 @@ WX?.built(); newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();

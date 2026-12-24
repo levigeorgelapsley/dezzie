@@ -6,7 +6,11 @@ import { read, write } from './conditions.js';
 const V = 1, HZ = 15, B = 9;   // format, samples a second, bytes a sample: x, y, angle, place on the lap (16 bits each), flags
 // Medal times in seconds [gold, silver, bronze], set against tools/bot.js (which never boosts or drifts): silver is about what it
 // does, gold needs the boost and a tidy line. wet: how much longer the same lap takes in the rain. Any other map gets an estimate.
-export const MEDALS = {};
+export const MEDALS = {
+  donegal: { dry: [97.5, 101, 108], wet: 1.015 },   // (the bot: 101.0 dry, 99.7 wet)
+  capetown: { dry: [64, 66.5, 72], wet: 1.015 },    // (66.4, 66.4)
+  mamore: { dry: [68, 70.5, 76.5], wet: 1.015 },    // (70.2, 70.9)
+};
 export const MEDAL = [['gold', '#ffd700', 'GOLD'], ['silver', '#d5dbe2', 'SILVER'], ['bronze', '#d98d4a', 'BRONZE']];
 export function medalTimes(map, wet, T, STEP) {
   let m = MEDALS[map];
@@ -96,7 +100,7 @@ export function glassCar(THREE, G, fog, night) {
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth, uniforms: u,
     vertexShader: 'varying vec3 vN, vP; void main() { vec4 m = modelViewMatrix * vec4(position, 1.0); vP = m.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * m; }',
     fragmentShader: `varying vec3 vN, vP; uniform float uK, uF; uniform vec3 uC; void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vP))); f = f * f; float top = 0.5 + 0.5 * normalize(vN).y;
-      gl_FragColor = vec4(uC * (0.55 + 0.35 * top + 0.9 * f), (0.3 + 0.6 * f) * uK * (1.0 - smoothstep(uF * 0.6, uF, length(vP))));
+      gl_FragColor = vec4(uC * (0.55 + 0.35 * top + 0.9 * f), (0.36 + 0.6 * f) * uK * (1.0 - smoothstep(uF * 0.6, uF, length(vP))));
       #include <colorspace_fragment>
     }` });
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false }), out = new THREE.Group(), add = [];

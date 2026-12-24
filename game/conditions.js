@@ -25,9 +25,10 @@ export function pageURL(set) {
 
 // what the weather does to a car. Every one of these is exactly 1 in the dry, so a dry race is the race it always was
 export const wetRules = wet => ({
-  grip: 1 - 0.4 * wet,      // how fast the car starts going the way it points: longer slides
-  hand: 1 - 0.22 * wet,     // the same on the handbrake: easier drifts
-  brake: 1 - 0.24 * wet,
+  grip: 1 - 0.52 * wet,     // how fast the car starts going the way it points: longer slides
+  hand: 1 - 0.25 * wet,     // the same on the handbrake: easier drifts
+  brake: 1 - 0.28 * wet,
+  pull: 1 - 0.12 * wet,     // and wheels spinning as it pulls away
   corner: 1 - 0.1 * wet,    // how fast the others dare take a bend
 });
 // the storm's gusts: a sideways push that swells and dies away (the same for every car, whatever the frame rate). t: ms on the
@@ -43,8 +44,8 @@ export function gust(t, wind) {
 export const LOOKS = {
   rain: { sun: [-0.62, 0.7, 0.2], light: '#dfe6ee', power: 1.5, shade: '#c3cedb', bounce: '#6f7468', fill: 3.1, haze: '#98a4ae', glow: '#a9b3bb', glowK: 1, mid: '#8593a0', top: '#66727f',
     cloud: ['#5f6a75', '#a3adb6'], fog: [500, 3300], exp: 1.5, ct: { power: 0.75, fill: 2.3, exp: 1.12 } },
-  night: { sun: [-0.62, 0.5, -0.36], light: '#a9c4ff', power: 1.9, shade: '#6f8fd0', bounce: '#26303c', fill: 0.62, haze: '#1d2b48', glow: '#33496f', glowK: 1, mid: '#14264d', top: '#060d22',
+  night: { sun: [-0.62, 0.5, -0.36], light: '#a9c4ff', power: 1.15, shade: '#6f8fd0', bounce: '#26303c', fill: 0.5, haze: '#1d2b48', glow: '#33496f', glowK: 1, mid: '#14264d', top: '#060d22',
     cloud: ['#0d1730', '#3a4c74'], fog: [900, 4200], exp: 1.75, ct: { power: 0.85, fill: 0.55, exp: 1.25 } },
-  storm: { sun: [-0.6, 0.62, 0.3], light: '#9db2cf', power: 0.8, shade: '#7e93b4', bounce: '#2c343c', fill: 1.0, haze: '#36434f', glow: '#3e4c59', glowK: 1, mid: '#2b3743', top: '#1a232d',
-    cloud: ['#161d26', '#465462'], fog: [450, 3300], exp: 1.7, ct: { power: 0.4, fill: 0.8, exp: 1.2 } },
+  storm: { sun: [-0.6, 0.62, 0.3], light: '#9db2cf', power: 0.8, shade: '#7e93b4', bounce: '#2c343c', fill: 1.35, haze: '#3a4854', glow: '#3e4c59', glowK: 1, mid: '#2b3743', top: '#1a232d',
+    cloud: ['#161d26', '#465462'], fog: [450, 3300], exp: 1.7, ct: { power: 0.45, fill: 1.0, exp: 1.2 } },
 };
