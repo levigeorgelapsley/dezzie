@@ -1,0 +1,4 @@
+// free cameras for shots(): fc(f, side, up, ahead, lookSide, lookUp, fov) stands at a share of the lap, `side` units right of
+// the road's middle and `up` above it, looking at a point `ahead` track points on; look(f, side, up, x, y, z) looks at a place
+window.fc = (f, side, up, la, ls, lu, fov) => { const g = cam => { const N = DZ.N, i = Math.floor(N * f), t = DZ.T[i], q = DZ.T[(i + la + N) % N]; cam.position.set(t.x + t.nx * side, t.h + up, t.y + t.ny * side); cam.fov = fov || 60; cam.lookAt(q.x + q.nx * ls, q.h + lu, q.y + q.ny * ls); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = f; return g; };
+window.look = (f, side, up, x, y, z, fov) => { const g = cam => { const t = DZ.T[Math.floor(DZ.N * f)]; cam.position.set(t.x + t.nx * side, t.h + up, t.y + t.ny * side); cam.fov = fov || 60; cam.lookAt(x, y, z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = f; return g; };
