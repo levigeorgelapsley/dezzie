@@ -20,7 +20,7 @@ export function wallBuilder({ THREE, hash, tex, tile = 2400 }) {
   const by = new Map();
   const quad = (t, a, b, c, d, uv, k) => { for (const q of [0, 1, 2, 0, 2, 3]) { t.p.push(...[a, b, c, d][q]); t.t.push(...uv[q]); t.c.push(k, k * 0.985, k * 0.95); } };
   return {
-    add(P, L, run, seed) {
+    add(P, L, run, seed, far) {   // (far: never seen close, so a few long coping stones will do)
       const o = P(0, 0, 0), key = Math.floor(o[0] / tile) * 4096 + Math.floor(o[2] / tile); let t = by.get(key); if (!t) by.set(key, t = { p: [], t: [], c: [] });
       const s = 30, h = 13, u0 = run / s, u1 = (run + L) / s, uv = [[u0, 0], [u1, 0], [u1, h / s], [u0, h / s]];
       quad(t, P(0, -2, 5.2), P(L, -2, 5.2), P(L, h, 3.8), P(0, h, 3.8), uv, 1.05); quad(t, P(L, -2, -5.2), P(0, -2, -5.2), P(0, h, -3.8), P(L, h, -3.8), uv, 1.05);
@@ -28,10 +28,10 @@ export function wallBuilder({ THREE, hash, tex, tile = 2400 }) {
       const ev = [[0, 0], [10.4 / s, 0], [9 / s, h / s], [1.4 / s, h / s]];   // solid ends
       quad(t, P(0, -2, -5.2), P(0, -2, 5.2), P(0, h, 3.8), P(0, h, -3.8), ev, 0.95); quad(t, P(L, -2, 5.2), P(L, -2, -5.2), P(L, h, -3.8), P(L, h, 3.8), ev, 0.95);
       let k = 0; for (let x = 0; x < L - 2; k++) {   // coping: stones on edge, each its own size and lean
-        const r = n => hash(seed + k * 7, n), w = Math.min(L - x, 4 + r(1) * 4), y = h + 3 + r(2) * 3.2, a = x + 0.25, b = x + w - 0.25, e = (r(3) - 0.5) * 2, z = 3.6 + r(4) * 1.2, sh = 0.85 + r(5) * 0.4, U = r(6), V = r(7), q = [[U, V], [U + w / s, V], [U + w / s, V + 0.13], [U, V + 0.13]];
+        const r = n => hash(seed + k * 7, n), w = Math.min(L - x, (4 + r(1) * 4) * (far ? 3.2 : 1)), y = h + 3 + r(2) * 3.2, a = x + 0.25, b = x + w - 0.25, e = (r(3) - 0.5) * 2, z = 3.6 + r(4) * 1.2, sh = 0.85 + r(5) * 0.4, U = r(6), V = r(7), q = [[U, V], [U + w / s, V], [U + w / s, V + 0.13], [U, V + 0.13]];
         quad(t, P(a, h - 0.6, z), P(b, h - 0.6, z), P(b + e, y, z - 1), P(a + e, y, z - 1), q, sh); quad(t, P(b, h - 0.6, -z), P(a, h - 0.6, -z), P(a + e, y, 1 - z), P(b + e, y, 1 - z), q, sh);
         quad(t, P(a + e, y, z - 1), P(b + e, y, z - 1), P(b + e, y, 1 - z), P(a + e, y, 1 - z), q, sh * 1.12);
-        quad(t, P(a, h - 0.6, -z), P(a, h - 0.6, z), P(a + e, y, z - 1), P(a + e, y, 1 - z), q, sh * 0.8); quad(t, P(b, h - 0.6, z), P(b, h - 0.6, -z), P(b + e, y, 1 - z), P(b + e, y, z - 1), q, sh * 0.8);
+        if (!far) { quad(t, P(a, h - 0.6, -z), P(a, h - 0.6, z), P(a + e, y, z - 1), P(a + e, y, 1 - z), q, sh * 0.8); quad(t, P(b, h - 0.6, z), P(b, h - 0.6, -z), P(b + e, y, 1 - z), P(b + e, y, z - 1), q, sh * 0.8); }
         x += w;
       }
     },

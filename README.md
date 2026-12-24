@@ -85,8 +85,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
 
 ## Maps
 
-Each map is a module in `maps/` (`donegal.js`, `capetown.js`, `mamore.js`) holding the baked loop, marks, water band, buildings,
-side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown|mamore` or the
+Each map is a module in `maps/` (`donegal.js`, `capetown.js`, `mamore.js`, `inishyock.js`) holding the baked loop, marks, water band, buildings,
+side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown|mamore|inishyock` or the
 title screen's map picker (C goes round them; the choice is kept in localStorage and switching reloads the page). Everything that
 differs per map in the game itself (names, villages, signs, AI drivers, animals, lines, colours) is in `THEMES` in
 `index.html`. Online races only pair players on the same map (`NET_V` gets the map name).
@@ -111,6 +111,15 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   rushes and boulders instead of fields and hedges. Traffic is built in `real/cars.js` like the racers (`out.hatch`, `bus`, `silage`;
   the hatchbacks are the Polo and Micra shapes repainted by the shader) and heard through `sound/sound.js` (the four nearest engines).
   Traffic edges round a car stopped in front of it (`t.away`), so nobody gets shoved back down the road.
+- **Inishyock** (`?map=inishyock`, "Dezzie's Inishyock Invasion"): an island that is **entirely made up**, unlike the others: no real roads,
+  people or places, and nothing baked. `maps/inishyock.js` works the course, coast, hills, houses and walls out as it loads (the same
+  every time) and holds its own `THEME`; `maps/inishyock-play.js` has its rules and `real/island.js` its sea, sand, cliffs and landmarks
+  (`ISLE` and `MD.ISLAND` in `index.html` are where they plug in). 5.2 km: flat out along the strand, up two hairpins, round the cliffs
+  and the lighthouse, over a humpy bog road and down to the harbour. Wet sand by the water is fast and dry sand isn't; the tide comes in
+  as the leader goes round, so the fast line of the first lap is under a foot of sea on the second. Cars leave the ground over humps. The
+  broken pier at the harbour cuts the corner: jump the gap at about 420 units/s or more (top speed is about 625) and it saves two or
+  three seconds, come up short and it's a swim and another go. Uses the `THEME.exp` rules (traffic, checkpoints, combos) as Mamore Gap
+  does; the checkpoints are given in metres (`ISLAND.GATES`) and turned into lap points on load. No online races; split screen works.
 - Baking a map (data under `~/claude/dezzie-racer-data/<map>/`, not in the repo):
   `python3 tools/bake_osm.py <data dir> maps/<map>.js <map>` then
   `python3 tools/bake_dem.py <dem.tif> maps/<map>.js <bake dir> <map>`. Waypoints, origin and village spots for each map are
