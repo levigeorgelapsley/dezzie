@@ -38,8 +38,8 @@
   button{font-family:Impact,'Arial Black',sans-serif;font-size:28px;padding:10px 34px;border:0;border-radius:10px;cursor:pointer;
     background:#ff7b00;color:#fff;box-shadow:0 5px 0 #8a3f00;letter-spacing:1px}
   button.small{font-size:16px;padding:6px 14px;box-shadow:0 3px 0 #8a3f00;vertical-align:middle}
-  #padpick{z-index:8;background:rgba(10,20,10,.96)}
-  #padsetup{z-index:8;background:rgba(10,20,10,.96)}
+  #padpick{z-index:10;background:rgba(10,20,10,.96)}
+  #padsetup{z-index:10;background:rgba(10,20,10,.96)}
   button:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3f00}
   .results{font-size:20px;line-height:1.7;margin:10px 0 18px}
   .results table{margin:0 auto;border-collapse:collapse}
@@ -47,9 +47,9 @@
   .me{color:#ff9a2e;font-weight:bold} .me2{color:#4fe07a;font-weight:bold}
   /* 2-player: mode buttons on the title, the "who's driving" screen, the head-to-head results */
   .onlytouch{display:none} body.touch .onlytouch{display:inline} body.touch .notouch{display:none}
-  button.sel{outline:4px solid #ffd400;outline-offset:3px} body.touch button.sel{outline:none}
+  button.sel,input.sel{outline:4px solid #ffd400;outline-offset:3px} body.touch button.sel{outline:none}
   #lobby{z-index:6}
-  #online{z-index:6} #online .hidden{display:none}
+  #online{z-index:6} #online .hidden,#acct .hidden{display:none}
   .netjoin{margin:14px 0 4px} #netCode{font:34px Impact,'Arial Black',sans-serif;letter-spacing:8px;width:5.2em;text-align:center;
     padding:6px 8px;border-radius:10px;border:3px solid #ffd400;background:#111;color:#ffd400;text-transform:uppercase;vertical-align:middle}
   .netstatus{font-size:18px;margin:12px 0;min-height:1.4em} .netstatus.bad{color:#ff7070}
@@ -233,8 +233,8 @@
           <kbd>,</kbd> "Special delivery!" · <kbd>M</kbd> horn · <kbd>L</kbd> back on the road</div><div class="pad" id="lp2"></div></div>
     </div>
     <div class="blurb" style="font-size:14px"><kbd>P</kbd> pause · <kbd>N</kbd> mute (in two-player <kbd>M</kbd> is Nuala's horn) · <kbd>Tab</kbd> swap the controllers round<br>
-      Controllers: the first one in is P1, the second P2. Press <b>A</b> to join, push left / right to swap sides, <b>Start</b> to go.</div>
-    <button id="lobbyGo">AWAY YE GO! (Enter)</button> <button id="lobbyBack" class="small">BACK (Esc)</button>
+      Controllers: the first one in is P1, the second P2. Press <b>A</b> to join, push left / right to swap sides, up / down to change your vehicle (<b>X</b> to see them all), <b>Start</b> to go, <b>B</b> to go back.</div>
+    <button id="lobbyGo">AWAY YE GO! (Enter<span class="padonly"> / Start</span>)</button> <button id="lobbyBack" class="small">BACK (Esc<span class="padonly"> / B</span>)</button>
   </div>
 </div>
 <div id="online" class="overlay hidden">
@@ -278,7 +278,7 @@
       <div style="margin-top:10px"><button id="acctLogout" class="small">LOG OUT</button> <button id="acctDelete" class="small">DELETE MY ACCOUNT</button></div>
     </div>
     <div id="acctMsg" class="netstatus"></div>
-    <div><button id="acctBack" class="small">BACK (Esc)</button></div>
+    <div><button id="acctBack" class="small">BACK (Esc<span class="padonly"> / B</span>)</button></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -293,7 +293,7 @@
 <div id="padsetup" class="overlay hidden">
   <div class="panel">
     <h2>CONTROLLER SET-UP <span id="psStep"></span></h2>
-    <div class="blurb">Every controller numbers its buttons differently, so press each one when asked. You only do this once.<br>Press the button (or push the stick) you want for:</div>
+    <div class="blurb">Every controller numbers its buttons differently, so press each one when asked. You only do this once. (Hold any button down to cancel.)<br>Press the button (or push the stick) you want for:</div>
     <h1 id="psName" style="transform:none"></h1>
     <div class="blurb" id="psHint"></div>
     <button id="psCancel" class="small">CANCEL (Esc)</button> <button id="psReset" class="small">DEFAULT BUTTONS</button>
@@ -340,7 +340,8 @@ import { makeBlood } from './game/blood.js';   // a wee splatter under whatever 
 import { pickCond, pageURL, wetRules, gust, LOOKS, COND_IDS, CONDS, read as recall, write as remember } from './game/conditions.js';   // rain, night, storm
 import { makeTrial, glassCar, drawTrial, fmt2, fmtD, MEDAL, bestLap } from './game/ghost.js';   // the time trial
 import { makeCup, DIFFS } from './game/cup.js';   // the Pension Cup
-import { buildMenu, padVert } from './game/menu.js';
+import { buildMenu, makeNav, padVert } from './game/menu.js';
+import { makePadKeys } from './game/padkeys.js';   // typing with a controller
 // ---------------------------------------------------------------- basics
 const cv = document.getElementById('hud');
 let ctx = cv.getContext('2d');
@@ -1360,14 +1361,14 @@ function updatePadHelp() {
   const n = padName;
   document.getElementById('padHelpText').innerHTML = `<b>Controller (Mario Kart style):</b> stick / D-pad steer · <b>${n('gas')}</b> go · <b>${n('brake')}</b> brake/reverse ·
     <b>${n('drift')}</b> drift (hold through a bend, let go for a mini-turbo) · <b>${n('boost')}</b> Pension Boost · ${n('yock')} "yock!" · ${n('horn')} horn ·
-    ${n('pause')} pause · ${n('reset')} back on the road. Press <b>${n('gas')}</b> to start.`;
+    ${n('pause')} pause · ${n('reset')} back on the road.<br><b>On the menus:</b> stick / D-pad moves · <b>${n('gas')}</b> picks · <b>${n('brake')}</b> goes back · <b>${n('horn')}</b> vehicles · <b>${n('pause')}</b> straight into the race · <b>${n('reset')}</b> set up the buttons`;
   const g = padOf(pad), g2 = padOf(pads[1]);
   document.getElementById('padDiag').textContent = (g ? (g2 ? 'P1: ' : '') + padDiagOf(pad, g) : '') + (g2 ? (g ? '  |  ' : '') + 'P2: ' + padDiagOf(pads[1], g2) : '');
   document.getElementById('padSetup2Btn').style.display = g2 ? '' : 'none';
   if (state === 'lobby') updateLobby();
 }
 let padPick = false;
-function openPadPick() { padPick = true; document.getElementById('padpick').classList.remove('hidden'); }
+function openPadPick() { padPick = true; for (const P of pads) P.pickPrev = null; document.getElementById('padpick').classList.remove('hidden'); }
 function setPadLayout(l) {
   padLayout = l; localStorage.setItem('dezzie.padLayout', l); padPick = false;
   document.getElementById('padpick').classList.add('hidden');
@@ -1461,11 +1462,29 @@ function pollPad() {
     if (padSetup) { if (padSetup.P === P) padSetupStep(g); continue; }
     if (padPick) {   // whichever face button they accelerate with tells us the layout
       const p = g.buttons.map(b => b.pressed);
-      if (p[1] && !P.pickPrev?.[1]) setPadLayout('nintendo'); else if (p[0] && !P.pickPrev?.[0]) setPadLayout('xbox');
+      if (!P.pickPrev) { P.pickPrev = p; continue; }   // (the press that opened the question isn't the answer)
+      if (p[1] && !P.pickPrev[1]) setPadLayout('nintendo'); else if (p[0] && !P.pickPrev[0]) setPadLayout('xbox');
       P.pickPrev = p; continue;
     }
     padStep(P, g);
   }
+}
+// ---- the menus with a controller: stick or D-pad about the buttons, gas presses, brake goes back. The garage and the online screen
+// only show which button is picked once a controller is being used on them.
+let padT = -1e9; const padRecent = () => performance.now() - padT < 1500;   // (when a controller was last touched)
+const OSK = makePadKeys({ sfx: (n, o) => sfx(n, o), names: k => padName(k) }), acctNav = makeNav(document.getElementById('acct'), typeInto), netNav = makeNav(document.getElementById('online'), typeInto);
+async function typeInto(inp) {
+  const code = inp.id === 'netCode', v = await OSK.ask({ title: { netCode: 'THE RACE CODE', acctUser: 'YOUR NAME', acctPass: 'YOUR PASSWORD' }[inp.id], value: inp.value, max: inp.maxLength, kind: code ? 'code' : inp.type === 'password' ? 'pass' : 'name' });
+  if (v === null) return; inp.value = v;
+  if (code) { if (v.length === 4) netJoin(); } else acctNav.select(document.getElementById(inp.id === 'acctUser' ? 'acctPass' : 'acctLogin'));
+}
+const shown = id => { const e = document.getElementById(id); return e.offsetParent ? e : null; };
+// one screen's worth of that. first(): the button to begin on. The press that brings the highlight up only does that
+function padMenu(nav, first, hit, dx, dy) {
+  if (!padRecent()) return; const f = first();
+  if (!f && !nav.live) { if (dx || dy) nav.move(dy ? 0 : dx, dy); return; }   // (nothing to begin on, waiting for a mate say: not till they go looking)
+  if (!nav.ensure(f)) return;
+  if (dx || dy) nav.move(dy ? 0 : dx, dy); else if (hit('gas')) nav.press();
 }
 function padStep(P, g) {
   const st = padRead(g, P);
@@ -1476,36 +1495,52 @@ function padStep(P, g) {
   const now1 = {}; for (const k of PAD_ACTIONS) now1[k] = st[k] > 0.5;
   const hit = k => now1[k] && !P.prev[k];
   const any = PAD_ACTIONS.some(k => now1[k]) || P.steer !== 0;
-  if (any && !P.used) { P.used = true; disableTouch(); }
   if (PAD_ACTIONS.some(hit)) initAudio();
   // left / right flicks on the menus
   const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
-  const onMenu = state === 'title' || state === 'cup', vert = onMenu ? padVert(g, hatIdx) : 0, updown = vert && vert !== P.navV ? vert : 0; P.navV = vert;
-  if (onMenu && (flick || updown) && !TOUCH) (state === 'cup' ? MENU.cupNav : MENU.nav).move(updown ? 0 : flick, updown);
-  if (state === 'cup') {
+  const vert = padVert(g, hatIdx), updown = vert && vert !== P.navV ? vert : 0; P.navV = vert;
+  if ((any || (updown && state !== 'race' && state !== 'countdown')) && !P.used) { P.used = true; disableTouch(); }
+  if (any || vert) padT = performance.now();
+  // held over: keeps going after a moment. (Coming onto a screen with it already held doesn't count, or a race's steering would run about the menu)
+  const scr = OSK.on ? 'osk' : paused ? 'pause' : state, side = st.steer > 0.6 ? 1 : st.steer < -0.6 ? -1 : 0;
+  if (scr !== P.scr) { P.scr = scr; P.rep = { x: { d: side, t: Infinity }, y: { d: vert, t: Infinity } }; }
+  const held = (k, d) => { const r = P.rep[k]; if (r.d !== d) { r.d = d; r.t = performance.now() + 420; return 0; } if (!d || performance.now() < r.t) return 0; r.t = performance.now() + 130; return d; };
+  const rx = held('x', side), ry = held('y', vert), dy = updown || ry, dx = dy ? 0 : flick || rx;
+  const onMenu = scr === 'title' || scr === 'cup';
+  if (onMenu && (dx || dy) && !TOUCH) (state === 'cup' ? MENU.cupNav : MENU.nav).move(dx, dy);
+  if (scr === 'osk') OSK.pad(hit, dx, dy);
+  else if (state === 'cup') {
+
     if (hit('gas') || hit('pause')) onPress('enter'); else if (hit('brake')) onPress('escape');
   } else if (state === 'title') {
-    if (hit('gas') || hit('pause')) onPress('enter');
-    if (hit('reset')) startPadSetup(P);
-    if (hit('horn')) PICK.open(0);
-  } else if (state === 'pick') { PICK.pad(hit, flick);
+    // Start starts: the kind of race that's picked, or else the usual one
+    if (hit('pause') && !['startBtn', 'twoBtn', 'ttBtn', 'cupBtn'].includes(MENU.nav.sel?.id)) startRace(false);
+    else if (hit('gas') || hit('pause')) onPress('enter');
+    else if (hit('reset')) startPadSetup(P);
+    else if (hit('horn')) PICK.open(0);
+  } else if (state === 'pick') { PICK.pad(hit, dx, dy);
+  } else if (state === 'acct') {
+    if (hit('brake')) closeAcct(); else padMenu(acctNav, () => shown('acctUser') || document.querySelector('#shop button:not([disabled])') || (ACC.cachedCatalogue() ? shown('acctBack') : null), hit, dx, dy);
+
   } else if (state === 'lobby') {
     if (hit('horn')) { P.prev = now1; PICK.open(P.slot); return; }
     if (hit('gas')) { if (P.joined) startRace(true); else { P.joined = true; sfx('ok'); toast(`P${P.slot + 1} (${SLOT_NAME[P.slot]}) is in!`); updateLobby(); } }
     else if (hit('pause')) startRace(true);
     else if (hit('brake')) { if (P.joined) { P.joined = false; updateLobby(); } else closeLobby(); }
     else if (hit('reset')) startPadSetup(P);
+    else if (dy) PICK.lobbyKey(P.slot ? dy > 0 ? 'arrowright' : 'arrowleft' : dy > 0 ? 'd' : 'a');
     else if (flick && (flick > 0) === (P.slot === 0)) swapPads();
   } else if (state === 'online') {
     if (padSetup) { /* nothing */ }
-    else if (hit('gas') || hit('pause')) netEnter();
+    else if (hit('pause')) netEnter();
     else if (hit('brake')) closeOnline();
+    else padMenu(netNav, () => shown('netGo') || shown('netHost'), hit, dx, dy);
   } else if (state === 'finished') {
     if (hit('gas') || hit('pause')) onPress('enter');
     else if (hit('brake') && !TOUCH) goTitle();
+  } else if (paused) {
+    if (hit('pause') || hit('brake')) onPress('p'); else padMenu(MENU.pauseNav, () => MENU.resumeBtn, hit, dx, dy);
   } else {
-    if (hit('gas') && paused) onPress('p');
-    if (hit('reset') && paused) quitRace();
     if (hit('pause')) onPress('p');
     const car = TWO ? humans[P.slot] : player;   // in 1-player either controller drives Dezzie
     if (car && state === 'race' && !paused && hit('reset')) resetHuman(car);
@@ -1568,7 +1603,8 @@ function padSetupStep(g) {
   // wait until everything is let go (and the last thing pressed is back), then remember where the axes rest
   if (S.wait) {
     const lastHeld = S.last && (S.last.t === 'a' ? (axes[S.last.i] - S.last.r) * S.last.s > 0.4 : S.last.t === 'h' && bindVal(g, S.last, S.P) > 0);
-    if (btn.some(Boolean) || lastHeld) { S.t = performance.now(); return; }
+    if (btn.some(Boolean) || lastHeld) { S.t = performance.now(); S.held = S.held || S.t; if (S.t - S.held > 2500) endPadSetup(false); return; }   // (held down: that's CANCEL, with only a controller)
+    S.held = 0;
     if (performance.now() - S.t < 300) return;
     S.wait = false; S.rest = axes.map(v => Math.abs(v) < 0.3 ? 0 : v);
     // a hat: rests out of the -1..1 range (about 1.29)
@@ -1621,14 +1657,16 @@ addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSet
 addEventListener('touchstart', () => { for (const P of pads) P.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', e => { if (paused && !e.target.closest('.gfxpick')) onPress('p'); });
 document.getElementById('startBtn').onclick = () => { initAudio(); startRace(false); };
+// (picked with a controller: the page comes back with the same button picked, see the end of this file)
+function keepSel() { const s = MENU.nav.sel; if (padRecent() && s && s.id && s.closest('.picks')) try { sessionStorage.setItem('dezzie.sel', s.id); } catch (_) {} }
 // the map: picking the other one reloads the page with it (each map's world is built once, as the page loads)
 function setMap(id) {
   if (id === MAP_ID || state !== 'title') return;
-  localStorage.setItem('dezzie.map', id);
+  localStorage.setItem('dezzie.map', id); keepSel();
   location.href = location.pathname + location.search.replace(/([?&])map=\w+&?/, '$1').replace(/[?&]$/, '');
 }
 // the weather is settled as the page loads too. (?cond= in the address wins over the one remembered, so it goes when another is picked)
-function setCond(id) { if (id === COND.id || state !== 'title') return; remember('dezzie.cond', id); location.href = pageURL({ cond: null }); }
+function setCond(id) { if (id === COND.id || state !== 'title') return; remember('dezzie.cond', id); keepSel(); location.href = pageURL({ cond: null }); }
 function setMayhem(v) { if (THEME.exp) return; MAYHEM = v; remember('dezzie.mayhem', v ? '1' : '0'); MENU.mayhem(v); showModeInfo(); }
 document.getElementById('mapDL').onclick = () => setMap('donegal');
 document.getElementById('mapCT').onclick = () => setMap('capetown');
@@ -1650,10 +1688,10 @@ acctLine();
 function acctMsg(t, bad) { const e = gid('acctMsg'); e.textContent = t || ''; e.classList.toggle('bad', !!bad); }
 function openAcct() {
   if (state !== 'title') return;
-  state = 'acct'; gid('title').classList.add('hidden'); gid('acct').classList.remove('hidden'); acctMsg('');
+  state = 'acct'; gid('title').classList.add('hidden'); gid('acct').classList.remove('hidden'); acctMsg(''); acctNav.select(null);
   renderAcct(); ACC.catalogue().then(() => state === 'acct' && renderAcct());
   if (ACC.loggedIn()) ACC.me();
-  if (!ACC.loggedIn() && !TOUCH) setTimeout(() => gid('acctUser').focus(), 50);
+  if (!ACC.loggedIn() && !TOUCH && !padRecent()) setTimeout(() => gid('acctUser').focus(), 50);
 }
 function closeAcct() {
   document.activeElement?.blur?.();
@@ -1674,7 +1712,8 @@ gid('acctLogin').onclick = () => acctSubmit('login');
 gid('acctSignup').onclick = () => acctSubmit('signup');
 gid('acctLogout').onclick = async () => { await ACC.logout(); acctMsg('Logged out.'); renderAcct(); };
 gid('acctDelete').onclick = async () => {
-  const pw = prompt('This deletes your account, your quid and your upgrades for good. Type your password to confirm:');
+  const ask = 'This deletes your account, your quid and your upgrades for good. Type your password to confirm:';
+  const pw = padRecent() ? await OSK.ask({ title: ask, max: 200, kind: 'pass' }) : prompt(ask);
   if (!pw) return;
   const r = await ACC.deleteAccount(pw);
   acctMsg(r.ok ? 'Your account is deleted.' : r.error, !r.ok); renderAcct();
@@ -1770,7 +1809,7 @@ document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP', inishyock: 'INISHYOCK' };
 const placeName = id => PLACES[id] || (THEMES[id].title || id).replace(/^.*?[:·–-] */, '').toUpperCase();
 const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, mayhemLocked: !!THEME.exp, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
-  restart: () => { if (!paused || MODE === 'cup') return; unpause(); startRace(TWO); }, quit: () => quitRace() });
+  resume: () => { if (paused) onPress('p'); }, restart: () => { if (!paused || MODE === 'cup') return; unpause(); startRace(TWO); }, quit: () => quitRace() });
 MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
 function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
 // the line under the big buttons: what's in store with the options as they are
@@ -1878,8 +1917,10 @@ function onPress(k) {
   if ((k === 'm' && !TWO) || k === 'n') toggleMute();
   if (state !== 'race' && state !== 'countdown') return;
   if (k === 'p' && NET.on) { toast('No pausing in an online race!'); return; }
-  if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); }
-  if (paused) { if (k === 'v') nextGfx(); else if (k === 'q') quitRace(); else if (k === 't' && MODE !== 'cup') { unpause(); startRace(TWO); } return; }
+  if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); if (paused) MENU.pauseNav.select(TOUCH ? null : MENU.resumeBtn); }
+  if (paused) {   // (Enter on a button reached with Tab is the browser's to press; and not from behind the controller set-up)
+    const walk = !TOUCH && !padSetup && !padPick;
+    if (k === 'enter') { if (walk && !document.activeElement?.closest('#pause button')) MENU.pauseNav.press(); } else if (k.startsWith('arrow')) { if (walk) MENU.pauseNav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0); } else if (k === 'v') nextGfx(); else if (k === 'q') quitRace(); else if (k === 't' && MODE !== 'cup') { unpause(); startRace(TWO); } return; }
   const p1 = humans[0], p2 = TWO ? humans[1] : null;
   if (!TWO) {
     if (k === 'y') yock(player);
@@ -1916,7 +1957,7 @@ function openOnline(code) {
   state = 'online';
   for (const id of ['title', 'finish', 'lobby']) el$(id).classList.add('hidden');
   el$('online').classList.remove('hidden');
-  netShowMenu();
+  netNav.select(null); netShowMenu();
   if (code) { el$('netCode').value = code; netJoin(); }
 }
 function closeOnline() { netLeave(); goTitle(); }
@@ -1924,7 +1965,8 @@ function closeOnline() { netLeave(); goTitle(); }
 function netShowMenu() {
   el$('netMenu').classList.toggle('hidden', !!NET.ws);
   el$('netRoom').classList.toggle('hidden', !(NET.ws && NET.role === 'host' && NET.code));
-  el$('netGo').classList.toggle('hidden', !(NET.role === 'host' && NET.peer));
+  const go = NET.role === 'host' && NET.peer, had = !el$('netGo').classList.contains('hidden'); el$('netGo').classList.toggle('hidden', !go);
+  if (go && !had && netNav.sel) netNav.select(el$('netGo'));   // (somebody's in: that's the button now)
   if (!NET.ws) netStatus('');
 }
 function netConnect(hello) {
@@ -4919,11 +4961,13 @@ showModeInfo(); WX?.built(); newRace(); state = 'title'; ultraReady = true; if (
 // the page was reloaded on the way to somewhere (another map for the next round of the cup, the default weather for an online race): carry on
 { let go = null; try { go = sessionStorage.getItem('dezzie.open'); sessionStorage.removeItem('dezzie.open'); } catch (_) {}
   if (go === 'online') openOnline(); else if (go === 'cuprace') { const n = CUP.next(); if (n && n.map === MAP_ID && n.cond === COND.id) startMode('cup'); else openCup(); } }
+{ let s = null; try { s = sessionStorage.getItem('dezzie.sel'); sessionStorage.removeItem('dezzie.sel'); } catch (_) {}
+  const b = s && document.getElementById(s); if (b && b.offsetParent && state === 'title' && !TOUCH) { MENU.nav.select(b); b.scrollIntoView({ block: 'nearest' }); } }
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
 if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
-if (window.DZ) Object.assign(DZ, { PICK, vehById, loadVeh, BIKE, horn });
+if (window.DZ) Object.assign(DZ, { OSK, acctNav, netNav, PICK, vehById, loadVeh, BIKE, horn });
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();

@@ -35,20 +35,31 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const $ = q => document.querySelector(q);
 
 // a walk round whatever buttons can be seen in root: rows by where they are on the screen
-export function makeNav(root) {
-  let sel = null;
-  const items = () => [...root.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled && !b.closest('.nonav'));
-  const show = b => { if (sel) sel.classList.remove('sel'); sel = b; if (b) b.classList.add('sel'); };
+// onInput(input): what to do when a text box is pressed (a controller can't type into it by itself)
+export function makeNav(root, onInput) {
+  let sel = null, key = null, away = false; const keyOf = b => b.id || b.dataset.buy || b.dataset.gfx || '';
+  const all = () => [...root.querySelectorAll(onInput ? 'button,input' : 'button')].filter(b => b.offsetParent && !b.closest('.nonav')), items = () => all().filter(b => !b.disabled);
+  const live = () => !!sel && all().includes(sel);   // (greyed out for the moment, like BUY while the garage is being asked, still counts: the highlight stays put)
+  const show = b => { if (sel) sel.classList.remove('sel'); sel = b; away = false; key = b ? keyOf(b) : null; if (b) b.classList.add('sel'); };
   const nav = {
-    select: b => show(b), get sel() { return sel; },
+    select: b => show(b), get sel() { return sel; }, get live() { return live(); },
+    // is something that's still on the screen picked? If not, the same button drawn afresh, or else b (and then the answer's no)
+    ensure(b) { if (live()) return true; const l = items(), same = sel && key && all().find(x => keyOf(x) === key); show(same || (l.includes(b) ? b : l[0] || null)); if (sel) sel.scrollIntoView({ block: 'nearest' }); return !!same; },
     move(dx, dy) {
-      const l = items(); if (!l.length) return; if (!sel || !l.includes(sel)) { show(l[0]); return; }
+      const l = all().filter(b => !b.disabled || b === sel); if (!l.length) return; if (!l.includes(sel)) { show(l[0]); return; }
       const R = new Map(l.map(b => [b, b.getBoundingClientRect()])), r = R.get(sel), mid = q => (q.left + q.right) / 2, cy = q => (q.top + q.bottom) / 2; let best = null;
       if (dx) best = l[l.indexOf(sel) + dx];   // (off the end of a row goes on to the next, so left and right alone reach everything)
-      else { let bd = Infinity; for (const b of l) { const q = R.get(b), d = (cy(q) - cy(r)) * dy; if (d < 8) continue; const s = d * 3 + Math.abs(mid(q) - mid(r)); if (s < bd) { bd = s; best = b; } } }
+      else { let bd = Infinity; for (const b of l) { const q = R.get(b), d = (cy(q) - cy(r)) * dy; if (d < 8) continue; // the next row wins, however far along it is (but the title's two columns are kept apart)
+        const s = d * 3 + Math.min(60, Math.abs(mid(q) - mid(r)) * 0.2) + (b.closest('#about') === sel.closest('#about') ? 0 : 600); if (s < bd) { bd = s; best = b; } } }
+      // a long screen: the next button may be well out of sight, so go down the page a bit at a time and don't skip what's between
+      const v = root.getBoundingClientRect(), page = dy * v.height * 0.4, far = !best ? Infinity : dy > 0 ? R.get(best).bottom - v.bottom : v.top - R.get(best).top;
+      if (dy && far > v.height * 0.35 && (dy > 0 ? root.scrollTop + root.clientHeight < root.scrollHeight - 2 : root.scrollTop > 1)) { root.scrollTop += page; away = true; return; }
       if (best) { show(best); best.scrollIntoView({ block: 'nearest' }); }
     },
-    press() { if (sel && items().includes(sel)) { sel.click(); return true; } return false; },
+    press() { if (!sel || !items().includes(sel)) return false;
+      // scrolled out of sight of it: bring it back into view, and it takes another press to do it
+      if (away) { away = false; const q = sel.getBoundingClientRect(), v = root.getBoundingClientRect(); if (q.bottom < v.top + 4 || q.top > v.bottom - 4) { sel.scrollIntoView({ block: 'nearest' }); return true; } }
+      if (sel.tagName === 'INPUT') onInput(sel); else sel.click(); return true; },
   };
   return nav;
 }
@@ -60,7 +71,7 @@ export function padVert(g, hatIdx) {
   return Math.abs(g.axes[7] || 0) > 0.6 && Math.abs(g.axes[7]) <= 1.01 ? Math.sign(g.axes[7]) : 0;
 }
 
-// o: { cond, dayName, setCond, setMayhem, mayhem, mayhemLocked, startTT, openCup, restart, quit }
+// o: { cond, dayName, setCond, setMayhem, mayhem, mayhemLocked, startTT, openCup, resume, restart, quit }
 export function buildMenu(o) {
   document.head.append(el('style', '', CSS));
   const panel = $('#title .panel'), about = el('div'), menu = el('div'), foot = el('div', 'foot'); about.id = 'about'; menu.id = 'menu';
@@ -80,11 +91,11 @@ export function buildMenu(o) {
   if (innerWidth >= 700) panel.insertBefore(about, menu);
   addEventListener('resize', () => { if (innerWidth >= 700 ? menu.nextSibling === about : about.nextSibling === menu) innerWidth >= 700 ? panel.insertBefore(about, menu) : panel.insertBefore(menu, about); });
   // the pause screen: back to the start of this one, or out of it. (In the .gfxpick part of it, where a click doesn't mean "go on")
-  const pb = el('div', 'gfxpick pausebtns'), re = el('button', 'small', 'START AGAIN (T)'), qu = el('button', 'small quit', 'QUIT (Q)'); re.onclick = o.restart; qu.onclick = o.quit; pb.append(re, qu); $('#pause .panel').append(pb);
+  const pb = el('div', 'gfxpick pausebtns'), on = el('button', 'small', 'CARRY ON (P)'), re = el('button', 'small', 'START AGAIN (T)'), qu = el('button', 'small quit', 'QUIT (Q)'); on.onclick = o.resume; re.onclick = o.restart; qu.onclick = o.quit; pb.append(on, re, qu); $('#pause .panel').append(pb);
   const cupEl = el('div', 'overlay hidden', '<div class="panel"></div>'); cupEl.id = 'cup'; document.body.append(cupEl);
-  const nav = makeNav($('#title')), cupNav = makeNav(cupEl);
+  const nav = makeNav($('#title')), cupNav = makeNav(cupEl), pauseNav = makeNav($('#pause'));
   return {
-    nav, cupNav, quitBtn: qu,
+    nav, cupNav, pauseNav, resumeBtn: on, quitBtn: qu,
     mayhem(v) { $('#mayOn').classList.toggle('on', v); $('#mayOff')?.classList.toggle('on', !v); },
     canRestart(v) { re.style.display = v ? '' : 'none'; },
     info(html) { info.innerHTML = html; }, cupLabel(t) { cup.textContent = t + ' (P)'; },

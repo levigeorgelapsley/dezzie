@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v19';
+const CACHE = 'dezzie-v20';
 const CORE = [
   './',
   'index.html',
@@ -33,6 +33,7 @@ const CORE = [
   'game/ghost.js',
   'game/cup.js',
   'game/menu.js',
+  'game/padkeys.js',
   'real/houses.js',
   'real/props.js',
   'real/island.js',

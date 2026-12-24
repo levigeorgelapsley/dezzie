@@ -41,7 +41,7 @@ export function makePicker(H) {
   el.innerHTML = `<div class="hd"><h1>PICK YER VEHICLE</h1><h2></h2></div>
     <div class="stage"><button class="arr l" aria-label="Previous">◀</button><button class="arr r" aria-label="Next">▶</button><div class="count"></div></div>
     <div class="info"><div class="nm"></div><div class="bl"></div><div class="bars"></div><div class="paints"></div>
-      <div class="go"><button class="take">TAKE IT<span class="notouch"> (Enter<span class="padonly"> / A</span>)</span></button><button class="small honk">HORN<span class="notouch"> (H)</span></button><button class="small back">BACK<span class="notouch"> (Esc)</span></button></div>
+      <div class="go"><button class="take">TAKE IT<span class="notouch"> (Enter<span class="padonly"> / A</span>)</span></button><button class="small honk">HORN<span class="notouch"> (H<span class="padonly"> / X</span>)</span></button><button class="small back">BACK<span class="notouch"> (Esc<span class="padonly"> / B</span>)</span></button></div>
       <div class="note"></div></div>`;
   document.body.insertBefore(el, document.getElementById('toast'));
   const q = s => el.querySelector(s), LIST = VEHICLES.filter(v => !v.maps || v.maps.includes(H.MAP_ID));
@@ -123,8 +123,8 @@ export function makePicker(H) {
     else if (k === 'arrowup' || k === 'w') repaint(-1); else if (k === 'arrowdown' || k === 's') repaint(1);
     else if (k === 'enter') close(true); else if (k === 'escape') close(false); else if (k === 'h') H.honk(cur(), slot);
   }
-  // a controller: stick or D-pad to go through them, A takes it, B back, drift for the paint, horn for the horn
-  function pad(hit, flick) { if (flick) step(flick); else if (hit('gas') || hit('pause')) close(true); else if (hit('brake')) close(false); else if (hit('drift')) repaint(1); else if (hit('horn')) H.honk(cur(), slot); }
+  // a controller: stick or D-pad to go through them, up and down (or drift) for the paint, A takes it, B back, horn for the horn
+  function pad(hit, flick, vert) { if (vert) repaint(vert); else if (flick) step(flick); else if (hit('gas') || hit('pause')) close(true); else if (hit('brake')) close(false); else if (hit('drift')) repaint(1); else if (hit('horn')) H.honk(cur(), slot); }
   q('.arr.l').onclick = () => step(-1); q('.arr.r').onclick = () => step(1); q('.take').onclick = () => close(true); q('.back').onclick = () => close(false); q('.honk').onclick = e => { e.currentTarget.blur(); H.honk(cur(), slot); };
   for (const b of el.querySelectorAll('button')) b.addEventListener('click', () => b.blur());   // (or Enter would press it again)
   { // drag the stage to turn it, flick it for the next one

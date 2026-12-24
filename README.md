@@ -8,6 +8,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   green van. P1 drives with WASD (left Shift boost, Space drift, Q shout, E horn, R reset), P2 with the arrows (right
   Shift or / boost, . drift, , shout, M horn, L reset); N mutes. Controllers go to P1 and P2 in the order they connect;
   each one can be set up button by button (DirectInput D-pads that come through as a single "hat" axis are handled).
+  Every menu works with only a controller: stick or D-pad moves, A picks, B goes back; `game/padkeys.js` is the keyboard on
+  the screen for the race code and the garage's log-in. `tools/pad-test.js` goes round all of them with a pretend controller.
 - Online (title: ONLINE, or O): one player hosts and drives Dezzie, the other joins with a four-letter code (or the
   host's `?join=CODE` link) and drives Nuala; works on phones too. Each browser drives its own car and sends it 30 times
   a second; the host also sends the AI cars and the clock (15 a second). Both build the race from the host's seed, and
