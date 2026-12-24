@@ -149,22 +149,28 @@ export function buildPerson(K) {
   if (T.scarf) m.tube([0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => { const a = k / 8 * TAU; return { c: [-.005 + Math.cos(a) * .068, 1.478 - Math.cos(a) * .016, Math.sin(a) * .072], r: [.026, .032], A: [Math.cos(a), 0, Math.sin(a)], B: [0, 1, 0], b: ch, s: .9 }; }), 6, 'knithat', T.scarf).box([.112 + bust * .6, 1.385, .03], [.03, .13, .06], 'knithat', T.scarf, ch, .06);
   // arms
   const at = K.arm ?? 1, sl = lo * .55;
+  // (short sleeves, for warmer places than Donegal: a bare arm, with the sleeve a tube over the top of it)
+  const sleeve = (rings, s, U) => { if (!T.short) return m.tube(rings, 7, T.sleeve, T.sleeveTint || T.tint);
+    const z = v => s * v * mix(1, sh, .8), up = [U, U, 0]; m.tube(rings.map(r => ({ ...r, r: r.r.map(v => Math.max(0, v - sl * at)) })), 7, 'skin', K.skin);
+    m.tube([...rings.slice(0, 4), { c: [-.003, 1.27, z(.191)], r: [.056 * at, .051 * at], b: up, s: .95 }, { c: [-.002, 1.205, z(.195)], r: [.06 * at, .056 * at], b: up, s: .9 }, { c: [-.002, 1.215, z(.195)], r: [.03, .03], b: up, s: .4 }], 7, T.sleeve, T.sleeveTint || T.tint, { u1: 1 }); };
   for (const s of [-1, 1]) {
     const U = s < 0 ? B.ARL : B.ARR, F = s < 0 ? B.FOL : B.FOR, z = v => s * v * mix(1, sh, .8), up = [U, U, 0], fo = [F, F, 0], w = (a, b) => [(a + sl) * at, (b + sl) * at];
-    m.tube([{ c: [-.006, 1.44, z(.15)], r: [0, 0], b: up }, { c: [-.006, 1.428, z(.163)], r: w(.036, .03), b: up }, { c: [-.004, 1.395, z(.177)], r: w(.049, .04), b: up }, { c: [-.004, 1.34, z(.185)], r: w(.051, .043), b: up }, { c: [-.002, 1.26, z(.192)], r: w(.047, .043), b: up, s: .97 },
-      { c: [0, 1.175, z(.197)], r: w(.041, .039), b: [U, F, .2], s: .95 }, { c: [0, 1.135, z(.2)], r: w(.041, .039), b: [U, F, .5], s: .94 }, { c: [.002, 1.09, z(.203)], r: w(.042, .038), b: [U, F, .85], s: .95 }, { c: [.004, 1.0, z(.208)], r: w(.037, .034), b: fo, s: .95 }, { c: [.005, .905, z(.212)], r: w(.029, .028), b: fo, s: .9 }, { c: [.005, .915, z(.212)], r: [.012, .012], b: fo, s: .4 }], 7, T.sleeve, T.sleeveTint || T.tint);
+    sleeve([{ c: [-.006, 1.44, z(.15)], r: [0, 0], b: up }, { c: [-.006, 1.428, z(.163)], r: w(.036, .03), b: up }, { c: [-.004, 1.395, z(.177)], r: w(.049, .04), b: up }, { c: [-.004, 1.34, z(.185)], r: w(.051, .043), b: up }, { c: [-.002, 1.26, z(.192)], r: w(.047, .043), b: up, s: .97 },
+      { c: [0, 1.175, z(.197)], r: w(.041, .039), b: [U, F, .2], s: .95 }, { c: [0, 1.135, z(.2)], r: w(.041, .039), b: [U, F, .5], s: .94 }, { c: [.002, 1.09, z(.203)], r: w(.042, .038), b: [U, F, .85], s: .95 }, { c: [.004, 1.0, z(.208)], r: w(.037, .034), b: fo, s: .95 }, { c: [.005, .905, z(.212)], r: w(.029, .028), b: fo, s: .9 }, { c: [.005, .915, z(.212)], r: [.012, .012], b: fo, s: .4 }], s, U);
     // hand: a mitten with the fingers a little curled, and a thumb
     const sk = K.glove || K.skin, ht = K.glove ? 'leather' : 'skin';
     m.tube([{ c: [.005, .925, z(.212)], r: [.022, .019] }, { c: [.006, .885, z(.213)], r: [.03, .017] }, { c: [.008, .845, z(.215)], r: [.036, .017] }, { c: [.012, .80, z(.213)], r: [.034, .016], s: .93 }, { c: [.018, .762, z(.206)], r: [.026, .013], s: .88 }, { c: [.02, .745, z(.202)], r: [0, 0], s: .85 }], 6, ht, sk, { b: fo, e: .8 });
     m.tube([{ c: [.026, .872, z(.21)], r: [.012, .012] }, { c: [.048, .845, z(.206)], r: [.012, .011] }, { c: [.056, .812, z(.202)], r: [0, 0] }], 4, ht, sk, { b: fo });
   }
   // legs
-  const G = K.legs, lw = G.w ?? 1, flare = G.flare ?? 1, boot = K.shoes.boot;
+  const G = K.legs, lw = G.w ?? 1, flare = G.flare ?? 1, bell = G.bell ?? 1, boot = K.shoes.boot;   // (bell: bell-bottoms)
   for (const s of [-1, 1]) {
     const U = s < 0 ? B.THL : B.THR, L = s < 0 ? B.SHL : B.SHR, z = v => s * v * mix(1, hip, .6), u = [U, U, 0], l = [L, L, 0], ft = s < 0 ? B.FTL : B.FTR, f = [ft, ft, 0];
     m.tube([{ c: [-.004, .955, z(.07)], r: [.09 * hip, .07], b: [B.PEL, U, .5], s: .7 }, { c: [-.006, .87, z(.083)], r: [.092 * mix(1, hip, .5) * mix(1, lw, .5), .082 * lw], b: [B.PEL, U, .85], s: .82 }, { c: [0, .76, z(.088)], r: [.083 * lw, .076 * lw], b: u, s: .94 }, { c: [.004, .63, z(.092)], r: [.07 * lw, .065 * lw], b: u },
       { c: [.006, .55, z(.094)], r: [.062 * lw, .057 * lw], b: [U, L, .2] }, { c: [.006, .5, z(.094)], r: [.06 * lw, .056 * lw], b: [U, L, .5] }, { c: [0, .45, z(.095)], r: [.058 * lw, .053 * lw], b: [U, L, .85] }, { c: [-.012, .35, z(.096)], r: [.06 * lw, .053 * lw], b: l, s: .97 },
-      { c: [-.014, .2, z(.097)], r: [.05 * lw * flare, .046 * lw * flare], b: l, s: .93 }, { c: [-.01, boot ? .18 : .065, z(.097)], r: [.052 * lw * flare, .046 * lw * flare], b: l, s: .85 }], 7, G.tile, G.tint);
+      { c: [-.014, .2, z(.097)], r: [.05 * lw * flare, .046 * lw * flare], b: l, s: .93 }, { c: [-.01, boot ? .18 : .065, z(.097)], r: [.052 * lw * flare * bell, .046 * lw * flare * bell], b: l, s: .85 }], 7, G.tile, G.tint);
+    // shorts: a wider tube over the top of a bare leg, down to G.short
+    if (G.short) { const y = G.short, r = .074 * lw + .02; m.tube([{ c: [-.004, .96, z(.07)], r: [.1 * hip, .082], b: [B.PEL, U, .5], v: 0 }, { c: [-.004, .84, z(.085)], r: [r + .014, r + .006], b: [B.PEL, U, .85], v: .2 }, { c: [0, mix(.84, y, .5), z(.089)], r: [r + .006, r], b: u, v: .4 }, { c: [.002, y, z(.092)], r: [r + .004, r], b: u, v: .6, s: .9 }, { c: [.002, y + .01, z(.092)], r: [.04, .04], b: u, v: .6, s: .35 }], 8, G.shortTile, G.shortTint); }
     m.tube([[-.078, .045, 0, 0], [-.072, .05, .046, .03], [-.03, .055, .054, .036], [.03, .05, .049, .038], [.09, .038, .037, .043], [.145, .031, .030, .042], [.18, .026, .022, .028], [.188, .024, 0, 0]].map(([x, y, a, b]) => ({ c: [x * (K.shoes.size ?? 1), Math.max(a, y), z(.097) + s * .004 * (x > .05)], r: [a, b * (boot ? 1.12 : 1)] })), 7, K.shoes.tile, K.shoes.tint, { A: [0, 1, 0], B: [0, 0, 1], e: .75, b: f });
     if (boot === 'wellie') m.tube([{ c: [-.012, .36, z(.096)], r: [.06, .055], b: l, s: .5 }, { c: [-.012, .365, z(.096)], r: [.073, .067], b: l }, { c: [-.014, .25, z(.097)], r: [.064, .058], b: l }, { c: [-.014, .13, z(.097)], r: [.054, .049], b: [L, ft, .4] }, { c: [-.012, .05, z(.097)], r: [.058, .047], b: f }], 8, 's_wellie', K.shoes.tint);
     else if (boot) m.tube([{ c: [-.013, .21, z(.097)], r: [.054 * lw, .05 * lw], b: l }, { c: [-.013, .12, z(.097)], r: [.05, .046], b: [L, ft, .4] }, { c: [-.012, .05, z(.097)], r: [.056, .043], b: f }], 7, 'leather', K.shoes.tint);
@@ -186,7 +192,7 @@ export function buildPerson(K) {
   if (K.hat === 'cap') {
     m.tube([[.142, -.004, .101, .086], [.168, -.002, .112, .094], [.196, .008, .114, .098], [.22, .012, .094, .082], [.236, .008, .05, .045], [.24, .006, 0, 0]].map(([y, x, a, b], k) => ({ c: [x, HY + y + (k > 0 && k < 4 ? .004 : 0), 0], r: [a, b], v: 1 - k / 5, s: k ? 1 : .7 })), 12, 'tweed', K.hatTint, { b: hb });
     m.tube([[0, 0, 0], [.03, .012, .072], [.1, .012, .068], [.135, .009, .048], [.15, 0, 0]].map(([x, t, w]) => ({ c: [x + .022, HY + .17 - x * .17, 0], r: [t, w] })), 8, 'tweed', K.hatTint.map(a => a * .8), { A: [0, 1, 0], B: [0, 0, 1], b: hb });
-  } else if (K.hat) {
+  } else if (K.hat === 'beanie' || K.hat === 'bobble') {
     m.tube([[.138, -.002, .1, .087], [.142, -.002, .108, .094], [.175, -.002, .108, .094], [.18, -.002, .1, .088], [.215, -.004, .086, .076], [.244, -.006, .05, .046], [.254, -.006, 0, 0]].map(([y, x, a, b], k) => ({ c: [x, HY + y, 0], r: [a, b], v: 1 - k / 6, s: k ? 1 : .6 })), 12, 'knithat', K.hatTint, { b: hb });
     if (K.hat === 'bobble') m.blob([-.006, HY + .285, 0], [.042, .04, .042], 'curls', K.bobTint || [.9, .9, .9], hb, 4, 7);
   }

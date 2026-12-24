@@ -98,8 +98,12 @@ reflectedLight.indirectDiffuse *= ${fill.toFixed(2)};`);
 }
 
 // ---------------------------------------------------------------- the lot
-export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, maxDist = 3000, scale = 1 }) {
-  const tex = new THREE.CanvasTexture(drawSheet(hash)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = anisotropy;
+// crew: another place's people and animals (Cape Town's are in capetown.js): its own wardrobe, paint for the sheet, extra
+// clothes, and a bird and a beast to stand in for the sheep and the cows
+export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, maxDist = 3000, scale = 1, crew = null }) {
+  const sheet = drawSheet(hash); if (crew) crew.paint(sheet, hash);
+  const BIRD = crew && crew.bird, BEAST = crew && crew.beast, CPV = BEAST ? BEAST.pivot : CPIVOT, CPR = BEAST ? BEAST.parent : CPARENT, NCB = CPV.length, dressUp = crew ? crew.wardrobe : wardrobe;
+  const tex = new THREE.CanvasTexture(sheet); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = anisotropy;
   const group = new THREE.Group(); group.name = 'creatures';
   const uSunDir = { value: sunDir.clone().normalize() }, lambert = () => new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
   const depth = () => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -113,7 +117,7 @@ export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, ma
 
   function reset(peds, cows = []) {
     if (mesh) { group.remove(mesh); mesh.geometry.dispose(); uBones.value.dispose(); }
-    const bodies = [...peds.map((p, i) => { const K = wardrobe(p, i, hash); return { K, m: buildPerson(K) }; }), ...cows.map((w, i) => { const P = BREEDS[i % 2 === 0 ? 0 : 1 + Math.floor(hash(i, 5) * 3)]; return { P, m: buildCow(P) }; })];
+    const bodies = [...peds.map((p, i) => { const K = dressUp(p, i, hash), m = buildPerson(K); if (crew) crew.extras(m, K); return { K, m }; }), ...cows.map((w, i) => { if (BEAST) return { m: BEAST.build() }; const P = BREEDS[i % 2 === 0 ? 0 : 1 + Math.floor(hash(i, 5) * 3)]; return { P, m: buildCow(P) }; })];
     let nv = 0, ni = 0; for (const b of bodies) { nv += b.m.p.length / 3; ni += b.m.i.length; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), T = new Float32Array(nv * 2), C = new Float32Array(nv * 3), S = new Uint8Array(nv * 4), W = new Uint8Array(nv), I = new Uint32Array(ni);
     const wt = new Float32Array(nv * 4); let v = 0, i = 0; starts = [];
@@ -130,7 +134,7 @@ export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, ma
 
   // ---- posing
   const M = Array.from({ length: NB }, () => new THREE.Matrix4()), L = new THREE.Matrix4(), O = new THREE.Matrix4(), V = new THREE.Vector3(), Sv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), E = new THREE.Euler(), Y = new THREE.Vector3(0, 1, 0), Zx = new THREE.Vector3(0, 0, 1), nrm = new THREE.Vector3();
+  const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), E = new THREE.Euler(), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Zx = new THREE.Vector3(0, 0, 1), nrm = new THREE.Vector3();
   const A = new Float32Array(NB * 3);   // the pose wanted: x, y, z turns for each bone
   const set = (b, x, y, z) => { A[b * 3] = x; A[b * 3 + 1] = y; A[b * 3 + 2] = z; };
   // limbs in plain terms. s: -1 left, 1 right. fwd: swung forward, out: away from the body, elbow bent, turn: the forearm across the chest
@@ -153,7 +157,7 @@ export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, ma
     o.yaw += wrap(want - o.yaw) * Math.min(1, dt * (fly ? 20 : 8));
     // ---- the pose
     A.fill(0); const sd = o.seed * 6.28, br = Math.sin(t * 1.7 + sd), st = K.stoop || 0; let shout = 0, lie = 0, hop0 = 0;
-    const coat = K.top.hem < .7 ? .72 : 1, bagR = K.prop && K.prop !== 'phone';
+    const coat = K.top.hem < .7 ? .72 : 1, bagR = K.prop && K.prop !== 'phone', bagOut = K.prop === 'board' ? .34 : .16;
     if (key === 'walk' || key === 'run') {
       const run = key === 'run', a = run ? Math.min(.85, .5 + o.v * .0022) * coat : clamp(.2 + o.v / o.s * .125, .2, .56) * coat, stride = 4 * .87 * o.s * Math.sin(a) * (run ? 1.7 : 1);
       if (!jump) o.ph += moved / stride * 6.2832;
@@ -161,7 +165,7 @@ export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, ma
       const sw = Math.sin(o.ph);
       if (run && o.idle !== 1) { arm(1, 2.6 + .3 * Math.sin(t * 17), .35 + .3 * Math.sin(t * 13 + 1), .5); arm(-1, 2.6 + .3 * Math.sin(t * 15 + 2), .35 + .3 * Math.sin(t * 14), .5); }   // run, arms in the air
       else { const am = run ? .9 : .5 * a / .5; arm(1, -am * sw + (run ? .1 : .04), .12, (run ? 1.5 : .22) + .15 * Math.max(0, -sw)); arm(-1, am * sw + (run ? .1 : .04), .12, (run ? 1.5 : .22) + .15 * Math.max(0, sw)); }
-      if (!run && K.prop === 'cup') arm(1, .25, .12, 1.45); else if (!run && K.prop === 'stick') arm(1, .25 - .3 * sw, .16, .35); else if (!run && bagR) arm(1, -.12 * sw, .16, .1);
+      if (!run && K.prop === 'cup') arm(1, .25, .12, 1.45); else if (!run && K.prop === 'stick') arm(1, .25 - .3 * sw, .16, .35); else if (!run && bagR) arm(1, -.12 * sw, bagOut, .1);
       set(B.PEL, 0, .1 * sw, 0); set(B.CHEST, 0, -.2 * sw, -(run ? .22 : .04) - st); set(B.HEAD, 0, .1 * sw, (run ? .1 : 0) + st * .8); if (run) { shout = 1; hop0 = .05 * Math.abs(Math.cos(o.ph)); }
       if (say && !run) { shout = 1; arm(-1, 2.6, .3 + .3 * Math.sin(t * 9), .5); }
     } else if (key === 'stand' || key === 'say') {
@@ -170,7 +174,7 @@ export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, ma
       arm(1, .04 + br * .02, .13, .22); arm(-1, .04 - br * .02, .13, .22);
       if (K.prop === 'phone') { arm(1, .5, .1, 1.75, .35); arm(-1, .15, .16, .6, .5); set(B.HEAD, 0, .15, -.42); }
       else if (K.prop === 'cup') arm(1, .25 + Math.max(0, Math.sin(t * .4 + sd) - .8) * 2.4, .12, 1.45 + Math.max(0, Math.sin(t * .4 + sd) - .8) * 3, .3);
-      else if (K.prop === 'stick') arm(1, .3, .24, .3); else if (bagR) arm(1, .06, .16, .1);
+      else if (K.prop === 'stick') arm(1, .3, .24, .3); else if (bagR) arm(1, .06, bagOut, .1);
       else if (K.face === 'priest') { arm(1, .22, .1, 1.15, .85); arm(-1, .22, .1, 1.1, .85); }
       else if (o.idle === 2) { arm(1, .42, .1, 1.62, 1.1); arm(-1, .36, .1, 1.7, 1.1); }   // arms folded
       if (key === 'say') { shout = Math.sin(t * 14) > -.4 ? 1 : 0;
@@ -210,34 +214,37 @@ export function makeCreatures({ THREE, hash, groundH, sunDir, anisotropy = 4, ma
   function cow(w, o, t, dt) {
     const want = w.a + (w.dirn > 0 ? Math.PI / 2 : -Math.PI / 2); if (o.yaw === null) { o.yaw = want; o.x = w.x; o.y = w.y; }
     const walking = w.wait <= 0, moved = Math.hypot(w.x - o.x, w.y - o.y); o.x = w.x; o.y = w.y; o.yaw += wrap(want - o.yaw) * Math.min(1, dt * 1.6);
-    const s = COW_SCALE * scale; if (moved < 60) o.ph += moved / (s * 1.05) * 6.2832; o.g += ((walking ? 0 : 1) - o.g) * Math.min(1, dt * 1.5);
+    const s = (BEAST ? BEAST.scale : COW_SCALE) * scale; if (moved < 60) o.ph += moved / (s * 1.05) * 6.2832; o.g += ((walking ? 0 : 1) - o.g) * Math.min(1, dt * 1.5);
     const moo = w.mooT > 0, graze = moo ? 0 : o.g * clamp(Math.sin(t * .3 + o.seed * 9) * 2 + 1, 0, 1); A.fill(0);
-    set(CB.NECK, 0, moo ? 0 : .25 * Math.sin(t * .5 + o.seed * 5) * (1 - graze), moo ? .35 : -1.05 * graze + .05 * Math.sin(o.ph * 2) * (1 - o.g)); set(CB.HEAD, .04 * Math.sin(t * 5) * graze, 0, moo ? .3 : -.3 * graze);
+    if (BEAST) BEAST.pose(set, o, t, moo, clamp);
+    else { set(CB.NECK, 0, moo ? 0 : .25 * Math.sin(t * .5 + o.seed * 5) * (1 - graze), moo ? .35 : -1.05 * graze + .05 * Math.sin(o.ph * 2) * (1 - o.g)); set(CB.HEAD, .04 * Math.sin(t * 5) * graze, 0, moo ? .3 : -.3 * graze);
     for (let k = 0; k < 4; k++) { const f = o.ph + [Math.PI / 2, Math.PI * 1.5, 0, Math.PI][k], g = 1 - o.g, c = Math.pow(Math.max(0, Math.cos(f + .4)), 1.4); set(CB.U0 + k, 0, 0, .3 * Math.sin(f) * g); set(CB.L0 + k, 0, 0, (k > 1 ? .55 : -.8) * c * g); }
-    set(CB.TAIL, .35 * Math.sin(t * 1.7 + o.seed * 7) * Math.max(0, Math.sin(t * .6 + o.seed)), 0, -.06);
-    const y = groundH(w.x, w.y); Q.setFromAxisAngle(Y, -o.yaw).premultiply(tiltTo(w.x, w.y, 12)); L.compose(V.set(w.x, y + (1 - .015 * Math.abs(Math.sin(o.ph)) * (1 - o.g)) * s, w.y), Q, Sv.set(s, s, s)); M[0].copy(L);
-    for (let b = 1; b < COW_BONES; b++) { const pv = CPIVOT[b], pp = CPIVOT[CPARENT[b]]; E.set(A[b * 3], A[b * 3 + 1], A[b * 3 + 2]); O.compose(V.set(pv[0] - pp[0], pv[1] - pp[1], pv[2] - pp[2]), Q.setFromEuler(E), one); M[b].multiplyMatrices(M[CPARENT[b]], O); }
-    for (let b = 0; b < COW_BONES; b++) { const pv = CPIVOT[b]; write(o.row, b, O.copy(M[b]).multiply(L.makeTranslation(-pv[0], -pv[1], -pv[2]))); }
+    set(CB.TAIL, .35 * Math.sin(t * 1.7 + o.seed * 7) * Math.max(0, Math.sin(t * .6 + o.seed)), 0, -.06); }
+    const y = groundH(w.x, w.y); Q.setFromAxisAngle(Y, -o.yaw).premultiply(tiltTo(w.x, w.y, 12)); if (BEAST) Q.multiply(Q2.setFromAxisAngle(X, BEAST.waddle * Math.sin(o.ph) * (1 - o.g)));   // (a roll from foot to foot)
+    L.compose(V.set(w.x, y + (CPV[0][1] - .015 * Math.abs(Math.sin(o.ph)) * (1 - o.g)) * s, w.y), Q, Sv.set(s, s, s)); M[0].copy(L);
+    for (let b = 1; b < NCB; b++) { const pv = CPV[b], pp = CPV[CPR[b]]; E.set(A[b * 3], A[b * 3 + 1], A[b * 3 + 2]); O.compose(V.set(pv[0] - pp[0], pv[1] - pp[1], pv[2] - pp[2]), Q.setFromEuler(E), one); M[b].multiplyMatrices(M[CPR[b]], O); }
+    for (let b = 0; b < NCB; b++) { const pv = CPV[b]; write(o.row, b, O.copy(M[b]).multiply(L.makeTranslation(-pv[0], -pv[1], -pv[2]))); }
   }
 
   // ---- sheep
-  const SU = { uPiv: { value: SPIVOT.map(p => new THREE.Vector3(...p)) }, uSunDir }, spp = 'sM * (position - sP) + sP', snn = 'sM * normal';
-  const sg = (() => { const m = buildSheep(hash), g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', f(m.p, 3)); g.setAttribute('normal', f(m.n, 3)); g.setAttribute('uv', f(m.t, 2)); g.setAttribute('color', f(m.c, 3)); g.setAttribute('aSkin', f(m.k, 4)); g.setIndex(m.i); return g; })();
+  const S_PARS = BIRD ? BIRD.pars : SHEEP_PARS, S_MAIN = BIRD ? BIRD.main : SHEEP_MAIN, S_SIZE = BIRD ? BIRD.scale : SHEEP_SCALE, S_MID = BIRD ? BIRD.mid : .5, S_STEP = BIRD ? BIRD.step : .62;
+  const SU = { uPiv: { value: (BIRD ? BIRD.pivot : SPIVOT).map(p => new THREE.Vector3(...p)) }, uSunDir }, spp = 'sM * (position - sP) + sP', snn = 'sM * normal';
+  const sg = (() => { const m = BIRD ? BIRD.build(hash) : buildSheep(hash), g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', f(m.p, 3)); g.setAttribute('normal', f(m.n, 3)); g.setAttribute('uv', f(m.t, 2)); g.setAttribute('color', f(m.c, 3)); g.setAttribute('aSkin', f(m.k, 4)); g.setIndex(m.i); return g; })();
   const aAnim = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHEEP * 4), 4), aMark = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHEEP * 4), 4);
   aAnim.setUsage(THREE.DynamicDrawUsage); aMark.setUsage(THREE.DynamicDrawUsage); sg.setAttribute('aAnim', aAnim); sg.setAttribute('aMark', aMark);
-  const flock = new THREE.InstancedMesh(sg, dress(lambert(), SU, SHEEP_PARS, SHEEP_MAIN, spp, snn, '', 1.25), MAX_SHEEP); flock.customDepthMaterial = dress(depth(), SU, SHEEP_PARS, SHEEP_MAIN, spp, snn);
+  const flock = new THREE.InstancedMesh(sg, dress(lambert(), SU, S_PARS, S_MAIN, spp, snn, '', 1.25), MAX_SHEEP); flock.customDepthMaterial = dress(depth(), SU, S_PARS, S_MAIN, spp, snn);
   flock.castShadow = flock.receiveShadow = true; flock.frustumCulled = false; flock.count = 0; flock.name = 'sheep'; group.add(flock);
   const stats = { people: 0, trianglesPeopleAndCows: 0, trianglesPerSheep: sg.index.count / 3, vertices: 0 }, MARK = ['#2d5fb8', '#c0353a', '#2f8f55', '#d8742a'].map(lin);
   const sheepRig = new WeakMap();
   function oneSheep(w, i, n, t, dt) {
     let o = sheepRig.get(w); if (!o) sheepRig.set(w, o = { yaw: hash(i, 3) * 6.28, x: w.x, y: w.y, ph: hash(i, 4) * 6, g: 0, k: 0 });
-    const s = SHEEP_SCALE * scale * (.92 + hash(i, 8) * .16), moved = Math.hypot(w.x - o.x, w.y - o.y), walking = w.state === 'walk' && w.wait <= 0;
-    if (walking && moved > .02 && moved < 60) o.yaw += wrap(Math.atan2(w.y - o.y, w.x - o.x) - o.yaw) * Math.min(1, dt * 6); o.x = w.x; o.y = w.y; if (moved < 60) o.ph += moved / (s * .62) * 6.2832;
+    const s = S_SIZE * scale * (.92 + hash(i, 8) * .16), moved = Math.hypot(w.x - o.x, w.y - o.y), walking = w.state === 'walk' && w.wait <= 0;
+    if (walking && moved > .02 && moved < 60) o.yaw += wrap(Math.atan2(w.y - o.y, w.x - o.x) - o.yaw) * Math.min(1, dt * 6); o.x = w.x; o.y = w.y; if (moved < 60) o.ph += moved / (s * S_STEP) * 6.2832;
     const down = w.state === 'down', fly = w.state === 'fly'; o.k += ((down ? 1 : 0) - o.k) * Math.min(1, dt * 14); o.g += ((w.state === 'walk' && !walking && hash(i, 9) < .8 ? 1 : 0) - o.g) * Math.min(1, dt * 3);
-    Q.setFromAxisAngle(Y, -o.yaw); let lift = .5;
-    if (fly) Q.multiply(Q2.setFromAxisAngle(Zx, w.rot)); else { if (o.k > .01) { E.set(Math.PI * o.k, 0, 0); Q.multiply(Q2.setFromEuler(E)); lift = .5 - .2 * o.k; } Q.premultiply(tiltTo(w.x, w.y, 6)); }
+    Q.setFromAxisAngle(Y, -o.yaw); let lift = S_MID;
+    if (fly) Q.multiply(Q2.setFromAxisAngle(Zx, w.rot)); else { if (o.k > .01) { E.set(Math.PI * o.k, 0, 0); Q.multiply(Q2.setFromEuler(E)); lift = S_MID * (1 - .4 * o.k); } Q.premultiply(tiltTo(w.x, w.y, 6)); }
     // (turned about its middle, half a metre up)
-    V.set(0, -.5 * s, 0).applyQuaternion(Q); V.x += w.x; V.z += w.y; V.y += groundH(w.x, w.y) + w.z + lift * s + (walking ? Math.abs(Math.sin(o.ph)) * .02 * s : 0);
+    V.set(0, -S_MID * s, 0).applyQuaternion(Q); V.x += w.x; V.z += w.y; V.y += groundH(w.x, w.y) + w.z + lift * s + (walking ? Math.abs(Math.sin(o.ph)) * .02 * s : 0);
     flock.setMatrixAt(n, L.compose(V, Q, Sv.set(s, s, s)));
     aAnim.setXYZW(n, fly || down ? t * 9 + i : o.ph, walking ? .45 : 0, fly || down ? .3 : -1.15 * o.g + (walking ? .06 * Math.sin(o.ph * 2) : 0), fly || down ? .7 : 0);
     const c = MARK[Math.floor(i / 3) % MARK.length]; aMark.setXYZW(n, c[0], c[1], c[2], .86 + hash(i, 6) * .2);   // (each trio is one farmer's: the same colour mark)
