@@ -59,3 +59,8 @@ window.coldShaders = function (edit = t => t) {
   const t = performance.now(); DZ.render(0.016); flush(); const first = performance.now() - t; gl.shaderSource = old; delete gl.shaderSource;
   const ms = []; for (let i = 0; i < 20; i++) { const q = performance.now(); DZ.render(0.016); flush(); ms.push(performance.now() - q); } ms.sort((a, b) => a - b); return { first: Math.round(first), shaders: n, frame: +ms[10].toFixed(1) };
 };
+// snap(): the picture as it is now, frozen over the page (the game loop goes on underneath)
+window.snap = function (n = 25) { document.getElementById('sheet')?.remove(); for (let i = 0; i < n; i++) DZ.render(0.016); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; const x = c.getContext('2d'); for (const id of ['gl', 'hud']) x.drawImage(document.getElementById(id), 0, 0, c.width, c.height);
+  const im = new Image(); im.id = 'sheet'; im.src = c.toDataURL('image/jpeg', 0.92); im.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:99'; document.body.append(im); return DZ.state; };
+// badShaders(): how many compiled programs failed (0 is what you want; three only logs them, and the thing just isn't drawn)
+window.badShaders = function () { DZ.render(0.016); const gl = document.getElementById('gl').getContext('webgl2'), P = DZ.renderer.info.programs; return P.filter(p => !gl.getProgramParameter(p.program, gl.LINK_STATUS)).length + ' of ' + P.length; };

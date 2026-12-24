@@ -52,7 +52,7 @@ export function makeWeather(o) {
 
   // ---- three's own shaders: the light loop, the wet, and (materials with the WETROAD define) a mirror of the sky and the lamps
   const col3 = { lamp: ct ? [1.0, 0.78, 0.46] : [1.0, 0.58, 0.24], head: ct ? [1.0, 0.84, 0.58] : [1.0, 0.95, 0.84], tail: [1.0, 0.07, 0.03] };
-  const WL = new Float32Array(NV * 4), LU = NIGHT ? { uWL: { value: WL } } : {}, LIGHT_PARS = NIGHT ? lightPars(col3) : 'vec3 wxLights(vec3 P, vec3 N) { return vec3(0.0); }\n';   // (a wet afternoon has no lamps lit)
+  const WL = new Float32Array(NV * 4), LU = NIGHT ? { uWL: { value: WL } } : {}, LIGHT_PARS = NIGHT ? lightPars(col3) : '\nvec3 wxLights(vec3 P, vec3 N) { return vec3(0.0); }\n';   // (a wet afternoon has no lamps lit)
   const wetF = new Float32Array(4), skyF = new Float32Array([...lin(K.haze).toArray(), ...lin(K.mid).toArray(), ...lin(K.cloud[1]).toArray()]);
   // (typed arrays aren't copied when three makes a material's own uniforms, so one set here drives every material)
   for (const s of ['lambert', 'standard', 'physical', 'phong']) Object.assign(THREE.ShaderLib[s].uniforms, { ...LU, uWet: { value: wetF }, uWSky: { value: skyF } });
@@ -270,7 +270,7 @@ export function makeWeather(o) {
       beams.length = points.length = tails.length = 0;
       const beam = (c, k) => { const ca = Math.cos(c.angle), sn = Math.sin(c.angle), f = c.len * 0.42, rise = (groundH(c.x + ca * 30, c.y + sn * 30) - groundH(c.x - ca * 30, c.y - sn * 30)) / 60; beams.push([c.x + ca * f, (c.z ?? groundH(c.x, c.y)) + 16 + rise * f, c.y + sn * f, 1 / (c.player ? reach[ql] : 760), ca, rise, sn, k]); };
       const tail = (c, k) => { const f = c.len * 0.62, r = c.braking ? 150 : 95; tails.push([c.x - Math.cos(c.angle) * f, (c.z ?? 0) + 13, c.y - Math.sin(c.angle) * f, 1 / r / r, k * (c.braking ? 1.2 : 0.3)]); };
-      for (const h of humans) if (h === car || Math.hypot(h.x - car.x, h.y - car.y) < 1900) { beam(h, (WET ? 9 : 7) * (0.6 + 0.4 * NIGHT)); tail(h, 1); }
+      for (const h of humans) if (h === car || Math.hypot(h.x - car.x, h.y - car.y) < 1900) { beam(h, (WET ? 14 : 8) * (0.6 + 0.4 * NIGHT)); tail(h, 1); }
       // the rest by how near they are to a spot a bit down the road, fading in as they come (so none of them pops on)
       cam.getWorldDirection(V3); const fx = car.x + V3.x * 330, fz = car.y + V3.z * 330, near = [], fade = (d, far) => 1 - clamp((d - far * 0.6) / (far * 0.4), 0, 1);
       for (const c of cars) if (!humans.includes(c) && !(c.sunk > 0)) near.push([Math.hypot(c.x - fx, c.y - fz), c]);
