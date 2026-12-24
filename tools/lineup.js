@@ -12,3 +12,15 @@ window.animals = (f, side, { n = 6, d = 60, up = 26, face = 1, fly = false, cows
   (cows ? DZ.cows : DZ.sheep).slice(0, n).forEach((w, k) => { [w.x, w.y] = at((k - (n - 1) / 2) * gap, side); w.wait = 99; if (!cows) { w.state = fly ? 'fly' : 'walk'; w.z = fly ? 14 : 0; } });
   const g = cam => { const q = at(0, side - face * d), a = at(0, side); cam.position.set(q[0], DZ.groundH(...a) + up, q[1]); cam.fov = 40; cam.lookAt(a[0], DZ.groundH(...a) + aim, a[1]); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = (f + 0.012) % 1; return g;
 };
+// parked(k, az, d, up): car k (0 the player, then the others) by itself on the grid at a share of the lap, seen from az radians round from its nose
+window.parked = (k, az, d = 95, up = 34, { f = 0.2, aim = 11, fov = 42, arm = 0 } = {}) => {
+  const c = DZ.cars[k], t = DZ.T[Math.floor(DZ.N * f)];
+  const g = cam => { DZ.cars.forEach((o, i) => { if (i !== k) { o.x = o.y = -9e4; } }); c.x = t.x; c.y = t.y; c.angle = t.a; c.vx = c.vy = 0; c.arm = arm; c.steer = 0;
+    const h = DZ.groundH(t.x, t.y), a = t.a + az; cam.position.set(t.x + Math.cos(a) * d, h + up, t.y + Math.sin(a) * d); cam.fov = fov; cam.lookAt(t.x, h + aim, t.y); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = f; return g;
+};
+// showcar(type, az, d, up): one of the maps' car models by itself (for the ones not in this race)
+window.showcar = (type, az, d = 95, up = 34, { f = 0.2, aim = 14, fov = 42, arm = false } = {}) => {
+  const t = DZ.T[Math.floor(DZ.N * f)], G = DZ.scene.getObjectByName('showcar-' + type) || (() => { const g = DZ.R.cars.values().next().value.G.clone(false); g.name = 'showcar-' + type; g.clear(); const r = DZ.CTB[type](g, w => g.add(w), { look: 0, paint: '#888' }); g.userData.arm = r.arm; DZ.scene.add(g); return g; })();
+  const h = DZ.groundH(t.x, t.y); if (G.userData.arm) G.userData.arm.visible = arm;
+  const g = cam => { DZ.scene.children.forEach(o => { if (/^showcar-/.test(o.name)) o.visible = o === G; }); G.position.set(t.x, h, t.y); G.rotation.set(0, -t.a, 0); DZ.cars.forEach(c => { c.x = c.y = -9e4; }); const a = t.a + az; cam.position.set(t.x + Math.cos(a) * d, h + up, t.y + Math.sin(a) * d); cam.fov = fov; cam.lookAt(t.x, h + aim, t.y); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = f; return g;
+};

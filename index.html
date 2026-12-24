@@ -373,7 +373,7 @@ const MD = await import(`./maps/${MAP_ID}.js`);
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
 const DGCARS = MAP_ID !== 'capetown' ? await import('./real/cars.js') : null;     // Bridie's Micra
 // Sea Point's own parts of the realistic look (null with ?real=0, which still shows the old cartoon one)
-const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery', 'capetown-buildings', 'palms', '../people/capetown'].map(n => import(`./real/${n}.js`)))) : null;
+const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery', 'capetown-buildings', 'palms', 'capetown-cars', 'cars', '../people/capetown'].map(n => import(`./real/${n}.js`)))) : null;
 // the realistic look's own parts (today's maps, not Cape Town in 1975): walls, bales, lights; houses; 3D people, cows and sheep
 const [{ wallBuilder, baleModel, potholeModel, lampInto, tube }, { buildHouses }, { makeCreatures }] = MAP_ID !== 'capetown' || CAPE ? await Promise.all([import('./real/props.js'), import('./real/houses.js'), import('./people/people.js')]) : [{}, {}, {}];
 const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM, ROAD_HW, ROAD_JUNC } = MD;
@@ -4193,7 +4193,7 @@ function buildVan(B, addWheelObj) {
   arm.position.set(10, 28, 16.5); B.add(arm);
   return { arm, tail };
 }
-const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null }) : {};
+const CTB = CAPE ? CAPE.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: [EVE.haze, EVE.mid, EVE.top], cast: CAPE.CAPE_CARS }) : CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null }) : {};
 function buildCar(c) {
   const G = new THREE.Group(), B = new THREE.Group(), L = new THREE.Group(); G.add(B); B.add(L);   // L: the body, which leans on its springs; the wheels stay on the road
   const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + (REAL ? 26 : 10), 1, c.wid + (REAL ? 24 : 10)); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
