@@ -3060,9 +3060,17 @@ let gfx = QP || localStorage.getItem('dezzie.gfx'); if (!(gfx in TIERS)) gfx = '
 let ultra = null, ultraLoad = null, ultraReady = false;   // (the ultra tier's own part, loaded the first time it's asked for)
 let gfxPinned = gfx !== 'auto' && !QP;
 let QL = gfx === 'auto' ? QL0 : TIERS[gfx];
+// Smooth edges (4 samples a pixel) cost a graphics chip that's built into the processor more than everything else drawn put
+// together: 26 ms a frame against 16 in split screen on Intel UHD. The same time buys far more as resolution, so there it's
+// off, unless high or ultra was picked by hand. It can't be changed once the canvas exists, so this asks a spare one first.
+const weakGPU = !TOUCH && (() => { try {
+  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), e = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /Intel(?!.*\bArc\b)|Radeon(\(TM\))? ((RX )?Vega |R\d )?(\d+ )?Graphics|SwiftShader|Basic Render|llvmpipe/i.test(name);
+} catch (_) { return false; } })();
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: !TOUCH, stencil: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: !TOUCH && !(weakGPU && gfx !== 'high' && gfx !== 'ultra'), stencil: true, powerPreference: 'high-performance' });
 } catch (e) { document.getElementById('nogl').style.display = 'flex'; throw e; }
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap;
@@ -3094,18 +3102,32 @@ let foliage = null; const hedgeSegs = [], paved = [];   // the realistic trees, 
 const QLM = [QL, QL];
 // Automatic resolution: when frames come slowly the 3D picture is drawn at fewer pixels and stretched to the window (the
 // HUD is a separate canvas and stays sharp). Down quickly, back up slowly, and a size that proved too much isn't tried
-// again for a while. If fewer pixels (or a lower tier) don't help, because the processor or a 30 Hz screen is the
-// limit, it goes back up and leaves things alone. ?res=0.5..1 pins it.
+// again for a while. If fewer pixels (or a lower tier) don't help, because the processor is the limit, it goes back up
+// and leaves things alone. What counts as slow goes by how often the screen itself can show a new picture (screenMs): a TV at
+// 4K is often 30 Hz, and 33 ms a frame is as good as it gets there. ?res=0.5..1 pins it.
 const RES = [1, 0.85, 0.72, 0.61, 0.52], RES_PIN = parseFloat((location.search.match(/[?&]res=([\d.]+)/) || [])[1]) || 0;
 let resScale = RES_PIN ? clamp(RES_PIN, 0.25, 1) : 1, resI = 0;
 const AR = { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0, hold: 0, badI: -1, badT: 0 };
+// how long the screen takes between pictures: timed on the title over a few frames with nothing drawn (the last picture just stays
+// up), again if the window has moved to another screen, and kept for the pages after this one
+let screenMs = 16.7, screenKey = '', screenT = null;
+const screenId = () => `${screen.width}x${screen.height}@${window.devicePixelRatio}`;
+{ let s = null; try { s = JSON.parse(sessionStorage.getItem('dezzie.screen')); } catch (_) {} if (s && s.id === screenId() && s.ms > 3) { screenMs = s.ms; screenKey = s.id; } }
+function timeScreen(rawDt) {   // once a frame on the title. True: don't draw this one
+  if (!screenT) { if (screenKey === screenId() || document.visibilityState !== 'visible') return false; screenT = { id: screenId(), n: -3, l: [] }; }
+  const q = screenT; if (++q.n <= 0) return false;   // (a couple of ordinary frames first, so there's a picture to leave up)
+  if (q.n > 5) q.l.push(rawDt * 1000); if (q.l.length < 11) return true;
+  const ms = q.l.sort((a, b) => a - b)[5]; screenT = null; screenKey = q.id; screenMs = ms > 3 && ms < 60 ? ms : 16.7;
+  try { sessionStorage.setItem('dezzie.screen', JSON.stringify({ id: screenKey, ms: screenMs })); } catch (_) {}
+  return false;
+}
 function setScale(k) { resScale = k; setQuality(QL); }
 function autoResReset() { Object.assign(AR, { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0 }); }
 function autoRes(rawDt) {   // once a frame during a race, with the real time since the last one
   if (gfxPinned || rawDt <= 0 || rawDt > 0.4) return;
   AR.hold -= rawDt; AR.badT -= rawDt; if (AR.cool > 0) { AR.cool -= rawDt; return; }
   AR.t += rawDt; AR.n++; if (AR.t < 0.7) return;
-  const ms = AR.t / AR.n * 1000; AR.t = AR.n = 0;
+  const ms = AR.t / AR.n * 1000, slow = Math.max(20, screenMs * 1.2); AR.t = AR.n = 0;
   const go = i => { resI = i; AR.cool = 0.4; AR.good = 0; setScale(RES[i]); };
   if (AR.from) {   // the last step down: did it help?
     const was = AR.from; AR.from = 0;
@@ -3115,11 +3137,11 @@ function autoRes(rawDt) {   // once a frame during a race, with the real time si
     const was = AR.tier; AR.tier = 0;
     if (ms > was * 0.95 && QL < 2) { setQuality(QL + 1); AR.cool = 2; AR.stay = true; return; }
   }
-  if (ms > 20) {   // under 50 a second
+  if (ms > slow) {   // under 50 a second (or well under what the screen can show)
     AR.good = 0;
-    if (AR.hold <= 0 && !RES_PIN && resI < RES.length - 1) { AR.badI = AR.fromI = resI; AR.badT = 45; AR.from = ms; go(Math.min(RES.length - 1, resI + (ms > 34 ? 2 : 1))); }
-    else if (ms > 24 && gfx === 'auto' && QL > 0 && !AR.stay) { AR.tier = ms; setQuality(QL - 1); AR.cool = 2; }
-  } else if (ms < 17.5 && resI > 0 && !RES_PIN) {
+    if (AR.hold <= 0 && !RES_PIN && resI < RES.length - 1) { AR.badI = AR.fromI = resI; AR.badT = 45; AR.from = ms; go(Math.min(RES.length - 1, resI + (ms > slow * 1.7 ? 2 : 1))); }
+    else if (ms > slow * 1.2 && gfx === 'auto' && QL > 0 && !AR.stay) { AR.tier = ms; setQuality(QL - 1); AR.cool = 2; }
+  } else if (ms < Math.max(17.5, screenMs * 1.05) && resI > 0 && !RES_PIN) {
     AR.good += 0.7; if (AR.good > 6 && !(resI - 1 <= AR.badI && AR.badT > 0)) go(resI - 1);
   } else AR.good = 0;
 }
@@ -4940,7 +4962,8 @@ function frame(t) {
   if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online' && state !== 'cup') update(dt);
   else if (state === 'title' || state === 'lobby' || state === 'online' || state === 'cup') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   soundFrame(dt);
-  render(dt);
+  if (state !== 'title') screenT = null;
+  if (state !== 'title' || !timeScreen(rawDt)) render(dt);
   requestAnimationFrame(frame);
 }
 // the "pick yer vehicle" screen; and anything picked last time needs its model here before the first race is built
@@ -4966,7 +4989,7 @@ showModeInfo(); WX?.built(); newRace(); state = 'title'; ultraReady = true; if (
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, weakGPU, get screenMs() { return screenMs; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if (window.DZ) Object.assign(DZ, { OSK, acctNav, netNav, PICK, vehById, loadVeh, BIKE, horn });
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
