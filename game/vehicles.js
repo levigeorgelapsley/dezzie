@@ -64,7 +64,7 @@ export const vehById = id => VEHICLES.find(v => v.id === id) || null;
 // what they say once they're off the bike and sitting on the road
 export const FALL_QUIPS = {
   dezzie: ['Me good hip!', 'I meant to do that!', 'I\'m grand! I\'m grand!', 'Did anybody see that?', 'That\'s the good hip gone!', 'Who moved the road?', 'I\'ll walk it off!'],
-  nuala: ['Me perm!', 'Return to sender!', 'I\'m grand, pet!', 'Handle with care!', 'Not a word to the postmaster!', 'That\'s going in the report!'],
+  nuala: ['Mind me elbow!', 'Return to sender!', 'I\'m grand, pet!', 'Handle with care!', 'Not a word to the postmaster!', 'That\'s going in the report!'],
 };
 
 // ---------------------------------------------------------------- models: only the files that a picked vehicle needs are fetched

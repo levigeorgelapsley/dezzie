@@ -40,6 +40,7 @@
       only(b); only(b, c); is('P1 back under another index', '2,1');
 
       fresh(); only(a, b); only(a, b, c); only(b, c); is('a third pad lying about doesn\'t take a sleeper\'s place', '-,1'); tap(c, 'A'); is('...nor by pressing on the title', '-,1'); only(a, b, c); is('P1 back, with the third there', '0,1');
+      fresh([own(0), own(1)]); only(a); only(a, z); is('title: another make lying there gets no place', '0,-'); tap(z, 'A'); is('title: it gets the empty one by pressing', '0,2'); if (DZ.padSetup) $('psCancel').click();
       fresh([own(0), null]); only(b); is('a twin of a pad that\'s asleep is somebody new: P2', '-,1'); only(a, b); is('and P1 still gets P1', '0,1');
       fresh([own(0), own(1)]); set(z, 'A', true); only(z); set(z, 'A', false); is('a stranger on its own gets a place when it presses', '2,-'); if (DZ.padSetup) $('psCancel').click();
 

@@ -1471,7 +1471,7 @@ function seatPads(list) {
   // the same make, not this one moved (unless this one was seen to drop out)
   seat((g, o) => o && fresh.has(g) && g.id === o.id && (o.lost || g.index < o.idx || list.some(h => h.index === o.idx)));
   seat((g, o) => !o);
-  const claims = g => pressed.has(g) && (state === 'lobby' || TWO || pads.every(P => P.id === null));
+  const claims = g => pressed.has(g) && (state === 'lobby' || TWO || pads.every(P => P.id === null) || !padOwners.some(o => o && o.id === g.id));   // (a make that's neither player's isn't a mate's pad waking up: somebody's picked up another one)
   seat((g, o) => claims(g) && g.id === o.id); seat(claims);
 }
 function pollPad() {
@@ -3139,10 +3139,10 @@ const RES = [1, 0.85, 0.72, 0.61, 0.52], RES_PIN = parseFloat((location.search.m
 let resScale = RES_PIN ? clamp(RES_PIN, 0.25, 1) : 1, resI = 0;
 const AR = { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0, hold: 0, badI: -1, badT: 0 };
 // how long the screen takes between pictures: timed on the title over a few frames with nothing drawn (the last picture just stays
-// up), again if the window has moved to another screen, and kept for the pages after this one
+// up), again if the window has moved to another screen, and kept for a page that goes straight into a race
 let screenMs = 16.7, screenKey = '', screenT = null;
 const screenId = () => `${screen.width}x${screen.height}@${window.devicePixelRatio}`;
-{ let s = null; try { s = JSON.parse(sessionStorage.getItem('dezzie.screen')); } catch (_) {} if (s && s.id === screenId() && s.ms > 3) { screenMs = s.ms; screenKey = s.id; } }
+{ let s = null; try { s = JSON.parse(sessionStorage.getItem('dezzie.screen')); } catch (_) {} if (s && s.id === screenId() && s.ms > 3) screenMs = s.ms; }
 function timeScreen(rawDt) {   // once a frame on the title. True: don't draw this one
   if (!screenT) { if (screenKey === screenId() || document.visibilityState !== 'visible') return false; screenT = { id: screenId(), n: -3, l: [] }; }
   const q = screenT; if (++q.n <= 0) return false;   // (a couple of ordinary frames first, so there's a picture to leave up)
@@ -3154,10 +3154,10 @@ function timeScreen(rawDt) {   // once a frame on the title. True: don't draw th
 // Laptops with two graphics chips: the game asks for the fast one (powerPreference), but Chrome and Edge on Windows run every page
 // on whichever chip Windows gave the browser, usually the slow one. A page can't change that, so say how to, the first few visits.
 if (weakGPU && /Windows/.test(navigator.userAgent)) {
-  const seen = +localStorage.getItem('dezzie.gpuTip') || 0, at = document.querySelector('#title .gfxpick');
+  const seen = +localStorage.getItem('dezzie.gpuTip') || 0, at = document.querySelector('#title .picks');
   if (seen < 8 && at) {
     localStorage.setItem('dezzie.gpuTip', seen + 1); const d = document.createElement('div'); d.id = 'gpuTip';
-    d.style.cssText = 'font:13px/1.35 system-ui;opacity:.9;max-width:520px;margin:6px auto 0;text-transform:none;letter-spacing:0';
+    d.style.cssText = 'font:13px/1.35 system-ui;opacity:.9;max-width:520px;margin:0 auto 10px';
     d.textContent = `Running on ${(gpuName.match(/Intel\(R\)[^(,]*(\((R|TM)\)[^(,]*)*/) || ['the built-in graphics chip'])[0].replace(/\((R|TM)\)/g, '').trim()}. If this PC has a faster graphics card, the browser isn't using it: Windows Settings > Display > Graphics, add your browser, pick High performance, then restart the browser.`;
     at.after(d);
   }
@@ -3169,6 +3169,7 @@ function autoRes(rawDt) {   // once a frame during a race, with the real time si
   AR.hold -= rawDt; AR.badT -= rawDt; if (AR.cool > 0) { AR.cool -= rawDt; return; }
   AR.t += rawDt; AR.n++; if (AR.t < 0.7) return;
   const ms = AR.t / AR.n * 1000, slow = Math.max(20, screenMs * 1.2); AR.t = AR.n = 0;
+  if (screenMs > 20 && ms < screenMs * 0.9) { screenMs = 16.7; try { sessionStorage.removeItem('dezzie.screen'); } catch (_) {} }   // (quicker than it was timed at: the browser was saving the battery then, or the screen's been changed)
   const go = i => { resI = i; AR.cool = 0.4; AR.good = 0; setScale(RES[i]); };
   if (AR.from) {   // the last step down: did it help?
     const was = AR.from; AR.from = 0;
