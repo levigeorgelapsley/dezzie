@@ -100,7 +100,8 @@ class Quads {
   constructor() { this.p = []; this.n = []; this.t = []; this.l = []; this.c = []; this.g = []; this.i = []; }
   // four corners (anticlockwise from outside), uv for each, cell, colour [r, g, b] 0..1 (square-root coded), colour of the lower two corners
   quad(a, b, c, d, uv, cell, col, low = col, gloss = 0) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+    // (which way it faces from its diagonals: two corners may be the same point, as in the wedges of a round balcony)
+    const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
     const k = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); nx = nx / l * 127; ny = ny / l * 127; nz = nz / l * 127;
     for (let j = 0; j < 4; j++) { this.n.push(nx, ny, nz); this.t.push(uv[j][0], uv[j][1]); this.l.push(cell[0], cell[1], cell[2], cell[3]); const q = j < 2 ? low : col; this.c.push(q[0] * 255, q[1] * 255, q[2] * 255); this.g.push(gloss); }
     this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);

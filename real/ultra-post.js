@@ -92,7 +92,7 @@ export function createPost({ THREE, renderer, samples = 4, U, calm = false }) {
     }`, { ...S, tScene: T(), uInvView: T(new THREE.Matrix4()), uPrev: T(new THREE.Matrix4()), uCar: T(new THREE.Vector4()), uCarP: T(new THREE.Vector3()), uShut: T(0) });
 
   const bright = mat(`uniform sampler2D tIn; uniform vec2 uTex; uniform float uCut;
-    vec3 g(vec2 o) { vec3 c = min(textureLod(tIn, vUv + o * uTex, 0.0).rgb, vec3(30.0)); return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); }   // (weighed, so a lone bright pixel can't flicker)
+    vec3 g(vec2 o) { vec3 c = min(textureLod(tIn, vUv + o * uTex, 0.0).rgb, vec3(30.0)); if (!(c.r + c.g + c.b >= 0.0)) return vec3(0.0); return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); }   // (weighed, so a lone bright pixel can't flicker)
     void main() { vec3 c = (g(vec2(-1.0)) + g(vec2(1.0, -1.0)) + g(vec2(-1.0, 1.0)) + g(vec2(1.0))) * 0.25; c /= max(1.0 - max(c.r, max(c.g, c.b)) * 0.25, 0.05);
       float b = max(c.r, max(c.g, c.b)), k = clamp(b - uCut * 0.6, 0.0, uCut * 0.8); k = k * k / (uCut * 1.6 + 0.0001); gl_FragColor = vec4(c * max(k, b - uCut) / max(b, 0.0001), 1.0); }`, { tIn: T(), uTex: T(V2()), uCut: T(1) });
   const down = mat(`uniform sampler2D tIn; uniform vec2 uTex;

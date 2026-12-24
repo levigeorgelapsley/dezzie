@@ -29,7 +29,9 @@ export async function createUltra(H) {
   const patched = [];
   function patch(m, key, fn) {   // fn changes the shader, only while ultra is on
     if (m.userData.dz) return; m.userData.dz = true; patched.push(m); const o = m.onBeforeCompile, k = m.customProgramCacheKey, base = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? null : o.toString();
-    m.onBeforeCompile = (sh, r) => { o.call(m, sh, r); if (on) { Object.assign(sh.uniforms, U); fn(sh); } };
+    // (off, the uniforms are still put in, and only the text is thrown away: three keeps a material's old programs, and going back to one
+    // brings the last compile's uniforms with it, not its own)
+    m.onBeforeCompile = (sh, r) => { o.call(m, sh, r); Object.assign(sh.uniforms, U); fn(on ? sh : { uniforms: sh.uniforms, vertexShader: sh.vertexShader, fragmentShader: sh.fragmentShader }); };
     m.customProgramCacheKey = () => (base === null ? k.call(m) : base) + (on ? '|ultra-' + key : ''); m.needsUpdate = true;
   }
   sharedChunks(C);

@@ -10,6 +10,7 @@ export const MEDALS = {
   donegal: { dry: [97.5, 101, 108], wet: 1.015 },   // (the bot: 101.0 dry, 99.7 wet)
   capetown: { dry: [64, 66.5, 72], wet: 1.015 },    // (66.4, 66.4)
   mamore: { dry: [68, 70.5, 76.5], wet: 1.015 },    // (70.2, 70.9)
+  inishyock: { dry: [99.5, 103, 111], wet: 1.01 },  // (102.6, 103.2)
 };
 export const MEDAL = [['gold', '#ffd700', 'GOLD'], ['silver', '#d5dbe2', 'SILVER'], ['bronze', '#d98d4a', 'BRONZE']];
 export function medalTimes(map, wet, T, STEP) {

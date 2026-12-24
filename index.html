@@ -3046,7 +3046,7 @@ const ultraBare = (x, z) => { if (CAPE) return SHORE.level(x, z) !== null || SHO
 function setUltra(on) {
   if (!on || !ultraReady) { if (ultra && ultra.on) ultra.setOn(false); return; }
   if (ultra) { if (!ultra.on) try { ultra.setOn(true); } catch (e) { ultraFail(e); } return; }
-  ultraLoad = ultraLoad || import('./real/ultra.js').then(m => m.createUltra({ THREE, renderer, scene, sun, sky, hills, water: CAPE || MD.ISLAND ? null : water, bare: ultraBare, glints: scene.children.find(o => o.geometry === glintGeo), calm: CALM, THEME, REAL, T, hash, photo, paved, groundH, groundN, roadEdge, roadNear, sideClear, inRiver, buildings, landAt, terrainCol, TH, TNX, TNY, TX0, TY0, TG }))
+  ultraLoad = ultraLoad || import('./real/ultra.js').then(m => m.createUltra({ THREE, renderer, scene, sun, sky, hills, water: CAPE || MD.ISLAND ? null : water, bare: ultraBare, glints: glintGeo ? scene.children.find(o => o.geometry === glintGeo) : null, calm: CALM, THEME, REAL, T, hash, photo, paved, groundH, groundN, roadEdge, roadNear, sideClear, inRiver, buildings, landAt, terrainCol, TH, TNX, TNY, TX0, TY0, TG }))
     .then(u => { ultra = u; const w = location.search.match(/[?&]wet=([\d.]+)/), n = location.search.match(/[?&]night=([\d.]+)/); u.set({ wet: w ? +w[1] : WET, night: n ? +n[1] : NIGHT }); if (QL === 3) setQuality(3); }).catch(e => { ultraLoad = null; ultraFail(e); });
 }
 function ultraFail(e) {
@@ -4043,7 +4043,7 @@ if (REAL) {   // the realistic ones: six species, leafy hedges, long grass and w
   const grown = CAPE ? trees.map((t, i) => ({ ...t, sp: CAPE.capeTree(t, i, hash, groundH(t.x, t.y), SHORE.land(t.x, t.y)) })) : trees;   // (Cape Town: which of them are palms, stone pines, milkwoods)
   foliage = createFoliage({ THREE, renderer, scene, trees: grown.filter(t => typeof t.sp !== 'string'), hedges: hedgeSegs, verge, bushes, groundH, hash, cape: !!CAPE, anisotropy: Math.min(4, ANISO) });
   if (CAPE) { const a = foliage, p = CAPE.createPalms({ THREE, renderer, scene, trees: grown.filter(t => typeof t.sp === 'string'), groundH, hash, anisotropy: Math.min(4, ANISO) }); foliage = { ...a, palms: p, update(c, t) { a.update(c, t); p.update(c, t); }, setQuality(q, two) { a.setQuality(q, two); p.setQuality(q, two); }, setFogEnd(v) { a.setFogEnd(v); p.setFogEnd(v); } }; }
-  foliage.setFogEnd(FOG_END); foliage.setQuality(QL, TWO);
+  foliage.setFogEnd(FOG_END); foliage.setQuality(Math.min(QL, 2), TWO);
   if (THEME.mountain) {   // boulders: grey quartzite, sunk into the hill, a few of them together
     const m = new Mesher(), gs = [0, 1, 2, 3].map(k => lumpy(new THREE.IcosahedronGeometry(1, 1), 0.5, 700 + k * 13)), a = new THREE.Vector3(), rc = ['#8d8a84', '#9b9890', '#777672', '#a39d90'].map(col), moss = col('#7d8258');
     for (let k = 0; k < 420; k++) {
@@ -4720,7 +4720,7 @@ function render(dt) {
   const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
   updateCamera(dt, v);
   if (foliage) foliage.update(camera, now / 1000); if (CAPE) flats.update([camera]);
-  if (WX) WX.view(camera, player, all, humans, QL, H);
+  if (WX) WX.view(camera, player, all, humans, Math.min(QL, 2), H);
   if (ultra && ultra.on) drawUltra(dt); else renderer.render(scene, camera);
   projCam = camera;
   drawView(v);
@@ -4753,7 +4753,7 @@ function renderSplit(dt) {
     skyFollow(v.cam);
     farCull(k === 0 && shadowPasses === 1 ? [VIEWS[0].cam, VIEWS[1].cam] : [v.cam]);   // (the shared shadow pass happens with view 0)
     if (perView) { placeSun(perView[k][0], perView[k][1], 950); renderer.shadowMap.needsUpdate = true; }
-    if (WX) WX.view(v.cam, v.car, traffic.length ? cars.concat(traffic) : cars, humans, QL, v.h);
+    if (WX) WX.view(v.cam, v.car, traffic.length ? cars.concat(traffic) : cars, humans, Math.min(QL, 2), v.h);
     renderer.render(scene, v.cam);
   });
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
