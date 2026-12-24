@@ -193,7 +193,7 @@
     <div class="acctline"><span id="acctLine">Racing as a guest</span> <button id="acctBtn" class="small">GARAGE &amp; ACCOUNT (G)</button></div>
     <div class="picks">
     <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button> <button id="mapMG" class="small">MAMORE GAP · EXPERIMENTAL</button></div>
-    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button></div>
+    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button> <button data-gfx="ultra" class="small">ULTRA</button></div>
     </div>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)<br>
       Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA<br>
@@ -214,7 +214,7 @@
 
 <div id="pause" class="overlay hidden">
   <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here<span class="padonly">, or A / Start on the controller</span>) to go on.</h2>
-    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button></div></div>
+    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button> <button data-gfx="ultra" class="small">ULTRA</button></div></div>
 </div>
 
 <div id="lobby" class="overlay hidden">
@@ -2825,13 +2825,15 @@ function bigText(txt, y, size, col, sub) {
 // Graphics tiers: 2 = shadows 2048, 1 = shadows 1024, 0 = no shadows, blob shadows instead.
 // Phones start at 1, desktops at 2. ?q=low|med|high pins the tier. If the frame rate sags the drawing resolution comes
 // down first, then the tier (see autoRes). The picture is drawn straight to the canvas: no post-processing passes.
+// Tier 3, ultra (real/ultra.js), is the exception: only when it's picked by hand, never by auto, on touch screens or in split screen.
 // Draw order keeps pixels cheap, each one lit once where possible: the terrain's depth alone, then solid things, then
 // the ground from the top layer down (the stencil buffer skips what a higher layer already covered), then the sky.
-const QP = (location.search.match(/[?&]q=(low|med|high)/) || [])[1];
+const QP = (location.search.match(/[?&]q=(low|med|high|ultra)/) || [])[1];
 let R = null; // per-race 3D objects, built by resetScene()
 // The player's own choice (title and pause screens) is kept, and then nothing is turned down behind their back.
-const TIERS = { low: 0, med: 1, high: 2 }, QL0 = TOUCH ? 1 : 2;
-let gfx = QP || localStorage.getItem('dezzie.gfx'); if (!(gfx in TIERS)) gfx = 'auto';
+const TIERS = { low: 0, med: 1, high: 2, ultra: 3 }, QL0 = TOUCH ? 1 : 2;
+let gfx = QP || localStorage.getItem('dezzie.gfx'); if (!(gfx in TIERS)) gfx = 'auto'; if (TOUCH && gfx === 'ultra') gfx = 'high';
+let ultra = null, ultraLoad = null, ultraReady = false;   // (the ultra tier's own part, loaded the first time it's asked for)
 let gfxPinned = gfx !== 'auto' && !QP;
 let QL = gfx === 'auto' ? QL0 : TIERS[gfx];
 let renderer;
@@ -2897,23 +2899,36 @@ function autoRes(rawDt) {   // once a frame during a race, with the real time si
   } else AR.good = 0;
 }
 function setQuality(l) {
-  QL = l; QLM[TWO ? 1 : 0] = l;
+  QL = l; QLM[TWO ? 1 : 0] = l; setUltra(l === 3 && !TWO); l = Math.min(l, 2);   // (ultra starts from high; two players on one screen get high)
   for (const o of PROPS) o.visible = l > 0;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (TWO ? [1, 1, 1.25] : [1, 1.25, 1.5])[l]) * resScale);
   sun.castShadow = TWO ? l === 2 : l > 0;
   renderer.shadowMap.autoUpdate = !TWO;
-  const ms = l === 2 ? 2048 : 1024;
+  const ms = ultra && ultra.on ? 4096 : l === 2 ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (R) { for (const v of R.cars.values()) v.sh.visible = !sun.castShadow; for (const m of R.bales) if (m.children[0]) m.children[0].visible = !sun.castShadow; }
   if (foliage) foliage.setQuality(l, TWO);
   onResize3D();
 }
+// ultra on or off. Its module is fetched once the world is built; until then, and if the graphics card can't do it, the picture is high's
+function setUltra(on) {
+  if (!on || !ultraReady) { if (ultra && ultra.on) ultra.setOn(false); return; }
+  if (ultra) { if (!ultra.on) try { ultra.setOn(true); } catch (e) { ultraFail(e); } return; }
+  ultraLoad = ultraLoad || import('./real/ultra.js').then(m => m.createUltra({ THREE, renderer, scene, sun, sky, hills, water, glints: scene.children.find(o => o.geometry === glintGeo), calm: CALM, THEME, REAL, T, hash, photo, paved, groundH, groundN, roadEdge, roadNear, sideClear, inRiver, buildings, landAt, terrainCol, TH, TNX, TNY, TX0, TY0, TG }))
+    .then(u => { ultra = u; const w = location.search.match(/[?&]wet=([\d.]+)/), n = location.search.match(/[?&]night=([\d.]+)/); u.set({ wet: w ? +w[1] : 0, night: n ? +n[1] : 0 }); if (QL === 3) setQuality(3); }).catch(e => { ultraLoad = null; ultraFail(e); });
+}
+function ultraFail(e) {
+  console.warn('ultra graphics:', e); try { if (ultra) ultra.setOn(false); } catch (x) {} if (QL === 3) { if (gfx === 'ultra') setGfx('high'); else setQuality(2); }
+  toast('This graphics card can\'t manage ULTRA: back to HIGH', 4000);
+}
 function setGfx(g) {
+  if (TOUCH && g === 'ultra') g = 'high';
   gfx = g; gfxPinned = g !== 'auto'; localStorage.setItem('dezzie.gfx', g);
   resI = 0; resScale = RES_PIN ? clamp(RES_PIN, 0.25, 1) : 1; Object.assign(AR, { hold: 0, badI: -1, badT: 0, stay: false }); autoResReset();
   QLM[0] = QLM[1] = gfxPinned ? TIERS[g] : QL0; setQuality(QLM[TWO ? 1 : 0]); showGfx();
 }
-function nextGfx() { const o = ['auto', 'low', 'med', 'high']; setGfx(o[(o.indexOf(gfx) + 1) % 4]); }
+function nextGfx() { const o = ['auto', 'low', 'med', 'high'].concat(TOUCH ? [] : 'ultra'); setGfx(o[(o.indexOf(gfx) + 1) % o.length]); }
+if (TOUCH) for (const b of document.querySelectorAll('[data-gfx=ultra]')) b.remove();
 function showGfx() { for (const b of document.querySelectorAll('[data-gfx]')) b.classList.toggle('on', b.dataset.gfx === gfx); }
 showGfx();
 function applyMode() {
@@ -3247,6 +3262,7 @@ function skyMaterial(clouds) {
     const tm = new THREE.Mesh(g, tmats); tm.receiveShadow = true; tm.renderOrder = gOrd(-25); scene.add(tm); FAR_CULL.push(tm);
     const dm = new THREE.Mesh(g, depthM); dm.renderOrder = -50; scene.add(dm); FAR_CULL.push(dm);   // (its depth first, so hidden things are never lit)
   }
+  var terrainCol = (x, z) => THEME.mountain && REAL ? hillCol(x, z) : fieldCol(Math.floor(x / CELL), Math.floor(z / CELL));   // (for ultra's grass)
   // base under everything out to the hills (below the river bed; only seen past the edge of the terrain)
   const bt = grassTex.clone(); bt.repeat.set(188, 188); bt.needsUpdate = true;
   const base = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), THEME.sea ? new THREE.MeshLambertMaterial({ color: '#1d4f6c' }) : new THREE.MeshLambertMaterial({ color: '#5a8f3c', map: bt }));
@@ -4526,9 +4542,15 @@ function render(dt) {
   const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
   updateCamera(dt, v);
   if (foliage) foliage.update(camera, now / 1000);
-  renderer.render(scene, camera);
+  if (ultra && ultra.on) drawUltra(dt); else renderer.render(scene, camera);
   projCam = camera;
   drawView(v);
+}
+const ultraNear = [];
+function drawUltra(dt) {
+  ultraNear.length = 0; for (const c of traffic.length ? cars.concat(traffic) : cars) if (Math.abs(c.x - player.x) < 700 && Math.abs(c.y - player.y) < 700 && c !== player) ultraNear.push(c);
+  if (ultraNear.length > 4) { ultraNear.sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y)); ultraNear.length = 4; } ultraNear.unshift(player);
+  try { ultra.render(camera, { player, R, near: ultraNear, time: now / 1000, still: paused || state !== 'race' && state !== 'finished' }); } catch (e) { ultraFail(e); renderer.render(scene, camera); }
 }
 // 2-player: top half P1, bottom half P2, each through its own camera; then each half's 2D overlay, clipped to it and
 // scaled down (W/H are swapped for the half's own size while it's drawn, so the HUD code needn't know)
@@ -4643,11 +4665,11 @@ function frame(t) {
   render(dt);
   requestAnimationFrame(frame);
 }
-newRace(); state = 'title';
+newRace(); state = 'title'; ultraReady = true; if (QL === 3) setQuality(3);
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get ultra() { return ultra; }, scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();
