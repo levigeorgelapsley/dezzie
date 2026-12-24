@@ -23,6 +23,20 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   a headless lap test), `?q=low|med|high` forces a graphics tier.
 - Graphics can be set by hand on the title and pause screens (V): auto, low, medium or high, remembered in `dezzie.gfx`. Low, medium
   and high are left alone at full resolution; only auto adapts as below.
+- **Ways to play** (`game/`), all picked on the title screen (`game/menu.js`: arrow keys, controller, touch, or the key in brackets).
+  With none of them on, a race is bit for bit what it was before they existed.
+  - Weather (X, or `?cond=evening|rain|night|storm`, kept in `dezzie.cond`; the page reloads). `game/conditions.js` has the grip rules and
+    the light settings, `game/weather.js` draws it. `WET` and `NIGHT` (0 to 1) at the top of `index.html` say how wet and how dark it is.
+    Headlights, street lamps and tail lamps are not three.js lights: the nearest 16 are added to three's own shader chunks. Online races
+    always run in the default weather, as wet roads have less grip.
+  - Time trial (T): alone against the ghost of your best lap (`game/ghost.js`, kept per map and weather in `dezzie.ghost.*`, dropped if the
+    lap's points or its format change). No garage upgrades, no quid. Medal times are in `MEDALS`; a map that isn't listed gets worked-out ones.
+  - The Pension Cup (P): a race on every map in `MAP_IDS` (`game/cup.js`: weather by round, points, EASY/NORMAL/HARD), kept in `dezzie.cup`
+    between page loads. Adding a map changes the rounds, so a cup that's under way is dropped.
+  - Mayhem (Z, off to begin with, always on on Mamore Gap): the traffic, near misses, slipstream and combos on the other maps, for one player
+    or split screen, no quid. In the code `EXP` means "those rules are on", `THEME.exp` "this is the experimental map".
+  - `tools/modes-test.js` (paste after `tools/bot.js`) tests all this: `tryAll()`, `ttRun()`, `contactSheet()`, `badShaders()`, and `seedRun()`, which
+    boils a seeded race down to a hash to compare with another version. Compare freshly loaded pages: sounds draw random numbers too.
 - Speed: when frames come slowly the 3D picture is drawn at fewer pixels and stretched (`autoRes` in `index.html`; the HUD
   stays sharp), and only then does the graphics tier drop. `?res=0.5` to `1` pins the resolution. `tools/bench.js` measures the
   real cost of a frame on any machine (how to run it is at the top of the file).
@@ -80,7 +94,7 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   OSM coastline along the loop's axis. Modern shop and building names from OSM are left out.
 - **Mamore Gap** (`?map=mamore`, "Dezzie's Mamore Gap Mayhem"): the **experimental** map, a 3.5 km loop in Inishowen. The shore
   road (L1581) and the climb towards the Gap (L1531) are real; the hairpin descent back to the lough is made up, as no real road
-  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `THEME.exp`, so
+  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `EXP` (Mayhem), so
   the other maps play exactly as before: two-way traffic (`makeTraffic`, `updateTraffic`), near misses (`nearMiss`), slipstream and
   slingshot (`updateTow`), and a combo that makes each of those, and each sheep or pedestrian, fill more of the boost until a crash
   wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Eleven numbered checkpoints plus the start line
