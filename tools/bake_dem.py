@@ -8,6 +8,7 @@ provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
     python3 tools/bake_dem.py DIR/N54W008.tif maps/donegal.js [PLOTDIR]     (needs numpy and Pillow; matplotlib for the plots)
     (Cape Town: tile S34E018, python3 tools/bake_dem.py DIR/S34E018.tif maps/capetown.js PLOTDIR capetown)
+    (Mamore Gap: tile N55W008, python3 tools/bake_dem.py DIR/N55W008.tif maps/mamore.js PLOTDIR mamore)
 
 Run it after tools/bake_osm.py (it reads the loop and the river from the map's module). It
 1. crops the tile round the loop (track bounds + MARGIN) and takes the buildings and trees out of the surface model
@@ -33,8 +34,9 @@ SMOOTH = 22.0                       # road profile smoothing (Gaussian sigma), m
 # Empty: the 30 m DEM already shows the dip past Fleming's Steel (see the report printed below).
 SCULPT = []
 MAPN = sys.argv[4] if len(sys.argv) > 4 else 'donegal'    # capetown: python3 tools/bake_dem.py DIR/S34E018.tif maps/capetown.js PLOTDIR capetown
-LAT0, LON0 = (54.94, -7.445) if MAPN == 'donegal' else (-33.914, 18.390)
+LAT0, LON0 = {'donegal': (54.94, -7.445), 'capetown': (-33.914, 18.390), 'mamore': (55.242, -7.508)}[MAPN]
 KX = 111320 * math.cos(math.radians(LAT0)); KY = 110574
+if MAPN == 'mamore': SMOOTH = 40.0    # (a mountain road made of 30 m squares: smoother, or it climbs in steps)
 
 tif, html = sys.argv[1], sys.argv[2]
 plotdir = sys.argv[3] if len(sys.argv) > 3 else None

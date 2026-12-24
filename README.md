@@ -41,9 +41,9 @@ R236 beside the Foyle. Open `index.html` through any web server.
 
 ## Maps
 
-Each map is a module in `maps/` (`donegal.js`, `capetown.js`) holding the baked loop, marks, water band, buildings,
-side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown` or the
-title screen's map picker (C toggles; the choice is kept in localStorage and switching reloads the page). Everything that
+Each map is a module in `maps/` (`donegal.js`, `capetown.js`, `mamore.js`) holding the baked loop, marks, water band, buildings,
+side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown|mamore` or the
+title screen's map picker (C goes round them; the choice is kept in localStorage and switching reloads the page). Everything that
 differs per map in the game itself (names, villages, signs, AI drivers, animals, lines, colours) is in `THEMES` in
 `index.html`. Online races only pair players on the same map (`NET_V` gets the map name).
 
@@ -53,10 +53,19 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   (`maps/capetown-cars.js`, preview in `tools/cars-preview.html`). Sheep are seagulls, cows are penguins, hay bales are
   dustbins; Lion's Head, Signal Hill and Table Mountain stand on the skyline. The sea is the "river" band, fitted to the
   OSM coastline along the loop's axis. Modern shop and building names from OSM are left out.
+- **Mamore Gap** (`?map=mamore`, "Dezzie's Mamore Gap Mayhem"): the **experimental** map, a 3.5 km loop in Inishowen. The shore
+  road (L1581) and the climb towards the Gap (L1531) are real; the hairpin descent back to the lough is made up, as no real road
+  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `THEME.exp`, so
+  the other maps play exactly as before: two-way traffic (`makeTraffic`, `updateTraffic`), near misses (`nearMiss`), slipstream and
+  slingshot (`updateTow`), and a combo that makes each of those, and each sheep or pedestrian, fill more of the boost until a crash
+  wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Cutting a hairpin across the hillside counts; skipping
+  more than a fifth of the lap (`CUT_MAX`) puts you back on the road. No online races and no quid on this map while the rules change;
+  split screen works.
 - Baking a map (data under `~/claude/dezzie-racer-data/<map>/`, not in the repo):
   `python3 tools/bake_osm.py <data dir> maps/<map>.js <map>` then
   `python3 tools/bake_dem.py <dem.tif> maps/<map>.js <bake dir> <map>`. Waypoints, origin and village spots for each map are
-  at the top of `bake_osm.py`.
+  at the top of `bake_osm.py`. (Mamore Gap: run `python3 tools/route_mamore.py <data dir>` first, it writes the route.) A full bake
+  takes well under a minute on the laptop once the data is downloaded.
 
 ## Accounts, quid and the garage
 

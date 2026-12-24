@@ -187,7 +187,7 @@
     <button id="twoBtn" class="notouch">2 PLAYERS (2)</button>
     <button id="netBtn">ONLINE (O)</button>
     <div class="acctline"><span id="acctLine">Racing as a guest</span> <button id="acctBtn" class="small">GARAGE &amp; ACCOUNT (G)</button></div>
-    <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button></div>
+    <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button> <button id="mapMG" class="small">MAMORE GAP · EXPERIMENTAL</button></div>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)<br>
       Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA</div>
   </div>
@@ -341,12 +341,14 @@ function hash(a, b) {
 const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 
 // ---------------------------------------------------------------- track
-// The map: Donegal (default) or Cape Town in 1975 (?map=capetown, or picked on the title screen and remembered).
+// The map: Donegal (default), Cape Town in 1975 or Mamore Gap (?map=capetown|mamore, or picked on the title screen and remembered).
+// (a join link with no map in it is a Donegal race, whatever was picked here last)
 // Each map's baked data (OSM roads, buildings, land use, water, DEM heights) is a module of its own in maps/.
-const MAP_ID = (() => { const m = location.search.match(/[?&]map=(\w+)/); const v = m ? m[1] : localStorage.getItem('dezzie.map'); return v === 'capetown' ? 'capetown' : 'donegal'; })();
-const MD = await import(MAP_ID === 'capetown' ? './maps/capetown.js' : './maps/donegal.js');
+const MAP_IDS = ['donegal', 'capetown', 'mamore'];
+const MAP_ID = (() => { const m = location.search.match(/[?&]map=(\w+)/); const v = m ? m[1] : /[?&]join=/.test(location.search) ? 'donegal' : localStorage.getItem('dezzie.map'); return MAP_IDS.includes(v) ? v : 'donegal'; })();
+const MD = await import(`./maps/${MAP_ID}.js`);
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
-const DGCARS = MAP_ID === 'donegal' ? await import('./maps/donegal-cars.js') : null;     // Bridie's Micra
+const DGCARS = MAP_ID !== 'capetown' ? await import('./maps/donegal-cars.js') : null;     // Bridie's Micra
 const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM } = MD;
 // What differs between the maps besides their data: names, people, signs, animals, scenery and the cars.
 // (Everything here is made up, like everyone in the game; the places and roads are real.)
@@ -405,6 +407,25 @@ const THEMES = {
     urban: true, sea: true,
   },
 };
+// Mamore Gap: the experimental map. `exp` switches on the new mechanics (traffic, near misses, slipstream, combos), here only.
+THEMES.mamore = Object.assign({}, THEMES.donegal, {
+  id: 'mamore', title: 'Dezzie\'s Mamore Gap Mayhem', h1: 'DEZZIE\'S MAMORE GAP MAYHEM', h2: 'INISHOWEN · EXPERIMENTAL: TRAFFIC, NEAR MISSES, SLIPSTREAMS',
+  blurb: 'Two laps up towards the Gap of Mamore and back down to Lough Swilly by a road the council never built. The road isn\'t closed. '
+    + 'Brush past traffic, tuck in behind the others and launch sheep to fill the Pension Boost. Do it without a crash and the combo climbs. Crash and it\'s gone.',
+  exp: true, mountain: true, vex: 1, shelf: 30, blend: 190, sheepRoad: 0.5,
+  villages: [
+    { name: 'THE GAP', ga: 'BEARNAS MHÁM MÓR', at: 'THEGAP_M', r: 120, tag: 'Mind yer clutch' },
+    { name: 'LENAN', ga: 'LÍONÁN', at: 'LENAN_M', r: 330, tag: 'Mind the sheep' },
+  ],
+  signs: [['junction', -0.09, 1, ['MAMORE GAP', '↑'], 'green'], ['junction', 0.02, 1, ['STEEP HILL', 'LOW GEAR', 'LOW EXPECTATIONS'], 'warn'],
+    ['turnoff', -0.1, -1, ['BEWARE', 'SHEEP', 'ON THE ROAD'], 'warn'], ['turnoff', -0.02, -1, ['ROAD NOT', 'ON ANY MAP', '→'], 'warn'],
+    ['shore', 0.03, -1, ['LOUGH SWILLY', 'LENAN ←'], 'green'], ['shore', 0.1, 1, ['80'], 'speed'], ['shore', 0.105, 1, ['(ah go on)'], 'small']],
+  pedKinds: ['farmer', 'priest', 'woman', 'man', 'lad', 'granny'],
+  water: 'LOUGH SWILLY', fished: 'Fished out o\' the Swilly!', banner: 'START / FINISH  ·  MAMORE GAP MAYHEM',
+  stat: { sheep: 'Sheep launched', cows: 'Cows argued with', swims: 'Swims in the Swilly' },
+  win: ['DEZZIE WINS! Pints in Lenan are on him.', 'SECOND! Not bad for a man of 84.', 'THIRD. Must\'ve been the school bus.', 'LAST. Beaten by a tractor. Up a mountain.'],
+  champ: 'KING O\' THE GAP!',
+});
 const THEME = THEMES[MAP_ID];
 const S = 7.5, ROAD_HALF = 85, STEP = 24, LAPS = 2;
 const KMH = 0.19; // speedo: game units/s to km/h on the dial (the Polo tops out at about 120, 170 on the Pension Boost)
@@ -506,7 +527,7 @@ function roadDist(x, y) {
 // ---------------------------------------------------------------- terrain: real heights (Copernicus GLO-30 DEM, baked by tools/bake_dem.py)
 // Heights are game units above the Foyle's water level (so the river stays at y = 0), drawn VEX times their real size:
 // the cars are drawn about 2.2x real size and go about 3x real speed, so true-scale slopes would hardly show.
-const VEX = 2, HS = S * VEX;
+const VEX = THEME.vex || 2, HS = S * VEX;
 const DEMG = DEM_GRID, DEMA = (() => {
   const b = atob(DEMG.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
   const dv = new DataView(u.buffer), a = new Float32Array(u.length / 2);
@@ -550,7 +571,7 @@ function roadNear(x, y) {
   _rnr.d = Math.sqrt(bd); return _rnr;
 }
 // the ground as designed: the road laterally level out to SHELF from its centreline, easing into the terrain by SHELF + BLEND
-const SHELF = ROAD_HALF + 45, BLEND = 420;
+const SHELF = ROAD_HALF + (THEME.shelf || 45), BLEND = THEME.blend || 420;   // (tighter on the mountain, where one leg of a hairpin is just below the next)
 function groundA(x, y) {
   const t = demH(x, y), r = roadNear(x, y);
   if (!r || r.d >= SHELF + BLEND) return t;
@@ -755,7 +776,7 @@ function inBuilding(x, y, pad) {
   }
   return false;
 }
-for (let t = 0; t < 3200 && trees.length < 700; t++) {
+for (let t = 0; t < (THEME.mountain ? 160 : 3200) && trees.length < 700; t++) {
   const i = Math.floor(srnd() * N), p = T[i], side = srnd() < .5 ? -1 : 1;
   const off = ROAD_HALF + 90 + srnd() * srnd() * 1100, r = 22 + srnd() * 22;
   const x = p.x + p.nx * side * off, y = p.y + p.ny * side * off;
@@ -800,7 +821,7 @@ const markI = (m, d) => Math.floor(N * (MARKS[m] + d));
 for (const [m, d, side, lines, style] of THEME.signs) addSign(markI(m, d), side, lines, style);
 
 // field colours (patchwork)
-const FIELD = THEME.urban ? ['#6f9a4a', '#7aa352', '#88a45a', '#6a8f45', '#93a86a', '#7f9a55', '#8aa060'] : ['#5f9e3f', '#6aab45', '#57913a', '#74b04d', '#4f8a35', '#83b85a', '#62a242'];
+const FIELD = THEME.urban ? ['#6f9a4a', '#7aa352', '#88a45a', '#6a8f45', '#93a86a', '#7f9a55', '#8aa060'] : THEME.mountain ? ['#6f7a3c', '#7d7b42', '#66753a', '#86784a', '#75803f', '#6d6a3e', '#7f8848'] : ['#5f9e3f', '#6aab45', '#57913a', '#74b04d', '#4f8a35', '#83b85a', '#62a242'];
 const CELL = TCELL;   // (the terrain mesh is built field by field)
 
 // ---------------------------------------------------------------- cars
@@ -811,6 +832,7 @@ function makeCar(o) {
     boosting: false, finished: false, finishTime: 0, steer: 0, mass: 1, sunk: 0, potCd: 0, stuckT: 0, arm: 0,
     len: 68, wid: 34, lane: 0, wrongT: 0 }, o);
 }
+let traffic = [];   // other people's cars, just going about their day (only on maps with THEME.exp)
 let cars, player, peds, sheep, cows, bales, potholes, particles, texts, skids;
 let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0, now = 0;
 // two players: split screen, Dezzie (P1, top) and Nuala the Post (P2, bottom). humans = the cars people drive.
@@ -902,9 +924,11 @@ function newRace0() {
     player.maxSpeed *= fx.top_speed; player.accel *= fx.accel; }
   humans.forEach((c, k) => Object.assign(c, { pi: k, who: WHO[c.type], stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
     banner: null, bubble: null, quip: null, hintT: 0, lastLap: 1, lastVillage: -2, shake: 0 }));
+  traffic = THEME.exp ? makeTraffic() : [];
   peds = [];
   VILLAGES.forEach((v, vi) => {
     const idxs = []; for (let i = 0; i < N; i++) if (T[i].vil === vi) idxs.push(i);
+    if (!idxs.length) return;   // (Mamore Gap: no village on the road itself)
     for (let k = 0; k < 16; k++) peds.push(makePed(vi, pick(idxs), Math.random() < .5 ? -1 : 1, false));
   });
   for (let k = 0; k < 12; k++) { let i, g = 0; do { i = Math.floor(Math.random() * N); } while (T[i].vil >= 0 && ++g < 400); peds.push(makePed(-1, i, Math.random() < .5 ? -1 : 1, true)); }
@@ -922,12 +946,13 @@ function newRace0() {
     cows.push({ i, lat: -ROAD_HALF - 50, dirn: 1, wait: rand(0, 4), x: 0, y: 0, mooT: 0, r: THEME.sea ? 16 : 28 });
   }
   bales = [];
-  for (let k = 0; k < 26; k++) {
-    const i = Math.floor(N * (0.05 + k * 0.036)) % N, q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70);
+  const nb = THEME.exp ? 12 : 26;   // (a shorter lap, with traffic to mind as well)
+  for (let k = 0; k < nb; k++) {
+    const i = Math.floor(N * (0.05 + k * 0.036 * 26 / nb)) % N, q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70);
     bales.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, alive: true, a: q.a });
   }
   potholes = [];
-  for (let k = 0; k < 22; k++) {
+  for (let k = 0; k < (THEME.exp ? 11 : 22); k++) {
     let i; do { i = Math.floor(Math.random() * N); } while (i < 40 || i > N - 20);
     const q = T[i], lat = rand(-65, 65);
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
@@ -1261,7 +1286,7 @@ function padStep(P, g) {
   // left / right flicks on the menus
   const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
   if (state === 'title') {
-    if (flick && !TOUCH) setTitleSel(clamp(titleSel + flick, 0, 2));
+    if (flick && !TOUCH) setTitleSel(clamp(titleSel + flick, 0, THEME.exp ? 1 : 2));
     if (hit('gas') || hit('pause')) onPress('enter');
     if (hit('reset')) startPadSetup(P);
   } else if (state === 'lobby') {
@@ -1402,7 +1427,8 @@ function setMap(id) {
 }
 document.getElementById('mapDL').onclick = () => setMap('donegal');
 document.getElementById('mapCT').onclick = () => setMap('capetown');
-document.getElementById(MAP_ID === 'capetown' ? 'mapCT' : 'mapDL').classList.add('on');
+document.getElementById('mapMG').onclick = () => setMap('mamore');
+document.getElementById({ donegal: 'mapDL', capetown: 'mapCT', mamore: 'mapMG' }[MAP_ID]).classList.add('on');
 // ---------------------------------------------------------------- accounts: quid for races and challenges, upgrades in the garage
 // (the server keeps the accounts and does all the sums: accounts/server.py; the game only reports finished races)
 const gid = id => document.getElementById(id);
@@ -1481,6 +1507,7 @@ function renderAcct() {
 // at the finish: tell the server (it pays out), and show what was earned
 function reportResult(st) {
   const box = gid('finQuid'), me = player;
+  if (THEME.exp) { box.textContent = 'No quid on the experimental map (yet).'; return; }
   if (!ACC.loggedIn()) { box.innerHTML = 'Log in in the garage (<b>G</b> on the title screen) to earn quid for races like that.'; return; }
   if (!me.finished) { box.textContent = 'No quid for not finishing!'; return; }
   box.textContent = 'Counting the quid...';
@@ -1493,6 +1520,11 @@ function reportResult(st) {
       box.innerHTML = (lines.length ? lines.join(' · ') : 'Nothing earned that time.') + `<br>You have <b>${quid(r.coins)}</b>. Spend it in the garage (G on the title screen).`;
     } else box.textContent = r.queued ? 'Couldn\'t reach the garage: this race is saved and gets paid when it can.' : 'The garage didn\'t take that race: ' + r.error;
   });
+}
+if (THEME.exp) {   // the experimental map: its own title, no online races and no quid while the rules are still changing
+  const $ = q => document.querySelector(q);
+  document.title = THEME.title; $('#title h1').textContent = THEME.h1; $('#title h2').textContent = THEME.h2;
+  $('#title .blurb').textContent = THEME.blurb; $('#netBtn').style.display = 'none';
 }
 if (MAP_ID === 'capetown') {   // the title, lobby and online screens for Cape Town, 1975
   const $ = q => document.querySelector(q);
@@ -1577,9 +1609,9 @@ function onPress(k) {
     if (k === '1') { startRace(false); return; }
     if (k === '2' && !TOUCH) { openLobby(); return; }
     if (k === 'o') { openOnline(); return; }
-    if (k === 'c') { setMap(MAP_ID === 'capetown' ? 'donegal' : 'capetown'); return; }
+    if (k === 'c') { setMap(MAP_IDS[(MAP_IDS.indexOf(MAP_ID) + 1) % MAP_IDS.length]); return; }
     if (k === 'g') { openAcct(); return; }
-    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(clamp(titleSel + (k === 'arrowright' ? 1 : -1), 0, 2));
+    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(clamp(titleSel + (k === 'arrowright' ? 1 : -1), 0, THEME.exp ? 1 : 2));
   } else if (state === 'acct') {
     if (k === 'escape') { closeAcct(); return; }
   } else if (state === 'online') {
@@ -1630,6 +1662,7 @@ const el$ = id => document.getElementById(id);
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 function netStatus(msg, bad) { const e = el$('netStatus'); e.textContent = msg; e.classList.toggle('bad', !!bad); }
 function openOnline(code) {
+  if (THEME.exp) { toast('No online races on the experimental map'); return; }
   state = 'online';
   for (const id of ['title', 'finish', 'lobby']) el$(id).classList.add('hidden');
   el$('online').classList.remove('hidden');
@@ -1918,7 +1951,8 @@ const HILL_G = 260, HILL_TOP = 1.4;
 function aiInput(c) {
   const look = 5 + Math.floor(Math.abs(c.speed) / 80);
   const tp = T[(c.idx + look) % N];
-  c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 - c.lane) * 0.01;
+  const jam = THEME.exp ? aiTraffic(c) : Infinity;   // (steers c.lane round the traffic; the speed to hold if it's boxed in)
+  if (!THEME.exp) c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 - c.lane) * 0.01;
   let desired = Math.atan2(tp.y + tp.ny * c.lane - c.y, tp.x + tp.nx * c.lane - c.x);
   if (c.wobble > 0) desired += Math.sin(now * 0.02) * 0.6;
   const diff = wrapA(desired - c.angle);
@@ -1928,7 +1962,7 @@ function aiInput(c) {
   const rubber = clamp(1 + gap / N * 0.9, 0.88, 1.1);
   // corner speed: the fastest it can go round the tightest bend ahead with a bit of lock in hand (yaw rate = speed x curvature)
   const corner = Math.max(c.maxSpeed * 0.35, AI_CORNER * c.turn / Math.max(mc, 1e-6));
-  const target = Math.min(c.maxSpeed * c.skill * rubber, corner);
+  const target = Math.min(c.maxSpeed * c.skill * rubber, corner, jam);
   return { up: c.speed < target, down: c.speed > target + 45, steer: clamp(diff * 2.6, -1, 1), hand: false, boost: false };
 }
 
@@ -1940,7 +1974,7 @@ function updateCar(c, inp, dt) {
   const onRoad = c.rd < ROAD_HALF + 8 || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y));
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 10;
-  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + 0.035 * dt);
+  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (THEME.exp && c.player ? 0.012 : 0.035) * dt);   // (experimental map: boost is mostly earned)
   if (c.turbo > 0) c.turbo -= dt;
   if (c.player) {
     const sliding = inp.hand && Math.abs(c.speed) > 190 && Math.abs(inp.steer) > 0.3;
@@ -1959,7 +1993,7 @@ function updateCar(c, inp, dt) {
   // so it pulls a bit slower uphill and runs on a bit downhill (the AI too)
   const ca0 = Math.cos(c.angle), sa0 = Math.sin(c.angle), wb = c.len * 0.32;
   c.slope = (groundH(c.x + ca0 * wb, c.y + sa0 * wb) - groundH(c.x - ca0 * wb, c.y - sa0 * wb)) / (2 * wb);
-  const maxSp = c.maxSpeed * (onRoad ? 1 : 0.5) * (c.boosting ? 1 + 0.45 * (c.fx ? c.fx.boost_power : 1) : 1) * (c.turbo > 0 ? 1.2 : 1) * clamp(1 - c.slope * HILL_TOP, 0.88, 1.1);
+  const maxSp = c.maxSpeed * (onRoad ? 1 : 0.5) * (c.boosting ? 1 + 0.45 * (c.fx ? c.fx.boost_power : 1) : 1) * (c.turbo > 0 ? 1.2 : 1) * (1 + 0.08 * (c.tow || 0)) * clamp(1 - c.slope * HILL_TOP, 0.88, 1.1);
   if (c.turbo > 0 && inp.up) c.speed += 350 * dt;
   // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
   const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
@@ -2080,6 +2114,7 @@ function collideBox(c, b, msg) {
 function bounce(c, nx, ny, msg) {
   const vn = c.vx * nx + c.vy * ny;
   if (vn < 0) {
+    if (THEME.exp && c.player && -vn > 125) comboBreak(c);
     c.vx -= 1.5 * vn * nx; c.vy -= 1.5 * vn * ny;
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
     if (-vn > 125) {
@@ -2162,7 +2197,7 @@ function launchPed(p, c, sp) {
   if (c.remote) { c.stats.skittled++; addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!']), '#ff5050', 30); }
   else if (c.player) {
     const stats = c.stats;
-    stats.skittled++; c.shake = 8; buzz(20, c); c.boost = Math.min(1, c.boost + 0.2);
+    stats.skittled++; c.shake = 8; buzz(20, c); if (THEME.exp) risk(c, null, 0.12); else c.boost = Math.min(1, c.boost + 0.2);
     tone(300, 0.35, 'square', 0.1, 1200); noise(0.15, 0.3, 1200);
     addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!', 'STRIKE!', 'POW!', 'Hup ye go!', 'WHEEE!']), '#ff5050', 36);
     if (stats.skittled % 5 === 0) addText(p.x, p.y - 80, stats.skittled + ' SKITTLED! ' + THEME.boost + ' REFILL', '#ffd400', 26, 2);
@@ -2178,7 +2213,7 @@ function updateSheep(dt) {
         const dx = s.tx - s.x, dy = s.ty - s.y, d = Math.hypot(dx, dy);
         if (d < 5) {
           s.wait = rand(1, 5);
-          if (Math.random() < 0.22) { const [i] = nearestIdx(s.hx, s.hy); s.tx = T[i].x + rand(-60, 60); s.ty = T[i].y + rand(-60, 60); }
+          if (Math.random() < (THEME.sheepRoad || 0.22)) { const [i] = nearestIdx(s.hx, s.hy); s.tx = T[i].x + rand(-60, 60); s.ty = T[i].y + rand(-60, 60); }
           else { s.tx = s.hx + rand(-130, 130); s.ty = s.hy + rand(-130, 130); }
         } else { s.x += dx / d * 30 * dt; s.y += dy / d * 30 * dt; s.t += dt; s.dir = dx >= 0 ? 1 : -1; }
       }
@@ -2189,7 +2224,7 @@ function updateSheep(dt) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9);
-          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) tone(500, 0.4, 'sawtooth', 0.08, 380); }
+          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) tone(500, 0.4, 'sawtooth', 0.08, 380); if (THEME.exp) risk(c, null, 0.07); }
         }
         break;
       }
@@ -2208,10 +2243,126 @@ function updateCows(dt) {
   }
 }
 
+// ---------------------------------------------------------------- the experimental mechanics (THEME.exp: Mamore Gap only)
+// Traffic keeps left: it's stepped along the lap, not driven, so it can't get lost. dir 1 = the way the race goes, -1 = coming at you.
+const TRAF = { hatch: { len: 62, wid: 32, v: [200, 300] }, bus: { len: 124, wid: 38, v: [170, 210] }, silage: { len: 132, wid: 38, v: [140, 180] } };
+const LANE = 42;
+const TRAF_HIT = ['ME WING MIRROR!', 'That\'s comin\' off yer pension!', 'Swap insurance!', 'It\'s only a scratch!', 'He came out o\' nowhere!'];
+function makeTraffic() {
+  const out = [], add = (dir, type, s) => {
+    const k = TRAF[type], t = makeCar({ name: type, type, len: k.len, wid: k.wid, maxSpeed: 300, traffic: true, dir, s, v0: rand(k.v[0], k.v[1]), stopT: 0, hitCd: 0, near: {},
+      paint: pick(['#b8bcc0', '#8a1f24', '#2b4a7a', '#e8e6de', '#2f5a3a', '#30343a', '#c07a2a']) });
+    t.speed = t.v0; out.push(t); placeTraffic(t);
+  };
+  const on = ['hatch', 'hatch', 'bus', 'hatch', 'silage', 'hatch', 'hatch', 'hatch'], same = ['hatch', 'silage', 'hatch', 'bus', 'hatch'];
+  on.forEach((ty, k) => add(-1, ty, N * (0.1 + 0.88 * (k + rand(0, 0.6)) / on.length)));
+  same.forEach((ty, k) => add(1, ty, N * (0.08 + 0.85 * (k + rand(0, 0.6)) / same.length)));   // (none near the start line)
+  return out;
+}
+function placeTraffic(t) {
+  const i = Math.floor(t.s) % N, f = t.s - Math.floor(t.s), p = T[i], q = T[(i + 1) % N], a = p.a + wrapA(q.a - p.a) * f, lat = -t.dir * LANE;
+  t.x = lerp(p.x, q.x, f) - Math.sin(a) * lat; t.y = lerp(p.y, q.y, f) + Math.cos(a) * lat;
+  t.angle = t.dir > 0 ? a : wrapA(a + Math.PI); t.idx = i; t.lat = lat;
+  t.vx = Math.cos(t.angle) * t.speed; t.vy = Math.sin(t.angle) * t.speed;
+}
+const alongLap = (from, to) => ((to - from) % N + N * 1.5) % N - N / 2;   // points from one place on the lap to another, the short way
+function updateTraffic(dt) {
+  for (const t of traffic) {
+    if (t.stopT > 0) t.stopT -= dt; if (t.hitCd > 0) t.hitCd -= dt;
+    // slower round the bends; behind whatever's in front; stopped for cows (and for a while after a crash)
+    let mc = 0; for (let k = 0; k < 12; k += 2) mc = Math.max(mc, T[(t.idx + t.dir * k + N) % N].curv);
+    let want = t.stopT > 0 ? 0 : Math.min(t.v0, Math.max(110, 1.0 / Math.max(mc, 1e-6)));
+    for (const o of traffic) if (o !== t && o.dir === t.dir) { const g = alongLap(t.s, o.s) * t.dir * STEP - (t.len + o.len) / 2; if (g > -40 && g < 130) want = Math.min(want, g < 30 ? 0 : o.speed); }
+    for (const w of cows) { const g = alongLap(t.s, w.i) * t.dir * STEP; if (g > 0 && g < 190 && Math.abs(w.lat - t.lat) < 55) want = 0; }
+    t.speed += clamp(want - t.speed, -420 * dt, 130 * dt);
+    t.s = (t.s + t.dir * t.speed * dt / STEP + N) % N;
+    placeTraffic(t);
+    for (const c of cars) {
+      if (c.sunk > 0 || Math.abs(c.x - t.x) > 200 || Math.abs(c.y - t.y) > 200) { if (c.player) t.near[c.pi] = null; continue; }
+      const x0 = c.x, y0 = c.y;
+      collideBox(c, { x: t.x, y: t.y, w: t.len, h: t.wid, a: t.angle }, pick(TRAF_HIT));
+      const hit = Math.abs(c.x - x0) + Math.abs(c.y - y0) > 0.01;
+      if (hit && t.hitCd <= 0) { t.stopT = 1.2; t.hitCd = 2.5; tone(330, 0.5, 'square', 0.08, 300); }
+      if (c.player) nearMiss(c, t, hit);
+    }
+  }
+}
+// a near miss: the whole pass (while the two overlap lengthways) without touching, closer than NEAR, and quick
+const NEAR = 30, SHAVE = 13;
+function nearMiss(c, t, hit) {
+  const dx = c.x - t.x, dy = c.y - t.y, ca = Math.cos(t.angle), sa = Math.sin(t.angle), lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+  let n = t.near[c.pi];
+  if (Math.abs(lx) < (t.len + c.len) / 2) {
+    if (!n) n = t.near[c.pi] = { gap: Infinity, rel: 0, hit: false };
+    n.gap = Math.min(n.gap, Math.abs(ly) - (t.wid + c.wid) / 2); n.rel = Math.max(n.rel, Math.hypot(c.vx - t.vx, c.vy - t.vy)); n.hit = n.hit || hit;
+  } else if (n) {
+    t.near[c.pi] = null;
+    if (n.hit || n.gap > NEAR || n.rel < 200 || c.speed < 200) return;
+    const shave = n.gap < SHAVE; c.stats.near = (c.stats.near || 0) + 1;
+    risk(c, shave ? 'SHAVED IT!' : t.dir < 0 ? 'NEAR MISS!' : 'SQUEEZED BY!', shave ? 0.26 : 0.16, shave ? '#ff5ad0' : '#ffd400');
+    tone(t.type === 'hatch' ? 440 : 262, 0.45, 'square', 0.07, t.type === 'hatch' ? 370 : 220);   // (an angry horn, going away)
+  }
+}
+// something daft that came off: boost, and one more on the combo (each one is worth a bit more than the last). A crash wipes it.
+const COMBO_T = 6;
+function risk(c, txt, boost, colour = '#ffd400') {
+  c.combo = (c.comboT > 0 ? c.combo : 0) + 1; c.comboT = COMBO_T;
+  c.boost = Math.min(1, c.boost + boost * (1 + 0.2 * Math.min(5, c.combo - 1)));
+  c.stats.bestCombo = Math.max(c.stats.bestCombo || 0, c.combo);
+  if (txt) addText(c.x, c.y - 40, txt, colour, 36);
+  if (!c.remote) tone(440 * Math.pow(2, Math.min(12, c.combo - 1) / 12), 0.16, 'triangle', 0.12);
+}
+function comboBreak(c) {
+  if (c.comboT > 0 && c.combo > 1) addText(c.x, c.y - 90, 'COMBO GONE!', '#ff5050', 30, 1.8);
+  c.combo = 0; c.comboT = 0; c.towT = 0; c.tow = 0;
+}
+// slipstream: tucked in close behind something quick, the tow builds (a higher top speed, and boost); pull out for a slingshot
+function updateTow(c, dt) {
+  if (c.comboT > 0) { c.comboT -= dt; if (c.comboT <= 0) c.combo = 0; }
+  let lead = null, side = 0; const ca = Math.cos(c.angle), sa = Math.sin(c.angle);
+  if (c.speed > 230 && c.sunk <= 0) for (const l of [cars, traffic]) for (const o of l) {
+    if (o === c || o.sunk > 0 || o.speed < 190 || Math.abs(wrapA(o.angle - c.angle)) > 0.4) continue;
+    const dx = o.x - c.x, dy = o.y - c.y, lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+    if (lx < 40 || lx > 360) continue;
+    if (Math.abs(ly) < 30) { lead = o; break; } else if (Math.abs(ly) < 75) side = 1;
+  }
+  if (lead) c.towT = Math.min(1.2, (c.towT || 0) + dt);
+  else {
+    if ((c.towT || 0) >= 0.9 && side) { c.turbo = Math.max(c.turbo || 0, 0.8); c.stats.slings = (c.stats.slings || 0) + 1; risk(c, 'SLINGSHOT!', 0.12, '#5ad8ff'); c.towT = 0; }
+    c.towT = Math.max(0, (c.towT || 0) - 1.5 * dt);
+  }
+  c.tow = c.towT / 1.2;
+  if (lead) {
+    c.boost = Math.min(1, c.boost + 0.11 * c.tow * dt);
+    if (Math.random() < c.tow * 0.7) for (const k of [-1, 1]) puff(c.x + ca * 45 - sa * 20 * k, c.y + sa * 45 + ca * 20 * k, 1, 'rgba(255,255,255,.55)', 10, 3, 0.25, 0, 'puff', 18);
+  }
+}
+// the AI: pick the clearest line through whatever's ahead (returns a speed to hold if there's no way past)
+function aiTraffic(c) {
+  let best = 0, bc = Infinity, jam = Infinity;
+  for (const lane of [-60, -30, 0, 30, 60]) {
+    let cost = Math.abs(lane - c.lane) * 0.006 + Math.abs(lane + 28 + Math.sin(now * 0.0005 + c.maxSpeed) * 18) * 0.004, j = Infinity;
+    for (const t of traffic) {
+      const g = alongLap(c.idx, t.s) * STEP, far = t.dir < 0 ? 750 : 420; if (g < -60 || g > far) continue;
+      const over = (t.wid + c.wid) / 2 + 9 - Math.abs(lane - t.lat); if (over <= 0) continue;
+      cost += 1 + 2 * (1 - Math.max(0, g) / far); if (g < 200) j = Math.min(j, t.dir > 0 ? t.speed : 160);
+    }
+    if (cost < bc) { bc = cost; best = lane; jam = j; }
+  }
+  c.lane += clamp(best - c.lane, -2.2, 2.2);
+  return jam;
+}
+
+// the mountain: cutting a hairpin's corner down the hillside is fair game (slow going off the road, but shorter), skipping most of the lap isn't
+const CUT_MAX = 0.2;
 function updateProgress(c, dt) {
-  const [i, d] = nearestIdx(c.x, c.y, c.idx); c.rd = d;
+  const wide = THEME.exp && c.player, [i, d] = nearestIdx(c.x, c.y, wide ? null : c.idx); c.rd = d;
   let delta = i - c.idx; if (delta > N / 2) delta -= N; if (delta < -N / 2) delta += N;
-  if (Math.abs(delta) <= 40) c.prog += delta;
+  if (wide && Math.abs(delta) > N * CUT_MAX) {   // back to where they left the road
+    const p = T[c.idx]; c.x = p.x; c.y = p.y; resetToRoad(c, 'That\'s not a shortcut, that\'s a cliff!'); comboBreak(c); return;
+  }
+  if (wide && delta > 40) risk(c, 'HAIRPIN? WHAT HAIRPIN?', 0.05, '#9aff7a');
+  if (Math.abs(delta) <= 40 || wide) c.prog += delta;
   c.idx = i;
   const tang = T[i], along = c.vx * Math.cos(tang.a) + c.vy * Math.sin(tang.a);
   c.wrongT = along < -75 ? c.wrongT + dt : 0;
@@ -2280,6 +2431,7 @@ function update(dt) {
       updateProgress(c, dt);
     }
     carCollisions();
+    if (THEME.exp) { updateTraffic(dt); for (const h of humans) updateTow(h, dt); }
     if (finishDelay > 0) { finishDelay -= dt; if (finishDelay <= 0) showFinish(); }
     if (lateT > 0 && state === 'race') { lateT -= dt; if (lateT <= 0 && finishDelay <= 0) showFinish(); }
     for (const h of humans) {
@@ -2330,6 +2482,7 @@ function showFinish() {
   let html = '<table>' + st.map((c, i) => `<tr class="${c.player ? 'me' : ''}"><td>${ORD[i]}</td><td>${c.player ? 'Dezzie Rodgers' : c.name}</td><td>${fmt(c)}</td></tr>`).join('') + '</table><br>';
   html += `Pedestrians skittled: <b>${stats.skittled}</b> &nbsp;·&nbsp; ${THEME.stat.sheep}: <b>${stats.sheep}</b> &nbsp;·&nbsp; Potholes found: <b>${stats.potholes}</b><br>`;
   html += `"Some yock there boys" said: <b>${stats.yocks}</b> times &nbsp;·&nbsp; ${THEME.stat.cows}: <b>${stats.cows}</b> &nbsp;·&nbsp; ${THEME.stat.swims}: <b>${stats.swims}</b>`;
+  if (THEME.exp) html += `<br>Near misses: <b>${stats.near || 0}</b> &nbsp;·&nbsp; Slingshots: <b>${stats.slings || 0}</b> &nbsp;·&nbsp; Best combo: <b>x${stats.bestCombo || 0}</b>`;
   document.getElementById('finResults').innerHTML = html;
   document.getElementById('finish').classList.remove('hidden');
   reportResult(st);
@@ -2415,11 +2568,22 @@ function drawHUD(c = player) {
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * c.boost, 24, 5); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif';
   ctx.fillText(THEME.boost + (padUsed ? ` [${padName('boost').split(' ')[0]}]` : !TWO ? ' [SHIFT]' : c.pi ? ' [R-SHIFT]' : ' [L-SHIFT]'), bx + 12, by + 23);
+  if (THEME.exp) drawCombo(c, bx, by - 12, 190);
   if (!TWO) {   // (2-player has one shared minimap and list in the middle of the screen)
     drawMinimap(170, 230);
     drawStandings(st, W - 18, 14 + 230 + 22);
   }
   drawHints(c, padUsed);
+}
+// the combo and its clock, or the slipstream building (experimental map), sitting on (x, y)
+function drawCombo(c, x, y, w) {
+  const combo = c.comboT > 0 && c.combo > 0, tow = c.tow > 0.05;
+  if (!combo && !tow) return;
+  const h = 36, f = combo ? c.comboT / COMBO_T : c.tow;
+  ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(x, y - h, w, h, 8); ctx.fill();
+  ctx.fillStyle = combo ? '#ffd400' : '#5ad8ff'; ctx.font = `bold ${combo ? 22 : 16}px Impact, sans-serif`; ctx.fillText(combo ? `COMBO x${c.combo}` : 'SLIPSTREAM', x + 10, y - 12);
+  if (combo && tow) { ctx.fillStyle = '#5ad8ff'; ctx.font = 'bold 13px Impact, sans-serif'; ctx.textAlign = 'right'; ctx.fillText('TOW', x + w - 10, y - 14); ctx.textAlign = 'left'; }
+  ctx.fillRect(x + 8, y - 6, (w - 16) * clamp(f, 0, 1), 3);
 }
 function drawStandings(st, x, y) {
   ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui';
@@ -2435,6 +2599,7 @@ function drawTouchHUD(c, st, pos, lap) {
   ctx.fillText(`🚶 ${stats.skittled}  ${THEME.sheepEmoji} ${stats.sheep}  🕳 ${stats.potholes}`, 18, 74);
   ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(14, 82, 146, 5);
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; ctx.fillRect(14, 82, 146 * c.boost, 5);
+  if (THEME.exp) drawCombo(c, 14, 142, 146);
   drawMinimap(104, 140);
   drawHints(c, false);
 }
@@ -2457,6 +2622,7 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
   for (let i = 0; i <= N; i += 4) ctx.lineTo(...M(T[i % N].x, T[i % N].y)); ctx.closePath(); ctx.stroke();
   ctx.font = `bold ${mw < 150 ? 9 : 11}px system-ui`; ctx.fillStyle = '#ffd400'; ctx.textAlign = 'center';
   for (const v of VILLAGES) { const [a, b] = M(v.x, v.y); ctx.fillText(v.name, a, b + (v.y < MB.cy ? -14 : 26)); }
+  for (const t of traffic) { const [a, b] = M(t.x, t.y); ctx.fillStyle = t.dir < 0 ? '#ff8a8a' : '#c8ccd0'; ctx.fillRect(a - 2, b - 2, 4, 4); }   // (pinkish: coming towards you)
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
     ctx.fillStyle = CAR_DOT[c.type];
@@ -2786,7 +2952,7 @@ function skyMaterial(clouds) {
   const furrowTex = tileTex(fc); furrowTex.repeat.set(1, 1);
   const pmat = new THREE.MeshLambertMaterial({ vertexColors: true, map: furrowTex });
   const FX = (TNX - 1) / 8, FY = (TNY - 1) / 8, gx0 = Math.round(TX0 / CELL), gy0 = Math.round(TY0 / CELL);
-  const fieldCol = (gx, gy) => { const h = hash(gx, gy); return THEME.urban ? col(FIELD[Math.floor(h * FIELD.length)]) : h > 0.93 ? col('#c9b45e') : h > 0.89 ? col('#8a6a45') : col(FIELD[Math.floor(h * FIELD.length)]); };
+  const fieldCol = (gx, gy) => { const h = hash(gx, gy); return THEME.urban ? col(FIELD[Math.floor(h * FIELD.length)]) : THEME.mountain ? col(FIELD[Math.floor(h * FIELD.length)]) : h > 0.93 ? col('#c9b45e') : h > 0.89 ? col('#8a6a45') : col(FIELD[Math.floor(h * FIELD.length)]); };
   for (let cy = 0; cy < FY; cy += 4) for (let cx = 0; cx < FX; cx += 4) {
     const pos = [], nrm = [], cl = [], uv = [], idx = [], idxP = [];
     for (let fy = cy; fy < Math.min(FY, cy + 4); fy++) for (let fx = cx; fx < Math.min(FX, cx + 4); fx++) {
@@ -2795,7 +2961,7 @@ function skyMaterial(clouds) {
         const ni = fx * 8 + i, nj = fy * 8 + j, k = nj * TNX + ni, x = TX0 + ni * TG, z = TY0 + nj * TG, l = Math.hypot(TNRM[k * 2], 1, TNRM[k * 2 + 1]);
         pos.push(x, TH[k], z); nrm.push(TNRM[k * 2] / l, 1 / l, TNRM[k * 2 + 1] / l); cl.push(c.r, c.g, c.b); uv.push(x / 320, z / 320);
       }
-      const h = hash(gx0 + fx, gy0 + fy), ix = h > 0.89 && h <= 0.93 && !THEME.urban ? idxP : idx;   // (ploughed fields get the furrows)
+      const h = hash(gx0 + fx, gy0 + fy), ix = h > 0.89 && h <= 0.93 && !THEME.urban && !THEME.mountain ? idxP : idx;   // (ploughed fields get the furrows)
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {   // split along x = z, like groundH
         const a = base + j * 9 + i, b = a + 1, c2 = a + 10, d = a + 9;
         ix.push(a, c2, b, a, d, c2);
@@ -2816,7 +2982,7 @@ function skyMaterial(clouds) {
   const m = new Mesher(), hc = [col('#2d5a22'), col('#356829'), col('#2a5220')];
   const ok = (x, y) => roadDist(x, y) > ROAD_HALF + 70 && !inRiver(x, y, 400) && !inBuilding(x, y, 20) && sideClear(x, y) > 25 && ![1, 4, 5, 6, 7].includes(landAt(x, y));
   m.xf = v => [v[0], v[1] + groundH(v[0], v[2]) - 2, v[2]];   // every corner sits on the ground (a little into it)
-  if (!THEME.urban) for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {   // (no fields in Sea Point)
+  if (!THEME.urban && !THEME.mountain) for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {   // (no fields in Sea Point)
     for (const [ax, ay, bx, by] of [[gx * CELL, gy * CELL, (gx + 1) * CELL, gy * CELL], [gx * CELL, gy * CELL, gx * CELL, (gy + 1) * CELL]]) {
       const segs = 8;
       for (let s = 0; s < segs; s++) {
@@ -2861,6 +3027,7 @@ function skyMaterial(clouds) {
         m.box(L / 2, 6, 0, L + 3, 12, 9, c); m.box(L / 2, 13, 0, L + 3, 3, 10, c.clone().offsetHSL(0, 0, -0.06));
         m.xf = null; continue;
       }
+      if (THEME.mountain) continue;   // (bare hillside: walls and gates only)
       const hh = 16 + hash(i, side) * 7, c = hc[(i >> 1) % 3], w = 10;
       m.quad(P(-2, 0, -w), P(L + 2, 0, -w), P(L + 2, hh, -w * 0.7), P(-2, hh, -w * 0.7), c);
       m.quad(P(L + 2, 0, w), P(-2, 0, w), P(-2, hh, w * 0.7), P(L + 2, hh, w * 0.7), c);
@@ -3566,6 +3733,34 @@ function buildCar(c) {
     const glass = new THREE.Mesh(new THREE.BoxGeometry(26, 26, 26), glassM); glass.position.set(-14, 42, 0); B.add(glass);
     addWheel(-14, 20, 15, 11, false, '#151515', '#e0c020'); addWheel(-14, -20, 15, 11, false, '#151515', '#e0c020');
     addWheel(20, 13, 8, 6, true, '#151515', '#e0c020'); addWheel(20, -13, 8, 6, true, '#151515', '#e0c020');
+  } else if (c.type === 'hatch') {   // traffic: somebody's hatchback
+    const b = col(c.paint), dk = col('#1b1d20');
+    m.box(0, 13, 0, 60, 11, 31, b); m.box(-5, 29.5, 0, 32, 3, 27, b); m.box(0, 8, 0, 62, 3, 32, dk);
+    for (const [px, pz] of [[11, 13], [11, -13], [-20, 13], [-20, -13]]) m.box(px, 23, pz, 3, 11, 2, b);
+    for (const z of [11, -11]) { m.box(30.4, 14, z, 1.2, 4, 7, col('#fffbd0')); m.box(-30.4, 15, z, 1.2, 5, 6, col('#d01010')); }
+    head(m, -2, 22, 7, null);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(32, 10, 26), glassM); glass.position.set(-5, 23.5, 0); B.add(glass);
+    for (const [x, z] of [[19, 15], [19, -15], [-19, 15], [-19, -15]]) addWheel(x, z, 8, 6, x > 0, '#151515', '#9a9ea4');
+  } else if (c.type === 'bus') {   // the school bus
+    const y = col('#f2b400'), dk = col('#20242a');
+    m.box(0, 22, 0, 122, 24, 37, y); m.box(0, 56, 0, 122, 5, 37, y); m.box(0, 9, 0, 118, 4, 36, dk);
+    for (let k = 0; k < 6; k++) for (const z of [17.5, -17.5]) m.box(-60 + k * 23.6, 44, z, 3, 20, 2, y);
+    m.box(-60, 44, 0, 2, 20, 35, y); m.box(0, 26, 18.8, 122, 2, 0.6, dk); m.box(0, 26, -18.8, 122, 2, 0.6, dk);
+    for (const z of [13, -13]) { m.box(61.4, 17, z, 1.2, 5, 7, col('#fffbd0')); m.box(-61.4, 17, z, 1.2, 6, 5, col('#d01010')); }
+    head(m, 46, 40, 9, null); for (const [x, z] of [[24, 9], [8, -9], [-10, 9], [-24, -9], [-42, 9]]) head(m, x, 37, z, null);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(120, 19, 35), glassM); glass.position.set(0, 44, 0); B.add(glass);
+    for (const [x, z] of [[40, 17], [40, -17], [-36, 17], [-36, -17]]) addWheel(x, z, 10, 7, x > 0, '#151515', '#c8c8c8');
+  } else if (c.type === 'silage') {   // a green tractor and a heaped trailer
+    const gr = col('#1f7a34'), tr = col('#8a3a22'), sil = col('#6f7a34');
+    m.box(50, 22, 0, 28, 15, 15, gr); m.box(28, 20, 0, 20, 8, 28, gr); m.box(28, 54, 0, 26, 3, 27, gr);
+    for (const [px, pz] of [[39, 12], [39, -12], [17, 12], [17, -12]]) m.box(px, 38, pz, 2.5, 31, 2.5, col('#222'));
+    m.box(54, 37, -5, 3, 18, 3, col('#333')); head(m, 27, 34, 0, null);
+    m.box(6, 13, 0, 22, 3, 5, col('#333')); m.box(-30, 16, 0, 72, 4, 36, tr);
+    for (const z of [17, -17]) m.box(-30, 30, z, 72, 26, 2, tr); for (const x of [5, -65]) m.box(x, 30, 0, 2, 26, 36, tr);
+    m.box(-30, 40, 0, 68, 14, 32, sil); m.box(-32, 49, 0, 44, 8, 22, sil.clone().offsetHSL(0, 0, 0.05));
+    addWheel(26, 17, 15, 9, false, '#151515', '#e0c020'); addWheel(26, -17, 15, 9, false, '#151515', '#e0c020');
+    addWheel(56, 11, 8, 6, true, '#151515', '#e0c020'); addWheel(56, -11, 8, 6, true, '#151515', '#e0c020');
+    addWheel(-38, 17, 11, 7, false, '#151515', '#999'); addWheel(-38, -17, 11, 7, false, '#151515', '#999');
   } else if (c.type === 'subaru') {
     const b = col('#1d47c9'), gold = '#d4af37';
     m.box(0, 13, 0, 66, 13, 34, b); m.box(-4, 32, 0, 34, 3, 31, b);
@@ -3674,7 +3869,7 @@ skidMesh.renderOrder = -3; skidMesh.frustumCulled = false; scene.add(skidMesh);
 function resetScene() {
   if (R) for (const o of R.objs) { scene.remove(o); }
   R = { objs: [], cars: new Map(), peds: [], cows: [], bales: [] };
-  for (const c of cars) { const v = buildCar(c); R.cars.set(c, v); R.objs.push(v.G); }
+  for (const c of cars.concat(traffic)) { const v = buildCar(c); R.cars.set(c, v); R.objs.push(v.G); }
   for (const p of peds) {
     const tx = pedTextures(p), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx.stand, alphaTest: 0.4 }));
     s.center.set(0.5, 0.05); s.scale.set(32 * 1.05, 44 * 1.05, 1); scene.add(s); R.objs.push(s); R.peds.push({ s, tx });
@@ -3694,7 +3889,7 @@ function resetScene() {
 
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _V = new THREE.Vector3(), _S = new THREE.Vector3(), _E = new THREE.Euler(0, 0, 0, 'YXZ');
 function sync3D() {
-  for (const c of cars) {
+  for (const c of traffic.length ? cars.concat(traffic) : cars) {
     const v = R.cars.get(c);
     // on the ground: height from the four wheels, pitched and rolled to the slope (eased, so the body doesn't twitch)
     const ca = Math.cos(c.angle), sa = Math.sin(c.angle), wb = c.len * 0.32, tw = c.wid * 0.45;
@@ -3967,7 +4162,7 @@ newRace(); state = 'title';
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, get AC() { return AC; } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 </script>

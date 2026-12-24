@@ -74,16 +74,23 @@ if MAPN == 'capetown':
         (18.383284, -33.921033),  # round the bend at Rocklands and up Cassel Road to Regent Road
         (18.391758, -33.913382),  # Main Road
     ]
+# Mamore Gap, Inishowen (python3 tools/route_mamore.py DIR, then python3 tools/bake_osm.py DIR maps/mamore.js mamore): the loop
+# is part real, part made up (see route_mamore.py), the "river" is Lough Swilly (coast.json), bbox 55.222,-7.540,55.262,-7.475
+# (roads 55.20,-7.58,55.30,-7.42). It keeps tighter bends than the others, and more control points to hold them.
+if MAPN == 'mamore': WAYPOINTS = [(-7.5075, 55.2432)]      # the start line only: the L1581 by the lough, heading north-east
 D = sys.argv[1].rstrip('/') + '/'
 os.makedirs(D + 'bake', exist_ok=True)
-LAT0, LON0 = (54.94, -7.445) if MAPN == 'donegal' else (-33.914, 18.390)
+LAT0, LON0 = {'donegal': (54.94, -7.445), 'capetown': (-33.914, 18.390), 'mamore': (55.242, -7.508)}[MAPN]
 KX = 111320 * math.cos(math.radians(LAT0)); KY = 110574
 def xy(lat, lon): return ((lon - LON0) * KX, -(lat - LAT0) * KY)   # metres: x east, y south
-RMIN = 28.0       # minimum bend radius, metres
+RMIN = 17.0 if MAPN == 'mamore' else 28.0       # minimum bend radius, metres
 if MAPN == 'donegal':
     CARR = xy(54.9509259, -7.4294746); STJ = xy(54.9345187, -7.4582401)          # OSM place=village nodes
     COXTOWN = xy(54.952, -7.4485); CARR_JN = xy(54.9508, -7.4306); R265_JN = xy(54.94, -7.4545)  # junctions, for signs
     MARK_PTS = {'r265': R265_JN, 'coxtown': COXTOWN, 'carrigans': CARR_JN}
+elif MAPN == 'mamore':   # Lenan's houses are just off the loop; the other "village" is the Gap itself (nobody lives there)
+    CARR = (394.0, 413.0); STJ = (-540.0, -40.0)
+    MARK_PTS = {'junction': (425, -505), 'hairpin': (455, -298), 'turnoff': (359, 358), 'descent': (30, 335), 'shore': (-368, 161)}
 else:   # the "villages" are Sea Point's Regent Road shops and Three Anchor Bay; marks are the turns off and onto Beach Road
     CARR = xy(-33.9178, 18.3862); STJ = xy(-33.9080, 18.3962)
     MARK_PTS = {'cassel': xy(-33.9205, 18.3820), 'mainroad': xy(-33.9184, 18.3875), 'threeanchor': xy(-33.9076, 18.3972)}
@@ -133,7 +140,7 @@ for i in range(0, n, 2):
     if d[j] < mind: mind = d[j]; where = (P[i].round(), P[j].round())
 print('closest approach of two different parts of the loop (m)', round(float(mind), 1), where)
 L = float(np.sum(np.linalg.norm(np.diff(np.vstack([P, P[:1]]), axis=0), axis=1)))
-RAW = resample(P, 20)
+RAW = resample(P, 10 if MAPN == 'mamore' else 20)
 s0 = np.array(xy(WAYPOINTS[0][1], WAYPOINTS[0][0])); i0 = int(np.argmin(np.linalg.norm(RAW - s0, axis=1)))
 RAW = np.roll(RAW, -i0, 0)
 def frac(pt): return round(int(np.argmin(np.linalg.norm(RAW - np.array(pt), axis=1)))/ len(RAW), 4)
@@ -222,6 +229,7 @@ def sea():
     # the coast as a single-valued curve across the loop's main axis (so the band can't fold back on itself):
     # u along the coast (south-west to north-east), v out to sea; the near bank is the coast's v, smoothed, kept CLEAR of the road
     ev, evec = np.linalg.eigh(np.cov((P - [cx, cy]).T)); ax_u = evec[:, -1]; ax_v = np.array([-ax_u[1], ax_u[0]])
+    if MAPN == 'mamore': ax_u, ax_v = np.array([0.0, -1.0]), np.array([-1.0, 0.0])   # (the coast runs north-south, the lough is west)
     if np.mean((Rr - [cx, cy]) @ ax_v) < 0: ax_v = -ax_v
     cu, cv = (Rr - [cx, cy]) @ ax_u, (Rr - [cx, cy]) @ ax_v
     pu, pv = (P - [cx, cy]) @ ax_u, (P - [cx, cy]) @ ax_v
@@ -391,7 +399,7 @@ for e in bld:
     if w * h < 20: continue
     bt = t.get('building')
     kind = 'church' if bt == 'church' or t.get('amenity') == 'place_of_worship' else \
-        'shed' if bt in ('shed', 'garage', 'farm_auxiliary', 'industrial', 'digester', 'barn', 'garages') or (MAPN == 'donegal' and w * h > 450 and bt not in ('house', 'detached')) else ''
+        'shed' if bt in ('shed', 'garage', 'farm_auxiliary', 'industrial', 'digester', 'barn', 'garages') or (MAPN != 'capetown' and w * h > 450 and bt not in ('house', 'detached')) else ''
     label = t.get('name', '').upper()
     if kind == 'church' and not label: label = 'CHURCH'
     if not label and kind != 'shed' and any(len(sp) > 2 and inpoly(tuple(c), sp) for sp in SCHOOLS): label = 'SCHOOL'; kind = 'school'
@@ -400,10 +408,10 @@ for e in bld:
     B.append([round(float(c[0]), 1), round(float(c[1]), 1), round(w, 1), round(h, 1), round(ang, 3), kind, label, lv, roof, round(d)])
 # each named POI goes on one building: the one it is in, or else the nearest within 25 m
 for pp, lab, pk in POI:
-    if not lab or MAPN != 'donegal': continue   # (Cape Town is 1975: today's shop names would be wrong)
+    if not lab or MAPN == 'capetown': continue   # (Cape Town is 1975: today's shop names would be wrong)
     cand = sorted(B, key=lambda b: math.dist(b[:2], pp))
     if cand and math.dist(cand[0][:2], pp) < 25 and not cand[0][6]: cand[0][6] = lab; cand[0][5] = cand[0][5] if cand[0][5] == 'church' else pk
-if MAPN != 'donegal':   # 1975: keep church, school and old block names, drop today's businesses and new developments
+if MAPN == 'capetown':   # 1975: keep church, school and old block names, drop today's businesses and new developments
     import re as _re
     DENY = _re.compile(r'\d|FNB|BETTING|SUPA|CITI|TELKOM|IMPROVEMENT|MEDICAL|LIBRARY|GUEST HOUSE|RETREAT|CARE CENTRE|EQUINOX|TENONQ|PIAZZA|BRIDGE CENTRE|NATIONAL SEA RESCUE')
     for b_ in B:
@@ -458,8 +466,13 @@ const OSM_LANDUSE = [{lu}];
 const OSM_WALLS = [{walls}];
 const OSM_STOPS = [{pts1(STOPS)}], OSM_POLES = [{pts1(POLES)}];
 """
+if MAPN == 'mamore':
+    js = js.replace("(route through Levi's waypoints by the OSRM router over OSM data): St Johnston, a jog west through the village,\n// north-east up the R265 to Coxtown, east on the L2141 past Tonagh to Carrigans, then south-west down the R236\n// beside the Foyle.",
+                    "(the loop by tools/route_mamore.py): the L1581 shore road and the L1531 up towards the Gap of Mamore are real;\n// the hairpin descent back down to the shore is MADE UP, there is no road there.")
+    js = js.replace('54.94 N, 7.445 W', '55.242 N, 7.508 W').replace('// River Foyle from its OSM riverbank polygons', '// Lough Swilly: the OSM coastline smoothed, as the near bank of a very wide band')
+    js = js.replace('const CARRIGANS_M', 'const THEGAP_M').replace('STJOHNSTON_M', 'LENAN_M')
 f = sys.argv[2]   # the map's module, maps/<name>.js (the terrain block in it, from bake_dem.py, is kept)
-if MAPN != 'donegal':
+if MAPN == 'capetown':
     js = js.replace("Levi's waypoints by the OSRM router over OSM data): St Johnston, a jog west through the village,\n// north-east up the R265 to Coxtown, east on the L2141 past Tonagh to Carrigans, then south-west down the R236\n// beside the Foyle.",
                     "Levi's waypoints by the OSRM router over OSM data): Sea Point, Cape Town: Beach Road south-west along\n// the promenade, up Cassel Road, back north-east on Regent Road and Main Road, down Three Anchor Bay Road.")
     js = js.replace('54.94 N, 7.445 W', '33.914 S, 18.390 E').replace('// River Foyle from its OSM riverbank polygons', '// the Atlantic: the OSM coastline smoothed, as the near bank of a very wide band')
@@ -468,6 +481,7 @@ if True:
     old = open(f).read() if os.path.exists(f) else ''
     tb = old[old.find('// ---- terrain heights'):] if '// ---- terrain heights' in old else ''
     head = "// Donegal (St Johnston - Coxtown - Carrigans): map data for Dezzie's Donegal Dash, loaded by index.html (the default map)\n" if MAPN == 'donegal' else \
+        "// Mamore Gap, Inishowen (the experimental map): map data for Dezzie's Donegal Dash, loaded by index.html with ?map=mamore\n" if MAPN == 'mamore' else \
         "// Cape Town, 1975 (Sea Point): map data for Dezzie's Donegal Dash, loaded by index.html with ?map=capetown\n"
     out = head + js + tb
     out = '\n'.join('export ' + l if l.startswith('const ') else l for l in out.split('\n'))
