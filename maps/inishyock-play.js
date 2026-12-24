@@ -39,6 +39,7 @@ export function makeIslePlay({ ISLAND, THEME, S, T, N, meshH, roadEdge, nearestI
       let lead = 0; for (const c of cars) lead = Math.max(lead, c.prog);
       const want = TIDE * ss(0.3 * N, 0.97 * N, lead); P.tide += clamp(want - P.tide, -2 * dt, 1.2 * dt);
     },
+    mouth(x, y) { const [s, o] = onCut(x, y); return s > -130 && s < 420 && Math.abs(o) < 85; },   // (the way onto the pier: no lamps in it)
     sandy: (x, y) => strandAt(x / S, y / S) > 0.5 && sd(x / S, y / S) < 62,
     depth: (x, y) => P.tide - groundH(x, y),
     // firm enough to count as road, away from the road: the whole beach, and the pier
@@ -60,7 +61,8 @@ export function makeIslePlay({ ISLAND, THEME, S, T, N, meshH, roadEdge, nearestI
         const v = Math.hypot(c.vx, c.vy); c.x = c.ox -= c.vx * dt * 1.6; c.y = c.oy -= c.vy * dt * 1.6; c.vx *= -0.22; c.vy *= -0.22; c.speed *= -0.22; c.vz = Math.min(c.vz, -40); c.air = Math.max(c.air, FLY + 1);
         puff(c.x, c.y, 14, '#ddd', 150, 5, 0.5); if (v > 60) sfx('crash', { x: c.x, y: c.y, gap: 0.3 }); if (c.player) { c.shake = 18; buzz(40, c); addText(c.x, c.y - 40, pick(['NOT ENOUGH!', 'SO CLOSE!', 'THAT\'S THE PIER!']), '#fff', 34); } c.gg = groundH(c.x, c.y); return;
       }
-      const vg = Math.abs(g - c.gg) > 9 ? 0 : clamp((g - c.gg) / Math.max(dt, 1e-3), -420, 420); c.gg = g; c.vz -= G * dt; c.zz += c.vz * dt;   // (a step, on or off a deck, isn't a slope: it mustn't throw the car)
+      const dk = deckH(c.x, c.y) === g, step = dk !== !!c.dk; c.dk = dk;
+      const vg = step || Math.abs(g - c.gg) > 9 ? 0 : clamp((g - c.gg) / Math.max(dt, 1e-3), -420, 420); c.gg = g; c.vz -= G * dt; c.zz += c.vz * dt;   // (a step, on or off a deck, isn't a slope: it mustn't throw the car)
       if (c.zz <= g) {
         const hit = vg - c.vz, was = c.airT || 0; c.zz = g; c.vz = vg; c.air = 0; c.airT = 0;
         if (was > 0.16 && hit > 60) {   // landed: a thump, dust, and a bit of speed gone if it was a hard one

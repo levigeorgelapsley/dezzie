@@ -3538,7 +3538,7 @@ if (!MD.ISLAND) {
   for (let i = 0; i < N; i += 11) {
     const p = T[i]; if (p.vil < 0 && !THEME.urban) continue;
     const side = (Math.floor(i / 11) % 6 < 3) ? 1 : -1, o = p.hw + 32, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
-    if (free(x, y) && roadEdge(x, y) > 20) lamps.push([x, y, Math.atan2(-p.ny * side, -p.nx * side)]);
+    if (free(x, y) && roadEdge(x, y) > 20 && !(ISLE && ISLE.mouth(x, y))) lamps.push([x, y, Math.atan2(-p.ny * side, -p.nx * side)]);
   }
   for (const r of SIDE) if (r.vil >= 0 && r.code <= 3) {
     let run = 130;

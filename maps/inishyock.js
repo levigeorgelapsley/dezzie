@@ -59,11 +59,19 @@ const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i
 const strandAt = (x, y) => ss(-452, -396, x) * ss(402, 348, x) * ss(385, 405, y);
 const harbourAt = (x, y) => ss(480, 510, x) * ss(150, 190, y) * ss(450, 420, y);
 // metres inland of the high-water mark (negative: out to sea), kept on a grid as it's asked for a lot
+const SEG = new Float64Array(COAST.flatMap((p, k) => { const a = COAST[(k + COAST.length - 1) % COAST.length], dx = p[0] - a[0], dy = p[1] - a[1]; return [a[0], a[1], dx, dy, 1 / (dx * dx + dy * dy)]; }));
 const G0X = -1000, G0Y = -840, GS = 8, GNX = 256, GNY = 218, SD = new Float32Array(GNX * GNY);
+const near = (x, y, SEG) => {
+  let bd = 1e18, inside = false;
+  for (let k = 0; k < SEG.length; k += 5) {   // (nearest bit of the outline, and which side of it: flat arrays, as this runs some two million times)
+    const ax = SEG[k], ay = SEG[k + 1], dx = SEG[k + 2], dy = SEG[k + 3]; let t = ((x - ax) * dx + (y - ay) * dy) * SEG[k + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = ax + dx * t - x, ey = ay + dy * t - y, d = ex * ex + ey * ey; if (d < bd) bd = d; if ((ay > y) !== (ay + dy > y) && x < dx * (y - ay) / dy + ax) inside = !inside;
+  }
+  return Math.sqrt(bd) * (inside ? 1 : -1);
+};
 for (let j = 0; j < GNY; j++) for (let i = 0; i < GNX; i++) {
-  const x = G0X + i * GS, y = G0Y + j * GS; let bd = 1e18;
-  for (let k = 0, l = COAST.length - 1; k < COAST.length; l = k++) { const [ax, ay] = COAST[l], dx = COAST[k][0] - ax, dy = COAST[k][1] - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1), d = (ax + dx * t - x) ** 2 + (ay + dy * t - y) ** 2; if (d < bd) bd = d; }
-  const d = Math.sqrt(bd) * (inPoly(x, y, COAST) ? 1 : -1), soft = Math.max(strandAt(x, y), harbourAt(x, y), x > 660 && y > 60 ? 0.6 : 0);
+  const x = G0X + i * GS, y = G0Y + j * GS, d = near(x, y, SEG); if (d > 70 || d < -70) { SD[j * GNX + i] = d; continue; }
+  const soft = Math.max(strandAt(x, y), harbourAt(x, y), x > 660 && y > 60 ? 0.6 : 0);
   SD[j * GNX + i] = d + (1 - soft) * ss(70, 10, Math.abs(d)) * ((noise(x / 46, y / 46, 5) - 0.36) * 20 + (noise(x / 19, y / 19, 9) - 0.5) * 9);
 }
 function sd(x, y) {
@@ -75,12 +83,12 @@ function sd(x, y) {
 // (Cnoc na nYock, 118 m) and rough ground away from the road
 const SPOTS = COURSE.filter((_, i) => i % 7 === 0).map(p => [p[0], p[1], p[2]]).concat([[470, -440, 40], [560, -420, 37], [590, -340, 33], [560, -200, 24], [650, -80, 12], [740, 30, 8], [745, 110, 6], [600, 100, 9], [460, 120, 11], [400, 220, 10], [430, 330, 8],
   [250, 250, 11], [100, 300, 12], [-60, 260, 15], [-200, 300, 14], [-200, 200, 24], [-610, 200, 27], [-620, 60, 36], [-300, 380, 8], [100, 390, 7], [250, 380, 7], [350, 160, 11], [200, -60, 27], [350, -80, 23], [100, 20, 23], [450, -140, 25], [-560, 500, 5], [590, 460, 7], [610, 440, 6], [-350, 60, 42], [-150, -240, 47]]);
-const NX = 160, NY = 134, STEP = 12, X0 = -950, Y0 = -800;
+const SPOT = new Float64Array(SPOTS.flat()), NX = 160, NY = 134, STEP = 12, X0 = -950, Y0 = -800;
+function blend(x, y, SPOT) { let w = 0, h = 0, near = 1e9; for (let k = 0; k < SPOT.length; k += 3) { const ex = SPOT[k] - x, ey = SPOT[k + 1] - y, d = ex * ex + ey * ey + 90, q = 1 / (d * d * Math.sqrt(Math.sqrt(d))); w += q; h += q * SPOT[k + 2]; if (d < near) near = d; } blend.near = near; return h / w; }
 export const DEM_GRID = { x0: X0, y0: Y0, step: STEP, nx: NX, ny: NY, wl: 0, h: new Float32Array(NX * NY) };
 for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
-  const x = X0 + i * STEP, y = Y0 + j * STEP; let w = 0, h = 0, near = 1e9;
-  for (const p of SPOTS) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + 90, q = 1 / (d * d * Math.sqrt(d) ** 0.4); w += q; h += q * p[2]; if (d < near) near = d; }
-  h /= w; const off = ss(35, 130, Math.sqrt(near)), pk = Math.hypot((x + 250) / 1.12, y + 105), ridge = noise(x / 62, y / 62, 21) * 0.6 + noise(x / 27, y / 27, 33) * 0.4;
+  const x = X0 + i * STEP, y = Y0 + j * STEP; let h = blend(x, y, SPOT); if (sd(x, y) < -40) { DEM_GRID.h[j * NX + i] = Math.max(h, 1.6); continue; }   // (out at sea it's cut away anyway)
+  const off = ss(35, 130, Math.sqrt(blend.near)), pk = Math.hypot((x + 250) / 1.12, y + 105), ridge = noise(x / 62, y / 62, 21) * 0.6 + noise(x / 27, y / 27, 33) * 0.4;
   const crag = 1 - Math.abs(noise(x / 48, y / 48, 25) * 2 - 1), pk2 = Math.hypot(x + 178, (y + 62) / 1.2);
   h += Math.max(ss(1, 0, pk / 165) ** 1.15 * (82 + (crag - 0.5) * 40), ss(1, 0, pk2 / 120) * (50 + (crag - 0.5) * 30)) + off * ((ridge - 0.45) * 9 + (noise(x / 130, y / 130, 3) - 0.5) * 9);
   DEM_GRID.h[j * NX + i] = Math.max(h, 1.6);
@@ -104,9 +112,9 @@ function shape(X, Y, h) {
 // The old pier runs across the mouth from the quay's corner, with the harbour entrance knocked through it: the shortcut.
 const PA = [693, 190], PB = [524, 374], pv = f => [lerp(PA[0], PB[0], f), lerp(PA[1], PB[1], f)];
 export const DECKS = [
-  { a: pv(0), b: pv(0.40), hw: 60, h0: 31, h1: 31, kind: 'pier' }, { a: pv(0.40), b: pv(0.505), hw: 52, h0: 31, h1: 71, kind: 'ramp' },
-  { a: pv(0.64), b: pv(0.80), hw: 64, h0: 50, h1: 31, kind: 'land' }, { a: pv(0.80), b: pv(1), hw: 60, h0: 31, h1: 31, kind: 'pier' },
-  { a: [704, 211], b: [566, 218], hw: 62, h0: 30.5, h1: 30.5, kind: 'quay' }, { a: [566, 218], b: [533, 250], hw: 62, h0: 30.5, h1: 30.5, kind: 'quay' }, { a: [533, 246], b: [529, 312], hw: 62, h0: 30.5, h1: 30.5, kind: 'quay' }, { a: [529, 306], b: [538, 372], hw: 62, h0: 30.5, h1: 30.5, kind: 'quay' },
+  { a: pv(0), b: pv(0.40), hw: 60, h0: 32.6, h1: 32.6, kind: 'pier' }, { a: pv(0.40), b: pv(0.505), hw: 52, h0: 32.6, h1: 72, kind: 'ramp' },
+  { a: pv(0.64), b: pv(0.80), hw: 64, h0: 50, h1: 32.6, kind: 'land' }, { a: pv(0.80), b: pv(1), hw: 60, h0: 32.6, h1: 32.6, kind: 'pier' },
+  { a: [704, 211], b: [566, 218], hw: 62, h0: 32, h1: 32, kind: 'quay' }, { a: [566, 218], b: [533, 250], hw: 62, h0: 32, h1: 32, kind: 'quay' }, { a: [533, 246], b: [529, 312], hw: 62, h0: 32, h1: 32, kind: 'quay' }, { a: [529, 306], b: [538, 372], hw: 62, h0: 32, h1: 32, kind: 'quay' },
 ];
 
 // ---- the harbour village and the houses out the country: [x, y, w, h, angle, kind, label, levels, roof, metres from the loop, paint]

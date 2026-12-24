@@ -46,7 +46,7 @@ export function buildIsland(H) {
   }
   const place = (x, y, a, base) => { const ca = Math.cos(a), sa = Math.sin(a); return p => [x + p[0] * ca - p[2] * sa, p[1] + base, y + p[0] * sa + p[2] * ca]; };
   const lam = o => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o));
-  const stoneM = lam({ map: photo.stone }), ticks = [];
+  const stoneM = lam({ map: photo.stone || null }), ticks = [];
 
   // ---------------------------------------------------------------- textures drawn here
   const vn = (x, y, s, per) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g), w = v => ((v % per) + per) % per, h = (p, q) => hash(w(p) + s * 97, w(q) + s * 31); return lerp(lerp(h(i, j), h(i + 1, j), a), lerp(h(i, j + 1), h(i + 1, j + 1), a), b); };   // (value noise that repeats every per cells)
@@ -54,7 +54,7 @@ export function buildIsland(H) {
   // sand: grain, and ripples left by the last tide (grey, coloured by the shader)
   const sandT = tex(paint(256, (u, v, i, j) => { const w = vn(u * 6, v * 6, 1, 6) * 2.4 + vn(u * 14, v * 14, 2, 14) * 0.8, r = Math.sin((v * 13 + w) * TAU) * 0.5 + 0.5, g = hash(i, j), k = 150 + r ** 1.6 * 62 + (g - 0.5) * 38 + (g > 0.985 ? 30 : 0); return [k, k, k]; }));
   // rock: layered quartzite, cracked across the layers
-  const rockT = tex(paint(512, (u, v, i, j) => {
+  const rockT = tex(paint(384, (u, v, i, j) => {
     const w = vn(u * 5, v * 5, 3, 5) * 0.09 + vn(u * 16, v * 16, 4, 16) * 0.025, L = (v + w) * 22, k = Math.floor(L) % 22, f = L - Math.floor(L), ed = Math.min(f, 1 - f) * 2;
     const bl = Math.floor(u * 9 + hash(k, 5) * 9 + vn(u * 12, v * 12, 6, 12) * 0.7), fu = (u * 9 + hash(k, 5) * 9 + vn(u * 12, v * 12, 6, 12) * 0.7) % 1, crack = Math.min(fu, 1 - fu) < 0.022 && hash(k, 7) < 0.6 ? 0.74 : 1;
     const t = 128 + hash(k, bl % 9) * 62 + (vn(u * 60, v * 60, 8, 60) - 0.5) * 60 + (hash(i, j) - 0.5) * 22, q = t * (0.55 + 0.45 * Math.min(1, ed * 5)) * crack; return [q, q * 0.985, q * 0.95];
@@ -107,8 +107,7 @@ export function buildIsland(H) {
     const topS = top.map((_, i) => { let s = 0; for (let k = -2; k <= 2; k++) s += top[(i + k + n) % n]; return s / 5; });
     const reach = CO.map(([x, y], i) => { const R = new Float32Array(ROWS + 1).fill(-90); for (let o = -90; o <= 330; o += 6) { const h = meshH(x - Gs[i][0] * o, y - Gs[i][1] * o); for (let r = 0; r <= ROWS; r++) if (h >= lerp(-34, topS[i] - 5, r / ROWS)) R[r] = o; } return R; });
     const out = reach.map((_, i) => { const R = new Float32Array(ROWS + 1); for (let r = 0; r <= ROWS; r++) { let s = 0, w = 0; for (let k = -3; k <= 3; k++) { let m = -90; for (let q = -2; q <= 2; q++) m = Math.max(m, reach[(i + k + q + n) % n][r]); const e = 4 - Math.abs(k); s += m * e; w += e; } R[r] = s / w; } return R; });
-    const pt = (i, r) => {
-      i = (i + n) % n; const [x, y] = CO[i], v = r / ROWS, t = topS[i], h = lerp(-34, t - 4, v), s = i * 22.5, big = (noise(s / 150, v * 1.5, 51) - 0.25) * 52 * (1 - v * 0.75), ledge = (hash(Math.floor(h / 19 + noise(s / 160, 0, 52) * 2), 53) - 0.4) * 20 * (1 - v ** 4), fine = (noise(s / 34, h / 26, 54) - 0.4) * 17;
+    const memo = new Array(n * (ROWS + 1)), pt = (i, r) => memo[((i + n) % n) * (ROWS + 1) + r] ??= rock((i + n) % n, r), lipC = new Array(n), rock = (i, r) => { const [x, y] = CO[i], v = r / ROWS, t = topS[i], h = lerp(-34, t - 4, v), s = i * 22.5, big = (noise(s / 150, v * 1.5, 51) - 0.25) * 52 * (1 - v * 0.75), ledge = (hash(Math.floor(h / 19 + noise(s / 160, 0, 52) * 2), 53) - 0.4) * 20 * (1 - v ** 4), fine = (noise(s / 34, h / 26, 54) - 0.4) * 17;
       const o = out[i][r] + 5 + Math.max(-3, big + ledge + fine) * (r === ROWS ? 0.25 : 1); return [x - Gs[i][0] * o, h + (r && r < ROWS ? (noise(s / 45, r * 7, 55) - 0.5) * 12 : 0), y - Gs[i][1] * o, s, o];
     };
     for (let i = 0; i < n; i++) {
@@ -118,9 +117,9 @@ export function buildIsland(H) {
         faces.quad(a.slice(0, 3), b.slice(0, 3), c.slice(0, 3), d.slice(0, 3), U, mul(k, 1));
       }
       // the lip: turf hanging over the edge, back to where the ground is whole again
-      const a = pt(i, ROWS), b = pt(j, ROWS), back = (q, i, m) => { const x = CO[i][0] - Gs[i][0] * (q[4] - m), y = CO[i][1] - Gs[i][1] * (q[4] - m); return [x, Math.max(meshH(x, y) + 1, q[1] + (m > 60 ? -30 : 1)), y]; };
+      const a = pt(i, ROWS), b = pt(j, ROWS), back = (q, i, m) => { const far = m > 60; while (m > 0 && roadEdge(CO[i][0] - Gs[i][0] * (q[4] - m), CO[i][1] - Gs[i][1] * (q[4] - m)) < 27) m -= 8; const x = CO[i][0] - Gs[i][0] * (q[4] - m), y = CO[i][1] - Gs[i][1] * (q[4] - m); return [x, Math.max(meshH(x, y) + 1, q[1] + (far ? -30 : 1)), y]; };
       const a1 = back(a, i, 34), b1 = back(b, j, 34), a2 = back(a, i, 95), b2 = back(b, j, 95);
-      a2[1] = meshH(a2[0], a2[2]) - 3; b2[1] = meshH(b2[0], b2[2]) - 3; const cc = [[i, a], [j, b]].map(([m, q]) => { const c = gcol(CO[m][0] - Gs[m][0] * (q[4] - 150), CO[m][1] - Gs[m][1] * (q[4] - 150)); return mul(c, 0.96); }); turfQ(...cc, a.slice(0, 3), b.slice(0, 3), b1, a1); turfQ(...cc, a1, b1, b2, a2);
+      a2[1] = meshH(a2[0], a2[2]) - 3; b2[1] = meshH(b2[0], b2[2]) - 3; const cc = [[i, a], [j, b]].map(([m, q]) => lipC[m] ??= (() => { const c = gcol(CO[m][0] - Gs[m][0] * (q[4] - 150), CO[m][1] - Gs[m][1] * (q[4] - 150)); return mul(c, 0.96); })()); turfQ(...cc, a.slice(0, 3), b.slice(0, 3), b1, a1); turfQ(...cc, a1, b1, b2, a2);
     }
     // sea stacks: the same rock, left behind by the sea, with a tuft of grass on top
     for (const [mx, my, mh, mr] of ISLAND.STACKS) {
@@ -175,7 +174,7 @@ export function buildIsland(H) {
     for (let k = 0; k < 70; k++) { const r = q => hash(k, q + 120), f = k % 2 ? r(1) * 0.3 : 1 - r(1) * 0.3, o = (r(2) - 0.5) * 150, x = lerp(M0[0], M1[0], f) - a.uy * o, y = lerp(M0[1], M1[1], f) + a.ux * o, R = 8 + r(3) * 14, t = r(4) * 7; for (let e = 0; e < g.count; e += 3) { const P = q => [x + (g.getX(q) * Math.cos(t) - g.getZ(q) * Math.sin(t)) * R, -26 + g.getY(q) * R * 1.1 + r(5) * 16, y + (g.getX(q) * Math.sin(t) + g.getZ(q) * Math.cos(t)) * R]; stone.tri(P(e), P(e + 1), P(e + 2), [r(6), r(7)], [r(6) + 0.3, r(7)], [r(6), r(7) + 0.3], 0.62); } }
   }
   for (const p of bollards) { tube(bits, [[p[0], p[1], p[2], 4.5], [p[0], p[1] + 9, p[2], 3.6], [p[0], p[1] + 11, p[2], 5.4], [p[0], p[1] + 14, p[2], 4.6], [p[0], p[1] + 15, p[2], 0.2]], iron, 8); }
-  tiles(stone, stoneM); add(pave.mesh(lam({ map: photo.paving }))); add(wood.mesh(lam({ map: plankT })));
+  tiles(stone, stoneM); add(pave.mesh(lam({ map: photo.paving || null }))); add(wood.mesh(lam({ map: plankT })));
 
   // lobster pots: a slatted base, hoops and blue netting
   {
@@ -183,7 +182,7 @@ export function buildIsland(H) {
     for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI, b = (k + 1) / 6 * Math.PI, P = (x, t) => [x, 1.5 + Math.sin(t) * 9, Math.cos(t) * 6]; nw.quad(P(-9, a), P(9, a), P(9, b), P(-9, b), [[0, k * 0.6], [2.6, k * 0.6], [2.6, k * 0.6 + 0.6], [0, k * 0.6 + 0.6]], 1); }
     const net = tex(canvas(64, 64, (x, n) => { x.strokeStyle = '#fff'; x.lineWidth = 7; for (let k = -1; k < 3; k++) { x.beginPath(); x.moveTo(k * 32, 0); x.lineTo(k * 32 + 64, 64); x.moveTo(k * 32 + 32, 0); x.lineTo(k * 32 - 32, 64); x.stroke(); } }));
     // on the quay in front of the houses, too
-    for (const [mx, my, a, cnt] of [[640, 209, 0, 6], [590, 211, 0.1, 5], [524, 262, 1.5, 6], [522, 300, 1.5, 4], [545, 236, 0.7, 4]]) for (let q = 0; q < cnt; q++) potsAt.push([mx * S + Math.cos(a) * (q % 3) * 21, 31.2 + Math.floor(q / 3) * 11, my * S + Math.sin(a) * (q % 3) * 21, a + (hash(q, mx) - 0.5) * 0.25]);
+    for (const [mx, my, a, cnt] of [[640, 209, 0, 6], [590, 211, 0.1, 5], [524, 262, 1.5, 6], [522, 300, 1.5, 4], [545, 236, 0.7, 4]]) for (let q = 0; q < cnt; q++) potsAt.push([mx * S + Math.cos(a) * (q % 3) * 21, 32.8 + Math.floor(q / 3) * 11, my * S + Math.sin(a) * (q % 3) * 21, a + (hash(q, mx) - 0.5) * 0.25]);
     const M = new THREE.Matrix4(), c = new THREE.Color(), mk = (g, mat) => { const im = new THREE.InstancedMesh(g, mat, potsAt.length); potsAt.forEach(([x, y, z, a], i) => { M.makeRotationY(-a).setPosition(x, y, z); im.setMatrixAt(i, M); im.setColorAt(i, c.copy(blue[Math.floor(hash(i, 91) * 3)])); }); im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; scene.add(im); PROPS.push(im); return im; };
     const fr = mk(m.geo(), vcMat({ flatShading: true })); potsAt.forEach((_, i) => fr.setColorAt(i, c.set('#fff'))); mk(nw.geo(), lam({ map: net, alphaTest: 0.4 }));
   }
@@ -198,7 +197,7 @@ export function buildIsland(H) {
     return sec;
   };
   const glass = col('#1f2d36'), floats = [];
-  const boat = (build, mx, my, a, o = {}) => { const m = new Mesher(); build(m); const b = new THREE.Mesh(m.geo(), vcMat({ flatShading: true })); b.position.set(mx * S, 0, my * S); b.rotation.order = 'YXZ'; b.rotation.y = -a; b.castShadow = b.receiveShadow = true; scene.add(b); FAR_CULL.push(b); floats.push({ b, k: o.k || 1, p: mx }); return b; };
+  const boat = (build, mx, my, a, o = {}) => { const m = new Mesher(); build(m); const b = new THREE.Mesh(m.geo(), vcMat({ flatShading: true })); b.position.set(mx * S, 0, my * S); b.rotation.order = 'YXZ'; b.rotation.y = -a; b.castShadow = b.receiveShadow = true; b.geometry.computeBoundingSphere(); scene.add(b); FAR_CULL.push(b); floats.push({ b, k: o.k || 1, p: mx }); return b; };
   const halfDecker = (hc, trim) => m => {
     hull(m, 190, [[0, 27, 22, 25, -11], [0.12, 31, 27, 23, -14], [0.4, 33, 30, 23, -15], [0.65, 30, 25, 27, -14], [0.82, 20, 14, 33, -11], [0.94, 7, 4, 39, -4], [1, 1, 0.6, 43, 6]], [col('#6e2622'), col('#6e2622'), hc, hc, hc, hc, trim], { drop: 9, c: col('#8f8a7c'), rail: white, in: trim }, 1.5);
     m.box(28, 38, 0, 44, 44, 38, white); m.box(30, 62, 0, 52, 3, 46, hc); m.box(50.4, 46, 0, 0.8, 14, 30, glass); for (const e of [-1, 1]) m.box(30, 46, e * 19.3, 28, 13, 0.8, glass); m.box(5.6, 32, 6, 0.8, 26, 12, col('#6b4a2e'));
@@ -285,7 +284,7 @@ export function buildIsland(H) {
     for (let r = 0; r < 5; r++) for (let k = 0; k < 7 - r; k++) { const u = hx + 16, z = (k - (6 - r) / 2) * 7; plain.box(u, 3 + r * 5.2, z, 20 - r * 2, 5, 6.4, col(['#3b2c20', '#4a3727', '#2f241b'][(k + r) % 3])); }
     wash.xf = plain.xf = thatch.xf = null;
   }
-  tiles(thatch, lam({ map: thatchT })); tiles(wash, lam({ map: photo.render })); tiles(st2, stoneM);
+  tiles(thatch, lam({ map: thatchT })); tiles(wash, lam({ map: photo.render || null })); tiles(st2, stoneM);
 
   // ---------------------------------------------------------------- small things
   { // the phone box: cream and green, older than the euro, with no wire going to it
