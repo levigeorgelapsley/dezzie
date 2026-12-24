@@ -2,6 +2,8 @@
 //   fetch('tools/bot.js').then(r=>r.text()).then(eval); botRun({laps:1})
 // A "keyboard" bot (all-or-nothing left/right, like arrow keys) drives Dezzie; reports lap time and time off the road.
 // (botRun2, at the bottom, races both players in 2-player split screen.)
+// (slowest it takes a corner, as a share of top speed: Donegal's real ones are tighter)
+var LO = DZ.JUNC.length ? 0.28 : 0.4;
 window.botRun = function ({ laps = 1, maxT = 400, touch = false } = {}) {
   DZ.startRace();
   const p = DZ.player, T = DZ.T, N = DZ.N, K = DZ.keys, dt = 1 / 60;
@@ -17,10 +19,10 @@ window.botRun = function ({ laps = 1, maxT = 400, touch = false } = {}) {
     else { K.arrowright = d > 0.04; K.arrowleft = d < -0.04; }
     let mc = 0;
     for (let k = 2; k < 34; k += 2) { const a = T[(p.idx + k) % N].a - T[p.idx].a; mc = Math.max(mc, Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))); }
-    const tgt = p.maxSpeed * Math.max(0.4, 1 - mc * 0.85);
+    const tgt = p.maxSpeed * Math.max(LO, 1 - mc * 0.85);
     K.arrowup = p.speed < tgt; K.arrowdown = p.speed > tgt + 60;
     DZ.update(dt); t += dt; frames++;
-    if (p.rd > 85) off++;
+    if (p.rd > T[p.idx].hw) off++;
     if (p.rd > maxRd) { maxRd = p.rd; worst = p.idx; }
     if (p.sunk > 0 && !wasSunk) swims++; wasSunk = p.sunk > 0;
   }
@@ -41,7 +43,7 @@ window.botRun2 = function ({ maxT = 700, ease2 = 0.96 } = {}) {
     K[ks[3]] = d > 0.04; K[ks[2]] = d < -0.04;
     let mc = 0;
     for (let k = 2; k < 34; k += 2) { const a = T[(p.idx + k) % N].a - T[p.idx].a; mc = Math.max(mc, Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))); }
-    const tgt = p.maxSpeed * Math.max(0.4, 1 - mc * 0.85) * ease;
+    const tgt = p.maxSpeed * Math.max(LO, 1 - mc * 0.85) * ease;
     K[ks[0]] = p.speed < tgt; K[ks[1]] = p.speed > tgt + 60;
   };
   const KA = ['w', 's', 'a', 'd'], KB = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'];

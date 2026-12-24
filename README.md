@@ -1,8 +1,8 @@
 # Dezzie's Donegal Dash
 
 A single-file browser racer (three.js): Dezzie Rodgers, pensioner of Carrigans, races his orange 2018 Polo
-round a real 6.4 km loop: from St Johnston up the R265 to Coxtown, east by Tonagh to Carrigans and back down the
-R236 beside the Foyle. Open `index.html` through any web server.
+round a real 6.4 km loop: from Carrigans down the R236 beside the Foyle to St Johnston, up the R265 to Coxtown
+and east by Tonagh back to Carrigans. Open `index.html` through any web server.
 
 - Two players (not on touch screens): press 2 on the title. Split screen, Dezzie on top against Nuala the Post in her
   green van. P1 drives with WASD (left Shift boost, Space drift, Q shout, E horn, R reset), P2 with the arrows (right
@@ -20,7 +20,24 @@ R236 beside the Foyle. Open `index.html` through any web server.
   `tools/online-test.html` (host and guest side by side), or add `?relay=ws://localhost:8091` to the game's address.
   Bump `NET_V` in `index.html` when the race setup or the messages change: the relay only pairs matching versions.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
-  a headless lap test), `?q=low|high` forces a graphics tier.
+  a headless lap test), `?q=low|med|high` forces a graphics tier.
+- Graphics can be set by hand on the title and pause screens (V): auto, low, medium or high, remembered in `dezzie.gfx`. Low, medium
+  and high are left alone at full resolution; only auto adapts as below.
+- Speed: when frames come slowly the 3D picture is drawn at fewer pixels and stretched (`autoRes` in `index.html`; the HUD
+  stays sharp), and only then does the graphics tier drop. `?res=0.5` to `1` pins the resolution. `tools/bench.js` measures the
+  real cost of a frame on any machine (how to run it is at the top of the file).
+- Trees and hedges (`real/foliage.js`), cars (`real/cars.js`), walls, bales, potholes and lights (`real/props.js`) and people and animals (`people/`) are made in code, textures
+  included: nothing was downloaded, so there is nothing to credit. `?people=0` and `?real=0` bring the old look back (testing).
+- Realistic look (Donegal and Mamore Gap): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
+  OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
+- Evening light (Donegal): `EVE` in `index.html` holds the sun's direction, colours and haze; the fog glows towards the sun.
+- Car and camera movement (both maps): body lean and dip and the wheel spin are in `sync3D`, the wider view with speed, the boost
+  kick and the camera's bank in `updateCamera` (much gentler with the device's reduced-motion setting). Looks only: no effect on the race.
+- Donegal's roads are drawn by what each one is in OSM: `tools/real_roads.py` puts back the real line with its sharp corners, a
+  half width per point (`ROAD_HW`: R roads 85, tertiary 72, local 60), which road has priority at each junction (`ROAD_JUNC`) and
+  the side roads. Run it last, after `bake_osm.py` and `bake_dem.py`, or the map loses all of that. OSM has no road widths or
+  markings here: the widths are relative by class, the markings are what such roads usually have, and only STOP signs are mapped
+  (yield lines are inferred). Cape Town has none of this and keeps its single width.
 - The road, the River Foyle and the village layout come from OpenStreetMap, baked once with `tools/bake_osm.py`
   (the loop itself is routed through Levi's waypoints by OSRM, over OSM data). Every other real road that meets the
   loop is drawn and closed off with roadworks a short way in; the villages' buildings, streets, POIs, land use and
@@ -32,6 +49,12 @@ R236 beside the Foyle. Open `index.html` through any web server.
   the dip past Fleming's Steel are in the data as they are, nothing is sculpted by hand. `groundH(x, y)` is the terrain
   mesh exactly; the ground layers are cut along its triangles. Slopes pull the cars back a little uphill and let them run on
   downhill (`HILL_G`, `HILL_TOP`).
+- Sound (`sound/sound.js`): each car has its own engine, made of steady loops cut from a real recording (with a modelled exhaust note
+  underneath) and cross-faded by revs, through a pretend gearbox. Tyres, road, grass, wind and boost are loops faded up as needed;
+  knocks, animals and horns are one-offs that vary each time. Other cars and things get quieter, duller and further to one side with
+  distance, and cars drop in pitch as they pass. The clips sit in three mp3s (`clips.js` says where). Recordings are from Wikimedia
+  Commons and must stay credited (`sound/credits.html`, linked on the title screen; `sound/CREDITS.md`). `tools/sound/` made them:
+  `get.py` (downloads), `track.py`, `eng.py`, `eng2.py` (engines), `fx.py` (the rest), `pack.py` (the mp3s), `credits.py`.
 - Dezzie's "Some yock there boys!" is Levi's own recording (`voice/yock.mp3`). More lines can be added to `VOICE_FILES`
   (the line's text to a file under `voice/`); any line without a file is spoken by the browser's speech synthesis.
 - Some pedestrians are children. When Dezzie's Polo comes within reach of one he leans out the window, flings €50 notes
@@ -61,6 +84,10 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Cutting a hairpin across the hillside counts; skipping
   more than a fifth of the lap (`CUT_MAX`) puts you back on the road. No online races and no quid on this map while the rules change;
   split screen works.
+  Its look and sound: `REAL` covers it too, with its own haze and ground colours (`hillCol`: grass, moor grass, heather, bog), gorse,
+  rushes and boulders instead of fields and hedges. Traffic is built in `real/cars.js` like the racers (`out.hatch`, `bus`, `silage`;
+  the hatchbacks are the Polo and Micra shapes repainted by the shader) and heard through `sound/sound.js` (the four nearest engines).
+  Traffic edges round a car stopped in front of it (`t.away`), so nobody gets shoved back down the road.
 - Baking a map (data under `~/claude/dezzie-racer-data/<map>/`, not in the repo):
   `python3 tools/bake_osm.py <data dir> maps/<map>.js <map>` then
   `python3 tools/bake_dem.py <dem.tif> maps/<map>.js <bake dir> <map>`. Waypoints, origin and village spots for each map are

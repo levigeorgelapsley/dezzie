@@ -1,6 +1,6 @@
 // Offline copy of the game. Serves from the cache straight away, and fetches a fresh copy
 // in the background whenever there's a connection, so the next launch has the latest version.
-const CACHE = 'dezzie-v8';
+const CACHE = 'dezzie-v16';
 const CORE = [
   './',
   'index.html',
@@ -11,27 +11,36 @@ const CORE = [
   'voice/yock.mp3',
   'voice/imyouregranda.m4a',
   'voice/noyourenot.m4a',
+  'sound/sound.js',
+  'sound/clips.js',
+  'sound/fx.mp3',
+  'sound/donegal.mp3',
+  'sound/capetown.mp3',
+  'sound/credits.html',
   'maps/donegal.js',
-  'maps/donegal-cars.js',
   'maps/capetown.js',
   'maps/capetown-cars.js',
   'maps/mamore.js',
   'accounts/client.js',
-  "vendor/three/jsm/postprocessing/EffectComposer.js",
-  "vendor/three/jsm/postprocessing/MaskPass.js",
-  "vendor/three/jsm/postprocessing/OutputPass.js",
-  "vendor/three/jsm/postprocessing/Pass.js",
-  "vendor/three/jsm/postprocessing/RenderPass.js",
-  "vendor/three/jsm/postprocessing/ShaderPass.js",
-  "vendor/three/jsm/postprocessing/UnrealBloomPass.js",
-  "vendor/three/jsm/shaders/CopyShader.js",
-  "vendor/three/jsm/shaders/LuminosityHighPassShader.js",
-  "vendor/three/jsm/shaders/OutputShader.js",
+  'real/houses.js',
+  'real/props.js',
+  'real/foliage.js',
+  'real/cars.js',
+  'people/people.js',
+  'people/bodies.js',
+  'people/sheet.js',
+  'real/tex/tarmac.webp',
+  'real/tex/grass.webp',
+  'real/tex/render.webp',
+  'real/tex/slate.webp',
+  'real/tex/stone.webp',
+  'real/tex/paving.webp',
   "vendor/three/jsm/utils/BufferGeometryUtils.js",
   "vendor/three/three.module.min.js",
 ];
+// (always asks the server: the browser's own cache can hold a file for 10 minutes, so a new version could be saved with old files in it)
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -41,7 +50,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(req, { ignoreSearch: true });
-    const net = fetch(req).then(res => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch(() => null);
+    const net = fetch(req, { cache: 'no-cache' }).then(res => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || (req.mode === 'navigate' ? c.match('index.html') : Response.error());
   }));
