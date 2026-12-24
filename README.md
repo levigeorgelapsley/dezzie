@@ -32,9 +32,26 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   the ice cream van's chime brings the grown-ups running, the hearse's horn slows the others down, the tractor shoves everything and the wee
   fifty's boost never runs dry for long.
 - `?touch=1` forces the touch controls, `?debug=1` exposes the game state as `window.DZ` (used by `tools/bot.js`,
-  a headless lap test), `?q=low|med|high` forces a graphics tier.
+  a headless lap test), `?q=low|med|high|ultra` forces a graphics tier.
 - Graphics can be set by hand on the title and pause screens (V): auto, low, medium or high, remembered in `dezzie.gfx`. Low, medium
   and high are left alone at full resolution; only auto adapts as below.
+- **Ways to play** (`game/`), all picked on the title screen (`game/menu.js`: arrow keys, controller, touch, or the key in brackets).
+  With none of them on, a race is bit for bit what it was before they existed.
+  - Weather (X, or `?cond=evening|rain|night|storm`, kept in `dezzie.cond`; the page reloads). `game/conditions.js` has the grip rules and
+    the light settings, `game/weather.js` draws it. `WET` and `NIGHT` (0 to 1) at the top of `index.html` say how wet and how dark it is.
+    Headlights, street lamps and tail lamps are not three.js lights: the nearest 16 are added to three's own shader chunks. Online races
+    always run in the default weather, as wet roads have less grip.
+  - Time trial (T): alone against the ghost of your best lap (`game/ghost.js`, kept per map and weather in `dezzie.ghost.*`, dropped if the
+    lap's points or its format change). No garage upgrades, no quid. Medal times are in `MEDALS`; a map that isn't listed gets worked-out ones.
+  - The Pension Cup (P): a race on every map in `MAP_IDS` (`game/cup.js`: weather by round, points, EASY/NORMAL/HARD), kept in `dezzie.cup`
+    between page loads. Adding a map changes the rounds, so a cup that's under way is dropped.
+  - Mayhem (Z, off to begin with, always on on Mamore Gap): the traffic, near misses, slipstream and combos on the other maps, for one player
+    or split screen, no quid. In the code `EXP` means "those rules are on", `THEME.exp` "this is the experimental map".
+  - `tools/modes-test.js` (paste after `tools/bot.js`) tests all this: `tryAll()`, `ttRun()`, `contactSheet()`, `badShaders()`, and `seedRun()`, which
+    boils a seeded race down to a hash to compare with another version. Compare freshly loaded pages: sounds draw random numbers too.
+- Ultra (`?q=ultra`, or by hand; never picked by auto, not on touch screens, and split screen gets high): `real/ultra.js`, with the picture passes
+  in `real/ultra-post.js` and the grass in `real/ultra-grass.js`. Loaded only when asked for; if the graphics card can't do it the game goes
+  back to high. Weather hooks: `ultra.set({ wet, night, gust })`, 0 to 1; `?wet=1` and `?night=1` try them out.
 - Speed: when frames come slowly the 3D picture is drawn at fewer pixels and stretched (`autoRes` in `index.html`; the HUD
   stays sharp), and only then does the graphics tier drop. `?res=0.5` to `1` pins the resolution. `tools/bench.js` measures the
   real cost of a frame on any machine (how to run it is at the top of the file).
@@ -44,6 +61,11 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   in `real/cars.js` builds them, each on first use with a sheet of its own. Preview: `tools/vehicles-preview-cars.html` (options at the top of the file).
 - Realistic look (Donegal and Mamore Gap): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
   OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
+- Cape Town has its own realistic look (`CAPE` in `index.html`, null with `?real=0`): the light, Atlantic, sea wall, promenade, Lion's Head and Table
+  Mountain (`real/capetown-scenery.js`), Sea Point's flats, shops, Victorian semis and churches on the OSM footprints (`real/capetown-buildings.js`), palms
+  and stone pines (`real/palms.js`, `real/foliage.js`), the 1975 cars (`real/capetown-cars.js`, built with the kit in `real/cars.js`), and the people, gulls and
+  penguins (`people/capetown.js`). Looks only: the ground is reshaped for the picture (`SHORE`), but the driving still uses the old heights (`slopeH`).
+  `tools/shots.js`, `view.js` and `lineup.js` draw contact sheets of places, buildings, people and cars with `?debug=1`.
 - Evening light (Donegal): `EVE` in `index.html` holds the sun's direction, colours and haze; the fog glows towards the sun.
 - Car and camera movement (both maps): body lean and dip and the wheel spin are in `sync3D`, the wider view with speed, the boost
   kick and the camera's bank in `updateCamera` (much gentler with the device's reduced-motion setting). Looks only: no effect on the race.
@@ -80,8 +102,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
 
 ## Maps
 
-Each map is a module in `maps/` (`donegal.js`, `capetown.js`, `mamore.js`) holding the baked loop, marks, water band, buildings,
-side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown|mamore` or the
+Each map is a module in `maps/` (`donegal.js`, `capetown.js`, `mamore.js`, `inishyock.js`) holding the baked loop, marks, water band, buildings,
+side roads, land use, walls, stops, poles and terrain grid; `index.html` loads one with `?map=donegal|capetown|mamore|inishyock` or the
 title screen's map picker (C goes round them; the choice is kept in localStorage and switching reloads the page). Everything that
 differs per map in the game itself (names, villages, signs, AI drivers, animals, lines, colours) is in `THEMES` in
 `index.html`. Online races only pair players on the same map (`NET_V` gets the map name).
@@ -94,7 +116,7 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   OSM coastline along the loop's axis. Modern shop and building names from OSM are left out.
 - **Mamore Gap** (`?map=mamore`, "Dezzie's Mamore Gap Mayhem"): the **experimental** map, a 3.5 km loop in Inishowen. The shore
   road (L1581) and the climb towards the Gap (L1531) are real; the hairpin descent back to the lough is made up, as no real road
-  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `THEME.exp`, so
+  closes the loop (`tools/route_mamore.py`). Heights are at their real size (`vex: 1`). New mechanics live behind `EXP` (Mayhem), so
   the other maps play exactly as before: two-way traffic (`makeTraffic`, `updateTraffic`), near misses (`nearMiss`), slipstream and
   slingshot (`updateTow`), and a combo that makes each of those, and each sheep or pedestrian, fill more of the boost until a crash
   wipes it (`risk`, `comboBreak`). The boost barely refills by itself there. Eleven numbered checkpoints plus the start line
@@ -106,6 +128,15 @@ differs per map in the game itself (names, villages, signs, AI drivers, animals,
   rushes and boulders instead of fields and hedges. Traffic is built in `real/cars.js` like the racers (`out.hatch`, `bus`, `silage`;
   the hatchbacks are the Polo and Micra shapes repainted by the shader) and heard through `sound/sound.js` (the four nearest engines).
   Traffic edges round a car stopped in front of it (`t.away`), so nobody gets shoved back down the road.
+- **Inishyock** (`?map=inishyock`, "Dezzie's Inishyock Invasion"): an island that is **entirely made up**, unlike the others: no real roads,
+  people or places, and nothing baked. `maps/inishyock.js` works the course, coast, hills, houses and walls out as it loads (the same
+  every time) and holds its own `THEME`; `maps/inishyock-play.js` has its rules and `real/island.js` its sea, sand, cliffs and landmarks
+  (`ISLE` and `MD.ISLAND` in `index.html` are where they plug in). 5.2 km: flat out along the strand, up two hairpins, round the cliffs
+  and the lighthouse, over a humpy bog road and down to the harbour. Wet sand by the water is fast and dry sand isn't; the tide comes in
+  as the leader goes round, so the fast line of the first lap is under a foot of sea on the second. Cars leave the ground over humps. The
+  broken pier at the harbour cuts the corner: jump the gap at about 420 units/s or more (top speed is about 625) and it saves two or
+  three seconds, come up short and it's a swim and another go. Uses the `THEME.exp` rules (traffic, checkpoints, combos) as Mamore Gap
+  does; the checkpoints are given in metres (`ISLAND.GATES`) and turned into lap points on load. No online races; split screen works.
 - Baking a map (data under `~/claude/dezzie-racer-data/<map>/`, not in the repo):
   `python3 tools/bake_osm.py <data dir> maps/<map>.js <map>` then
   `python3 tools/bake_dem.py <dem.tif> maps/<map>.js <bake dir> <map>`. Waypoints, origin and village spots for each map are

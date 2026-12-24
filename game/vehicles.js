@@ -1,7 +1,7 @@
 // Every vehicle a person can pick, as plain data, and where each one's model comes from.
 //
 //   id, name, blurb, kind ('car' | 'bike' | 'quad'), plate (za: its plate in Cape Town), stats (1..5, only for the bars)
-//   model     the model's key: real/cars.js, maps/capetown-cars.js, real/bikes.js or real/garage-cars.js (SOURCES, below)
+//   model     the model's key: real/cars.js, real/capetown-cars.js, real/bikes.js or real/garage-cars.js (SOURCES, below)
 //   maps      null = every map, or a list of map ids
 //   maxSpeed, accel, turn, mass   as in the game's own cars (the Polo: 625, 250, 2.05, 1). grip: 1 = the Polo's
 //   len, wid  what knocks people over; r: the circle that hits walls and other cars (the Polo: 22)
@@ -70,7 +70,7 @@ export const FALL_QUIPS = {
 // ---------------------------------------------------------------- models: only the files that a picked vehicle needs are fetched
 const SOURCES = {
   cars: { keys: ['polo', 'van', 'micra', 'subaru', 'tractor'], url: '../real/cars.js', make: (m, H) => m.makeCars(H.today) },
-  capetown: { keys: ['cortina', 'kombi', 'beetle', 'valiant', 'bakkie'], url: '../maps/capetown-cars.js', make: (m, H) => m.makeCapeTownCars(H.seventies) },
+  capetown: { keys: ['cortina', 'kombi', 'beetle', 'valiant', 'bakkie'], url: '../real/capetown-cars.js', make: (m, H) => import('../real/cars.js').then(c => c.makeCars(Object.assign({}, H.today, { cast: m.CAPE_CARS }))) },
   bikes: { keys: ['honda50', 'racer', 'tourer', 'vintage', 'quad'], url: '../real/bikes.js', make: (m, H) => m.makeBikes(H.today), specs: m => m.BIKE_SPECS },
   garage: { keys: ['hiace', 'corolla', 'landy', 'icecream', 'hearse'], url: '../real/garage-cars.js', make: (m, H) => m.makeGarageCars(H.today), specs: m => m.GARAGE_SPECS },
 };
@@ -81,8 +81,8 @@ export function vehLoader(into, H) {
   return function load(model) {
     if (into[model]) return Promise.resolve(true);
     const s = Object.values(SOURCES).find(s => s.keys.includes(model)); if (!s) return Promise.resolve(false);
-    if (!done[s.url]) done[s.url] = import(s.url).then(m => {
-      const out = s.make(m, H), size = s.specs ? s.specs(m) || {} : {};
+    if (!done[s.url]) done[s.url] = import(s.url).then(async m => {
+      const out = await s.make(m, H), size = s.specs ? s.specs(m) || {} : {};
       for (const k of s.keys) { if (out[k] && !into[k]) into[k] = out[k]; const v = VEHICLES.find(v => v.model === k); if (v && size[k]) { v.len = size[k].len; v.wid = size[k].wid; } }   // (as long and wide as it was really built)
     }).catch(e => { console.warn('No model for ' + model + ':', e.message); if (!navigator.onLine) delete done[s.url]; });
     return done[s.url].then(() => !!into[model]);

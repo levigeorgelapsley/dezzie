@@ -192,8 +192,8 @@
     <button id="netBtn">ONLINE (O)</button>
     <div class="acctline"><span id="acctLine">Racing as a guest</span> <button id="acctBtn" class="small">GARAGE &amp; ACCOUNT (G)</button></div>
     <div class="picks">
-    <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button> <button id="mapMG" class="small">MAMORE GAP · EXPERIMENTAL</button></div>
-    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button></div>
+    <div class="mappick">MAP (C): <button id="mapDL" class="small">DONEGAL · TODAY</button> <button id="mapCT" class="small">CAPE TOWN · 1975</button> <button id="mapMG" class="small">MAMORE GAP · EXPERIMENTAL</button> <button id="mapIY" class="small">INISHYOCK · MADE UP</button></div>
+    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button> <button data-gfx="ultra" class="small">ULTRA</button></div>
     </div>
     <div class="credit">Roads, river and village layout: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)<br>
       Hills: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA<br>
@@ -214,7 +214,7 @@
 
 <div id="pause" class="overlay hidden">
   <div class="panel"><h1>PAUSED</h1><h2>Dezzie's having a wee cup of tea. Press P (or tap here<span class="padonly">, or A / Start on the controller</span>) to go on.</h2>
-    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button></div></div>
+    <div class="mappick gfxpick">GRAPHICS (V): <button data-gfx="auto" class="small">AUTO</button> <button data-gfx="low" class="small">LOW</button> <button data-gfx="med" class="small">MEDIUM</button> <button data-gfx="high" class="small">HIGH</button> <button data-gfx="ultra" class="small">ULTRA</button></div></div>
 </div>
 
 <div id="lobby" class="overlay hidden">
@@ -337,6 +337,10 @@ import { vehById, vehLoader, playHorn, FALL_QUIPS } from './game/vehicles.js';  
 import { makePicker } from './game/pick.js';   // the "pick yer vehicle" screen
 import * as BIKE from './game/bike.js';   // what two wheels do differently
 import { makeBlood } from './game/blood.js';   // a wee splatter under whatever gets hit
+import { pickCond, pageURL, wetRules, gust, LOOKS, COND_IDS, CONDS, read as recall, write as remember } from './game/conditions.js';   // rain, night, storm
+import { makeTrial, glassCar, drawTrial, fmt2, fmtD, MEDAL, bestLap } from './game/ghost.js';   // the time trial
+import { makeCup, DIFFS } from './game/cup.js';   // the Pension Cup
+import { buildMenu, padVert } from './game/menu.js';
 // ---------------------------------------------------------------- basics
 const cv = document.getElementById('hud');
 let ctx = cv.getContext('2d');
@@ -371,13 +375,19 @@ const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 // The map: Donegal (default), Cape Town in 1975 or Mamore Gap (?map=capetown|mamore, or picked on the title screen and remembered).
 // (a join link with no map in it is a Donegal race, whatever was picked here last)
 // Each map's baked data (OSM roads, buildings, land use, water, DEM heights) is a module of its own in maps/.
-const MAP_IDS = ['donegal', 'capetown', 'mamore'];
+const MAP_IDS = ['donegal', 'capetown', 'mamore', 'inishyock'];
 const MAP_ID = (() => { const m = location.search.match(/[?&]map=(\w+)/); const v = m ? m[1] : /[?&]join=/.test(location.search) ? 'donegal' : localStorage.getItem('dezzie.map'); return MAP_IDS.includes(v) ? v : 'donegal'; })();
+// the weather (game/conditions.js; see there): how wet it is and how dark, each 0..1. Both 0 is every map as it was made.
+const COND = pickCond(), WET = COND.wet, NIGHT = COND.night, RULES = wetRules(WET);
+const WX_MOD = COND.id !== 'evening' ? await import('./game/weather.js') : null;
 const MD = await import(`./maps/${MAP_ID}.js`);
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
 const DGCARS = MAP_ID !== 'capetown' ? await import('./real/cars.js') : null;     // Bridie's Micra
+// Sea Point's own parts of the realistic look (null with ?real=0, which still shows the old cartoon one)
+const CAPE = MAP_ID === 'capetown' && !/[?&]real=0/.test(location.search) ? Object.assign({}, ...await Promise.all(['capetown-scenery', 'capetown-buildings', 'palms', 'capetown-cars', 'cars', '../people/capetown'].map(n => import(`./real/${n}.js`)))) : null;
 // the realistic look's own parts (today's maps, not Cape Town in 1975): walls, bales, lights; houses; 3D people, cows and sheep
-const [{ wallBuilder, baleModel, potholeModel, lampInto, tube }, { buildHouses }, { makeCreatures }] = MAP_ID !== 'capetown' ? await Promise.all([import('./real/props.js'), import('./real/houses.js'), import('./people/people.js')]) : [{}, {}, {}];
+const [{ wallBuilder, baleModel, potholeModel, lampInto, tube }, { buildHouses }, { makeCreatures }] = MAP_ID !== 'capetown' || CAPE ? await Promise.all([import('./real/props.js'), import('./real/houses.js'), import('./people/people.js')]) : [{}, {}, {}];
+const ISL = MD.ISLAND ? await Promise.all([import('./maps/inishyock-play.js'), import('./real/island.js')]) : null;   // Inishyock only: its rules (sand, tide, flight, the pier) and its landmarks, sea and cliffs
 const { RAW_M, MARKS, RIVER_M, OSM_BUILDINGS, OSM_SIDE, OSM_LANDUSE, OSM_WALLS, OSM_STOPS, OSM_POLES, DEM_GRID, ROAD_HDM, ROAD_HW, ROAD_JUNC } = MD;
 // What differs between the maps besides their data: names, people, signs, animals, scenery and the cars.
 // (Everything here is made up, like everyone in the game; the places and roads are real.)
@@ -455,8 +465,10 @@ THEMES.mamore = Object.assign({}, THEMES.donegal, {
   win: ['DEZZIE WINS! Pints in Lenan are on him.', 'SECOND! Not bad for a man of 84.', 'THIRD. Must\'ve been the school bus.', 'LAST. Beaten by a tractor. Up a mountain.'],
   champ: 'KING O\' THE GAP!',
 });
+if (MD.THEME) THEMES[MAP_ID] = Object.assign({}, THEMES.donegal, MD.THEME);   // (Inishyock's text lives with its map)
+else THEMES.inishyock = { title: 'INISHYOCK', ai: ['Big Packie', 'Ferry Ciarán', 'Bridie Mór'].map(name => ({ name })) };   // (all the other maps need of it: the cup's list of rounds and rivals)
 const THEME = THEMES[MAP_ID];
-const S = 7.5, ROAD_HALF = 85, STEP = 24, LAPS = 2;
+const S = 7.5, ROAD_HALF = 85, STEP = 24; let LAPS = 2;   // (a time trial has no end of them)
 const KMH = 0.19; // speedo: game units/s to km/h on the dial (the Polo tops out at about 120, 170 on the Pension Boost)
 const RAW = RAW_M;
 const T = (() => {
@@ -519,6 +531,10 @@ const RIV_BANKS = [1, -1].map(sd => {
 const RIV_BOX = RIV.reduce((m, p) => [Math.min(m[0], p.x), Math.min(m[1], p.y), Math.max(m[2], p.x), Math.max(m[3], p.y)], [Infinity, Infinity, -Infinity, -Infinity]);
 const _rn = { d: 0, x: 0, y: 0, i: 0, h: 0 };
 function riverNear(x, y) { // nearest point on the centreline (shared result object)
+  if (MD.ISLAND) {   // the sea is all round: a point 1000 units straight out from the nearest shore stands in for the middle of the river
+    const sd = MD.ISLAND.sd, d = sd(x / S, y / S) * S; let gx = sd(x / S + 6, y / S) - sd(x / S - 6, y / S), gy = sd(x / S, y / S + 6) - sd(x / S, y / S - 6); const l = Math.hypot(gx, gy) || 1; gx /= l; gy /= l;
+    _rn.x = x - gx * 2000; _rn.y = y - gy * 2000; _rn.i = 0; _rn.d = 2000; _rn.h = 2000 - d; return _rn;
+  }
   let bd = Infinity;
   for (let i = 0; i < RIV.length - 1; i++) {
     const a = RIV[i], b = RIV[i + 1];
@@ -531,6 +547,7 @@ function riverNear(x, y) { // nearest point on the centreline (shared result obj
   _rn.d = Math.sqrt(bd); return _rn;
 }
 function inRiver(x, y, margin = 0) {
+  if (MD.ISLAND) return MD.ISLAND.sd(x / S, y / S) * S < margin;
   if (x < RIV_BOX[0] - 6000 || x > RIV_BOX[2] + 6000 || y < RIV_BOX[1] - 6000 || y > RIV_BOX[3] + 6000) return false;
   const r = riverNear(x, y); return r.d < r.h + margin;
 }
@@ -581,7 +598,7 @@ function offCorner(i) {
 // Heights are game units above the Foyle's water level (so the river stays at y = 0), drawn VEX times their real size:
 // the cars are drawn about 2.2x real size and go about 3x real speed, so true-scale slopes would hardly show.
 const VEX = THEME.vex || 2, HS = S * VEX;
-const DEMG = DEM_GRID, DEMA = (() => {
+const DEMG = DEM_GRID, DEMA = DEM_GRID.h ? DEM_GRID.h.map(v => (v - DEMG.wl) * HS) : (() => {   // (h: heights worked out by the map itself, metres)
   const b = atob(DEMG.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
   const dv = new DataView(u.buffer), a = new Float32Array(u.length / 2);
   for (let i = 0; i < a.length; i++) a[i] = (dv.getInt16(i * 2, true) / 10 - DEMG.wl) * HS;
@@ -648,6 +665,10 @@ const TX0 = Math.ceil(DEMG.x0 * S / TCELL) * TCELL, TY0 = Math.ceil(DEMG.y0 * S 
 const TNX = Math.floor(((DEMG.x0 + (DEMG.nx - 1) * DEMG.step) * S - TX0) / TCELL) * 8 + 1, TNY = Math.floor(((DEMG.y0 + (DEMG.ny - 1) * DEMG.step) * S - TY0) / TCELL) * 8 + 1;
 const TH = new Float32Array(TNX * TNY), TNRM = new Float32Array(TNX * TNY * 2);
 for (let j = 0; j < TNY; j++) for (let i = 0; i < TNX; i++) TH[j * TNX + i] = groundA(TX0 + i * TG, TY0 + j * TG);
+// Cape Town's realistic look redraws the shore and the hill (promenade, beach, true proportions); the slopes the cars feel
+// (slopeH) stay as they were, so it drives the same, and the same as the other end online
+const TH0 = CAPE && TH.slice(), SHORE = CAPE && CAPE.shapeGround({ TH, TNX, TNY, TG, TX0, TY0, T, N, roadNear, riverNear, RIV, roads: OSM_SIDE });
+if (MD.ISLAND) for (let j = 0; j < TNY; j++) for (let i = 0; i < TNX; i++) TH[j * TNX + i] = MD.ISLAND.shape(TX0 + i * TG, TY0 + j * TG, TH[j * TNX + i]);   // (cliffs, beach and sea bed cut out of it)
 for (let j = 0; j < TNY; j++) for (let i = 0; i < TNX; i++) {   // smooth normals (x and z parts; y is 1 before normalising)
   const k = j * TNX + i, hx = (TH[j * TNX + Math.min(TNX - 1, i + 1)] - TH[j * TNX + Math.max(0, i - 1)]) / (2 * TG), hz = (TH[Math.min(TNY - 1, j + 1) * TNX + i] - TH[Math.max(0, j - 1) * TNX + i]) / (2 * TG);
   TNRM[k * 2] = -hx; TNRM[k * 2 + 1] = -hz;
@@ -660,10 +681,14 @@ function triAt(x, y) {
   else { _tw[0] = k; _tw[1] = k + TNX; _tw[2] = k + TNX + 1; _tw[3] = 1 - fy; _tw[4] = fy - fx; _tw[5] = fx; }
   return _tw;
 }
-function groundH(x, y) { const w = triAt(x, y); return TH[w[0]] * w[3] + TH[w[1]] * w[4] + TH[w[2]] * w[5]; }
+const slopeH = (x, y) => { if (!TH0) return groundH(x, y); const w = triAt(x, y); return TH0[w[0]] * w[3] + TH0[w[1]] * w[4] + TH0[w[2]] * w[5]; };
+let DECK = null;   // Inishyock: the pier and quays standing over the terrain (x, y) => height
+function meshH(x, y) { const w = triAt(x, y); return TH[w[0]] * w[3] + TH[w[1]] * w[4] + TH[w[2]] * w[5]; }
+function groundH(x, y) { if (SHORE) { const l = SHORE.level(x, y); if (l !== null) return l; } return DECK ? Math.max(meshH(x, y), DECK(x, y)) : meshH(x, y); }
 // the smooth (drawn) normal there, as [nx, ny, nz] (shared)
 const _gn = [0, 1, 0];
 function groundN(x, y) {
+  if (SHORE && SHORE.level(x, y) !== null) { _gn[0] = _gn[2] = 0; _gn[1] = 1; return _gn; }
   const w = triAt(x, y), nx = TNRM[w[0] * 2] * w[3] + TNRM[w[1] * 2] * w[4] + TNRM[w[2] * 2] * w[5], nz = TNRM[w[0] * 2 + 1] * w[3] + TNRM[w[1] * 2 + 1] * w[4] + TNRM[w[2] * 2 + 1] * w[5];
   const l = Math.hypot(nx, 1, nz); _gn[0] = nx / l; _gn[1] = 1 / l; _gn[2] = nz / l; return _gn;
 }
@@ -676,7 +701,7 @@ const VILLAGES = THEME.villages.map(v => ({ name: v.name, ga: v.ga, x: MD[v.at][
     for (const [x, y, w, h, a, kind] of OSM_BUILDINGS) {
       if (kind === 'shed') continue;
       if (Math.abs(x * S - p.x) < 600 && Math.abs(y * S - p.y) < 600 && Math.hypot(x * S - p.x, y * S - p.y) < 600) {
-        for (let vi = 0; vi < VILLAGES.length; vi++) if (Math.hypot(p.x - VILLAGES[vi].x, p.y - VILLAGES[vi].y) < 720 * S) return vi;
+        for (let vi = 0; vi < VILLAGES.length; vi++) if (Math.hypot(p.x - VILLAGES[vi].x, p.y - VILLAGES[vi].y) < (MD.ISLAND ? VILLAGES[vi].r : 720 * S)) return vi;
       }
     }
     return -1;
@@ -833,10 +858,10 @@ const rectOK = (b, minRoad) => !rectClash(b, minRoad);
   const WALLS = ['#efece4', '#e9e3d3', '#f3eedd', '#e4e1da', '#d9d4c7', '#efe2bd', '#e8d9b0', '#dfe6e8', '#f0dcd2', '#e3ead9', '#c9c1b0', '#f2efe6'];
   const generic = THEME.urban ? [['CAFÉ', '#2e5e3a'], ['BOTTLE STORE', '#7a1d1d'], ['FISH & CHIPS', '#d4a017'], ['BIOSCOPE', '#6a4a8a'], ['BARBER', '#2a4f8a'], ['HOTEL', '#c94f2a'], ['GARAGE', '#4a4a4a'], ['RECORDS', '#b0306a'], ['BUTCHERY', '#8a2a2a'], ['SURF SHOP', '#1d6a8a']]
     : [['PUB', '#2e5e3a'], ['SHOP', '#c94f2a'], ['CHIPPER', '#d4a017'], ['BOOKIES', '#7a1d1d'], ['BARBER', '#2a4f8a'], ['HALL', '#6a4a8a'], ['GARAGE', '#4a4a4a']];
-  const real = OSM_BUILDINGS.map(([x, y, w, h, a, kind, label, lv, roof, dm], k) => {
+  const real = OSM_BUILDINGS.map(([x, y, w, h, a, kind, label, lv, roof, dm, paint], k) => {
     const gx = x * S, gy = y * S, [i] = nearestIdx(gx, gy), p = T[i];
     const vi = VILLAGES.findIndex(v => Math.hypot(gx - v.x, gy - v.y) < v.r * 1.5);
-    return { k, gx, gy, i, w: clamp(w * S, 40, 420), h: clamp(h * S, 36, 320), a, kind, label: label || null, lv, roof, dm, vi, area: w * h,
+    return { k, gx, gy, i, paint, w: clamp(w * S, 40, 420), h: clamp(h * S, 36, 320), a, kind, label: label || null, lv, roof, dm, vi, area: w * h,
       dc: vi >= 0 ? Math.hypot(gx - VILLAGES[vi].x, gy - VILLAGES[vi].y) : Infinity };
   }).sort((u, v) => u.dm - v.dm);
   const gen = VILLAGES.map((v, vi) => generic.filter((g, j) => j % 2 === vi || j < 2).slice(0, THEME.urban ? 7 : 4));
@@ -849,7 +874,7 @@ const rectOK = (b, minRoad) => !rectClash(b, minRoad);
     if (r.kind === 'po') colour = '#1d7a4c';
     if (!label && main && !shed && gen[r.vi].length && r.w > 60) { const g = gen[r.vi].shift(); label = g[0]; colour = g[1]; }
     const b = { x: r.gx, y: r.gy, w: r.w, h: r.h, a: r.a, roof: shed ? '#8f9aa3' : spick(ROOFS), wall: colour || WALLS[Math.floor(hash(r.k, 13) * WALLS.length)],
-      label, special: !!colour || r.kind === 'church' || r.kind === 'school', church: r.kind === 'church', shed, levels, roofShape: roof };
+      paint: r.paint, label, special: !!colour || r.kind === 'church' || r.kind === 'school', church: r.kind === 'church', shed, levels, roofShape: roof };
     // push it back from whichever road it is on, a bit at a time
     for (let tries = 0; tries < 12; tries++) {
       const why = rectClash(b, 45, 2);
@@ -949,6 +974,10 @@ for (const j of JUNC) {
 const FIELD = THEME.urban ? ['#6f9a4a', '#7aa352', '#88a45a', '#6a8f45', '#93a86a', '#7f9a55', '#8aa060'] : THEME.mountain ? ['#6f7a3c', '#7d7b42', '#66753a', '#86784a', '#75803f', '#6d6a3e', '#7f8848'] : ['#5f9e3f', '#6aab45', '#57913a', '#74b04d', '#4f8a35', '#83b85a', '#62a242'];
 const CELL = TCELL;   // (the terrain mesh is built field by field)
 
+// Inishyock's own rules. (Its trees are few and its thatched cottages, church and lighthouse are solid like the houses, but drawn by real/island.js: `own`)
+const ISLE = ISL ? ISL[0].makeIslePlay({ ISLAND: Object.assign({}, MD.ISLAND, { DECKS: MD.DECKS }), THEME, S, T, N, meshH, roadEdge, nearestIdx, puff, sfx, buzz, addText, pick, skids: () => skids, clamp }) : null;
+if (ISLE) { DECK = ISLE.deckH; for (const o of ISL[1].solids(MD.ISLAND, S)) buildings.push(o); }
+
 // ---------------------------------------------------------------- cars
 // collision sizes for the cars that have them (the Cape Town cars' come from their models)
 const CAR_SIZE = CTCARS ? Object.assign({}, CTCARS.CAR_SPECS) : {};
@@ -957,9 +986,17 @@ function makeCar(o) {
     boosting: false, finished: false, finishTime: 0, steer: 0, mass: 1, sunk: 0, potCd: 0, stuckT: 0, arm: 0,
     len: 68, wid: 34, lane: 0, wrongT: 0 }, o);
 }
-let traffic = [];   // other people's cars, just going about their day (only on maps with THEME.exp)
+let traffic = [];   // other people's cars, just going about their day (only with EXP on)
+// what's being played: 'race' (one player, split screen, online), 'tt' (time trial) or 'cup' (a round of the Pension Cup)
+let MODE = 'race', TRIAL = null, WIND = null;
+const CUP = makeCup({ ids: MAP_IDS, THEMES });
+// the mechanics that started on Mamore Gap (traffic, near misses, slipstream, combos): always on there, anywhere else with MAYHEM
+// picked on the title screen. (THEME.exp is the map itself: its checkpoints, its menus, no online.) Settled at the start of each race.
+let MAYHEM = recall('dezzie.mayhem') === '1', EXP = !!THEME.exp;
 let cars, player, peds, sheep, cows, bales, potholes, particles, texts, skids;
 let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0, now = 0;
+// what a best lap and its ghost are kept under: the weather, and the vehicle if it isn't the map's usual one (a bike's lap is no use to a Polo)
+const trialKey = () => { const p = PICK && PICK.chosen(0); return COND.id + (p && p.veh.id !== THEME.p1 ? '.' + p.veh.id : ''); };
 let PICK = null;   // the "pick yer vehicle" screen (game/pick.js), and what each player has picked
 // A player's car if they've picked something other than the usual: what to change on the car newRace0 makes (null: nothing at all, so the usual
 // ones drive exactly as they always have). Online everyone has the usual. c.veh is only there on a picked one; c.bike if it leans.
@@ -1044,9 +1081,11 @@ function newRace() {
   // online: both ends build the same race from the host's seed (pedestrians, sheep, bales, potholes all match at the start)
   const mathRandom = Math.random;
   if (NET.on) { seed = NET.seed; Math.random = srnd; }
+  else if (MODE === 'tt') { seed = 1987; Math.random = srnd; }   // (time trial: the same potholes and bales every time)
   try { newRace0(); } finally { Math.random = mathRandom; }
 }
 function newRace0() {
+  EXP = !NET.on && (THEME.exp ? MODE !== 'tt' : MAYHEM && MODE === 'race'); LAPS = MODE === 'tt' ? Infinity : 2;
   cars = [
     // speeds are game units/s (the road is 7.5 units to the metre); accel is set so 0 to top speed takes the same time as ever
     ...THEME.ai.map(o => makeCar(Object.assign({}, o, CAR_SIZE[o.type]))),
@@ -1062,11 +1101,13 @@ function newRace0() {
   // upgrades bought in the garage (the account's): on the local player's car, not in split screen (that stays level)
   const fx = ACC.effects();
   for (const c of humans) { c.fx = { accel: 1, top_speed: 1, grip: 1, boost_cap: 1, boost_power: 1, knockback: 1, horn: 1 }; c.topKmh = 0; }
-  if (!TWO && !NET.on) { player.fx = fx;   // garage upgrades: single player only (two-player and online races stay level)
+  if (MODE === 'cup' && CUP.data) { const d = DIFFS[CUP.data.diff]; for (const c of cars) if (!c.player) { c.maxSpeed *= d.speed; c.skill *= d.skill; } }
+  if (MODE === 'tt') { cars = [player]; placeOnGrid(player, -42, 0); }   // (back up the road: the first lap has a flying start like the rest)
+  if (!TWO && !NET.on && MODE !== 'tt') { player.fx = fx;   // garage upgrades: single player only (two-player and online races stay level)
     player.maxSpeed *= fx.top_speed; player.accel *= fx.accel; }
   humans.forEach((c, k) => Object.assign(c, { pi: k, who: pickedWho(k, c.veh), driver: k ? 'nuala' : 'dezzie', stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
     banner: null, bubble: null, quip: null, hintT: 0, lastLap: 1, lastVillage: -2, shake: 0 }));
-  traffic = THEME.exp ? makeTraffic() : [];
+  traffic = EXP ? makeTraffic() : [];
   peds = [];
   VILLAGES.forEach((v, vi) => {
     const idxs = []; for (let i = 0; i < N; i++) if (T[i].vil === vi) idxs.push(i);
@@ -1088,21 +1129,31 @@ function newRace0() {
     i = offCorner(i);
     cows.push({ i, lat: -T[i].hw - 50, dirn: 1, wait: rand(0, 4), x: 0, y: 0, mooT: 0, r: THEME.sea ? 16 : 24 });
   }
+  if (MODE === 'tt') cows = [];   // (a cow in the road is nobody's fault, but it's not a fair lap either)
   bales = [];
-  const nb = THEME.exp ? 12 : 26;   // (a shorter lap, with traffic to mind as well)
+  const nb = THEME.exp ? 12 : EXP ? 18 : 26;   // (a shorter lap, with traffic to mind as well)
   for (let k = 0; k < nb; k++) {
     const i = offCorner(Math.floor(N * (0.05 + k * 0.036 * 26 / nb)) % N), q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70) * (q.hw / ROAD_HALF);
     bales.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, alive: true, a: q.a });
   }
   potholes = [];
-  for (let k = 0; k < (THEME.exp ? 11 : 22); k++) {
+  for (let k = 0; k < (THEME.exp ? 11 : EXP ? 16 : 22); k++) {
     let i; do { i = Math.floor(Math.random() * N); } while (i < 40 || i > N - 20);
-    i = offCorner(i);
+    i = offCorner(i); if (T[i].sand) continue;   // (none on Inishyock's strand)
     const q = T[i], lat = rand(-65, 65) * (q.hw / ROAD_HALF);
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
   }
+  TRIAL = MODE !== 'tt' ? null : makeTrial({ map: MAP_ID, cond: trialKey(), N, T, STEP, wet: WET, splits: (GATES.length ? GATES.filter(g => g > 0 && g < N - 40) : [1, 2, 3, 4, 5, 6, 7].map(k => Math.round(N * k / 8))), on: {
+    lap(t, better, was, medal) {
+      player.banner = { text: fmt2(t), sub: (better ? was === null ? 'THAT\'S THE ONE TO BEAT' : `BEST YET! ${fmtD(t - was)}` : `${fmtD(t - was)} on your best`) + (medal >= 0 ? ` · ${MEDAL[medal][2]}` : ''), t: 3 };
+      if (!player.bot) { sfx(better ? 'finish' : 'lap'); if (better) sfx('cheer', { wait: 0.2 }); }
+      for (const b of bales) b.alive = true;
+      if (better && !TRIAL.saved) toast('Couldn\'t save that ghost (no room in this browser)');
+    },
+    split(n, d) { if (!player.bot) sfx('ok', { g: 0.6, rate: d < 0 ? 1.5 : 1 }); } } });
   particles = []; texts = []; skids = [];
   raceTime = 0; countdown = 3.99; finishDelay = 0; lateT = 0;
+  if (ISLE) ISLE.newRace();
   if (typeof VIEWS !== 'undefined') for (const v of VIEWS) v.yaw = null;
   if (typeof resetScene === 'function') resetScene();
 }
@@ -1115,7 +1166,7 @@ function initAudio() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = muted ? 0 : VOLUME; master.connect(AC.destination);
-    SND = makeSound(AC, master, MAP_ID === 'capetown' ? MAP_ID : 'donegal');
+    SND = makeSound(AC, master, MAP_ID === 'capetown' ? MAP_ID : 'donegal'); WX?.sound(AC, master);
     loadVoices();
   } catch (e) { AC = SND = null; }
 }
@@ -1429,8 +1480,11 @@ function padStep(P, g) {
   if (PAD_ACTIONS.some(hit)) initAudio();
   // left / right flicks on the menus
   const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
-  if (state === 'title') {
-    if (flick && !TOUCH) setTitleSel(clamp(titleSel + flick, 0, THEME.exp ? 1 : 2));
+  const onMenu = state === 'title' || state === 'cup', vert = onMenu ? padVert(g, hatIdx) : 0, updown = vert && vert !== P.navV ? vert : 0; P.navV = vert;
+  if (onMenu && (flick || updown) && !TOUCH) (state === 'cup' ? MENU.cupNav : MENU.nav).move(updown ? 0 : flick, updown);
+  if (state === 'cup') {
+    if (hit('gas') || hit('pause')) onPress('enter'); else if (hit('brake')) onPress('escape');
+  } else if (state === 'title') {
     if (hit('gas') || hit('pause')) onPress('enter');
     if (hit('reset')) startPadSetup(P);
     if (hit('horn')) PICK.open(0);
@@ -1451,6 +1505,7 @@ function padStep(P, g) {
     else if (hit('brake') && !TOUCH) goTitle();
   } else {
     if (hit('gas') && paused) onPress('p');
+    if (hit('reset') && paused) quitRace();
     if (hit('pause')) onPress('p');
     const car = TWO ? humans[P.slot] : player;   // in 1-player either controller drives Dezzie
     if (car && state === 'race' && !paused && hit('reset')) resetHuman(car);
@@ -1565,17 +1620,21 @@ document.getElementById('psReset').addEventListener('click', () => {
 addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSetup(false); });
 addEventListener('touchstart', () => { for (const P of pads) P.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', e => { if (paused && !e.target.closest('.gfxpick')) onPress('p'); });
-document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
+document.getElementById('startBtn').onclick = () => { initAudio(); startRace(false); };
 // the map: picking the other one reloads the page with it (each map's world is built once, as the page loads)
 function setMap(id) {
   if (id === MAP_ID || state !== 'title') return;
   localStorage.setItem('dezzie.map', id);
   location.href = location.pathname + location.search.replace(/([?&])map=\w+&?/, '$1').replace(/[?&]$/, '');
 }
+// the weather is settled as the page loads too. (?cond= in the address wins over the one remembered, so it goes when another is picked)
+function setCond(id) { if (id === COND.id || state !== 'title') return; remember('dezzie.cond', id); location.href = pageURL({ cond: null }); }
+function setMayhem(v) { if (THEME.exp) return; MAYHEM = v; remember('dezzie.mayhem', v ? '1' : '0'); MENU.mayhem(v); showModeInfo(); }
 document.getElementById('mapDL').onclick = () => setMap('donegal');
 document.getElementById('mapCT').onclick = () => setMap('capetown');
 document.getElementById('mapMG').onclick = () => setMap('mamore');
-document.getElementById({ donegal: 'mapDL', capetown: 'mapCT', mamore: 'mapMG' }[MAP_ID]).classList.add('on');
+document.getElementById('mapIY').onclick = () => setMap('inishyock');
+document.getElementById({ donegal: 'mapDL', capetown: 'mapCT', mamore: 'mapMG', inishyock: 'mapIY' }[MAP_ID]).classList.add('on');
 for (const b of document.querySelectorAll('[data-gfx]')) b.onclick = () => { setGfx(b.dataset.gfx); b.blur(); };   // (blur: Space is the handbrake)
 // ---------------------------------------------------------------- accounts: quid for races and challenges, upgrades in the garage
 // (the server keeps the accounts and does all the sums: accounts/server.py; the game only reports finished races)
@@ -1657,6 +1716,8 @@ function reportResult(st) {
   const box = gid('finQuid'), me = player;
   if (THEME.exp) { box.textContent = 'No quid on the experimental map (yet).'; return; }
   if (humans.some(h => h.veh)) { box.textContent = 'No quid for that one: the garage only pays out when everybody\'s in the usual motors.'; return; }   // (its limits on what's believable are set by those)
+  if (EXP) { box.textContent = 'No quid with MAYHEM on. The insurance took it.'; return; }
+  if (MODE === 'cup' && CUP.data?.diff === 'easy') { box.textContent = 'No quid in the EASY cup. The glory will have to do.'; return; }
   if (!ACC.loggedIn()) { box.innerHTML = 'Log in in the garage (<b>G</b> on the title screen) to earn quid for races like that.'; return; }
   if (!me.finished) { box.textContent = 'No quid for not finishing!'; return; }
   box.textContent = 'Counting the quid...';
@@ -1705,14 +1766,39 @@ if (MAP_ID === 'capetown') {   // the title, lobby and online screens for Cape T
 document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 
 // ---- modes: the title picks 1 or 2 players; 2 goes through the "who's driving" screen (state 'lobby')
-let titleSel = 0;
-function setTitleSel(k) {
-  titleSel = TOUCH ? 0 : k;
-  document.getElementById('startBtn').classList.toggle('sel', titleSel === 0);
-  document.getElementById('twoBtn').classList.toggle('sel', titleSel === 1);
-  document.getElementById('netBtn').classList.toggle('sel', titleSel === 2);
+// and TIME TRIAL and the PENSION CUP (state 'cup': its own screen) are one player only
+const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP', inishyock: 'INISHYOCK' };
+const placeName = id => PLACES[id] || (THEMES[id].title || id).replace(/^.*?[:·–-] */, '').toUpperCase();
+const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, mayhemLocked: !!THEME.exp, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
+  restart: () => { if (!paused || MODE === 'cup') return; unpause(); startRace(TWO); }, quit: () => quitRace() });
+MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
+function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
+// the line under the big buttons: what's in store with the options as they are
+function showModeInfo() {
+  const t = bestLap(MAP_ID, trialKey(), N), n = CUP.next();
+  MENU.info([COND.id !== 'evening' && `<b>${condName(COND)}</b>: ${{ rain: 'slippery out there, brake early', night: 'mind what\'s beyond the headlights', storm: 'slippery, dark, and the wind shoves the car about' }[COND.id]}`,
+    MAYHEM && !THEME.exp && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && `Your best lap here: <b>${fmt2(t)}</b>`].filter(Boolean).join(' · ')
+    || 'One race, one lap at a time, or the whole cup. Pick your road and your weather.');
+  MENU.cupLabel(n && CUP.data.res.length ? `PENSION CUP: ROUND ${CUP.data.res.length + 1}` : 'PENSION CUP');
+}
+function startMode(m) { MODE = m; startRace(false); }
+function unpause() { paused = false; document.getElementById('pause').classList.add('hidden'); }
+function quitRace() { if (!paused || NET.on) return; unpause(); for (const k in keys) keys[k] = false; if (MODE === 'cup') openCup(); else goTitle(); }
+let cupDiff = 'normal';
+function openCup() {
+  state = 'cup'; MODE = 'cup'; if (TWO) { TWO = false; applyMode(); }
+  for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
+  drawCup();
+}
+function drawCup() {
+  MENU.drawCup(CUP, { diff: cupDiff, place: placeName, condName: r => r.cond === 'evening' && r.map === 'capetown' ? 'DAY' : CONDS[r.cond].name, setDiff: d => { cupDiff = d; drawCup(); },
+    go() { initAudio(); if (!CUP.data) CUP.start(cupDiff); const n = CUP.next(); if (!n) return;
+      if (n.map === MAP_ID && n.cond === COND.id) { MENU.hideCup(); startMode('cup'); }
+      else { try { sessionStorage.setItem('dezzie.open', 'cuprace'); } catch (_) {} location.href = pageURL({ map: n.map, cond: n.cond }); } },   // (each round is another map: the page loads it and carries on, see the end of this file)
+    back: () => goTitle(), abandon() { CUP.abandon(); drawCup(); }, fresh() { CUP.abandon(); drawCup(); } });
 }
 function startRace(two = TWO) {
+  MENU.hideCup(); MENU.canRestart(MODE !== 'cup');   // (no second goes at a round of the cup, short of walking off)
   for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
   if (TOUCH) two = false;   // no split screen on phones
   if (two !== TWO) { TWO = two; applyMode(); }
@@ -1733,7 +1819,7 @@ function goTitle() {
   if (NET.ws || NET.on) netLeave();
   document.getElementById('finish').classList.add('hidden'); document.getElementById('online').classList.add('hidden');
   if (TWO) { TWO = false; applyMode(); }
-  newRace(); state = 'title'; setTitleSel(0);
+  MODE = 'race'; MENU.hideCup(); newRace(); state = 'title'; setTitleSel(); showModeInfo();
   document.getElementById('title').classList.remove('hidden');
 }
 function updateLobby() {
@@ -1755,7 +1841,11 @@ document.getElementById('lobbyBack').onclick = () => closeLobby();
 document.getElementById('menuBtn').onclick = () => goTitle();
 function onPress(k) {
   if (state === 'title') {
-    if (k === 'enter') { if (titleSel === 1 && !TOUCH) openLobby(); else if (titleSel === 2) openOnline(); else startRace(false); return; }
+    if (k === 'enter') { if (!MENU.nav.press()) startRace(false); return; }
+    if (k === 't') { startMode('tt'); return; }
+    if (k === 'p') { openCup(); return; }
+    if (k === 'x') { setCond(COND_IDS[(COND_IDS.indexOf(COND.id) + 1) % COND_IDS.length]); return; }
+    if (k === 'z') { setMayhem(!MAYHEM); return; }
     if (k === '1') { startRace(false); return; }
     if (k === '2' && !TOUCH) { openLobby(); return; }
     if (k === 'o') { openOnline(); return; }
@@ -1763,8 +1853,12 @@ function onPress(k) {
     if (k === 'g') { openAcct(); return; }
     if (k === 'k') { PICK.open(0); return; }
     if (k === 'v') { nextGfx(); return; }
-    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(clamp(titleSel + (k === 'arrowright' ? 1 : -1), 0, THEME.exp ? 1 : 2));
+    if (k.startsWith('arrow') && !TOUCH) MENU.nav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0);
   } else if (state === 'pick') { if (!padSetup) PICK.key(k); if (k !== 'n' && k !== 'm') return;
+  } else if (state === 'cup') {
+    if (k === 'enter') MENU.cupNav.press(); else if (k === 'escape') goTitle();
+    else if (k.startsWith('arrow')) MENU.cupNav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0);
+    if (k !== 'm') return;
   } else if (state === 'acct') {
     if (k === 'escape') { closeAcct(); return; }
   } else if (state === 'online') {
@@ -1785,7 +1879,7 @@ function onPress(k) {
   if (state !== 'race' && state !== 'countdown') return;
   if (k === 'p' && NET.on) { toast('No pausing in an online race!'); return; }
   if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); }
-  if (paused) { if (k === 'v') nextGfx(); return; }
+  if (paused) { if (k === 'v') nextGfx(); else if (k === 'q') quitRace(); else if (k === 't' && MODE !== 'cup') { unpause(); startRace(TWO); } return; }
   const p1 = humans[0], p2 = TWO ? humans[1] : null;
   if (!TWO) {
     if (k === 'y') yock(player);
@@ -1817,6 +1911,8 @@ const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 function netStatus(msg, bad) { const e = el$('netStatus'); e.textContent = msg; e.classList.toggle('bad', !!bad); }
 function openOnline(code) {
   if (THEME.exp) { toast('No online races on the experimental map'); return; }
+  // online races are always run in the default weather (it changes the grip): load that, and come straight back here
+  if (COND.id !== 'evening') { try { sessionStorage.setItem('dezzie.open', 'online'); } catch (_) {} location.href = pageURL({ cond: 'evening' }); return; }
   state = 'online';
   for (const id of ['title', 'finish', 'lobby']) el$(id).classList.add('hidden');
   el$('online').classList.remove('hidden');
@@ -1882,6 +1978,7 @@ function netBegin(seed, late) {
 }
 // GO AGAIN at the results: the host starts the next one, the guest asks the host to
 function goAgain() {
+  if (MODE === 'cup') { openCup(); return; }
   if (NET.on && NET.ws) {
     if (NET.role === 'host') netStart();
     else { netSend({ t: 'again' }); toast('Asked Dezzie for another go...'); }
@@ -2110,8 +2207,8 @@ const HILL_G = 260, HILL_TOP = 1.4;
 function aiInput(c) {
   const look = HWV ? 3 + Math.floor(Math.abs(c.speed) / 90) : 5 + Math.floor(Math.abs(c.speed) / 80);   // (Donegal's corners are tight: look less far, so as not to cut them)
   const tp = T[(c.idx + look) % N];
-  const jam = THEME.exp ? aiTraffic(c) : Infinity;   // (steers c.lane round the traffic; the speed to hold if it's boxed in)
-  if (!THEME.exp) c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF) - c.lane) * 0.01;
+  const jam = EXP ? aiTraffic(c) : Infinity;   // (steers c.lane round the traffic; the speed to hold if it's boxed in)
+  if (!EXP) c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF) - c.lane) * 0.01;
   let desired = Math.atan2(tp.y + tp.ny * c.lane - c.y, tp.x + tp.nx * c.lane - c.x);
   if (c.wobble > 0) desired += Math.sin(now * 0.02) * 0.6;
   const diff = wrapA(desired - c.angle);
@@ -2121,7 +2218,7 @@ function aiInput(c) {
   const rubber = clamp(1 + gap / N * 0.9, 0.88, 1.1);
   // corner speed: the fastest it can go round the tightest bend ahead with a bit of lock in hand (yaw rate = speed x curvature)
   const corner = Math.max(c.maxSpeed * (HWV ? c.player ? 0.2 : 0.27 : 0.35), (HWV && c.player ? 0.4 : AI_CORNER) * c.turn / Math.max(mc, 1e-6));   // (c.player: driving for someone who dropped out online)
-  const target = Math.min(c.maxSpeed * c.skill * rubber * (c.respect > 0 ? 0.7 : 1), corner, jam);
+  const target = Math.min(c.maxSpeed * c.skill * rubber * (c.respect > 0 ? 0.7 : 1), corner * RULES.corner, jam);
   return { up: c.speed < target, down: c.speed > target + 45, steer: clamp(diff * (HWV && c.player ? 5 : 2.6), -1, 1), hand: false, boost: false };
 }
 
@@ -2129,6 +2226,7 @@ function aiInput(c) {
 const KNOCK = { sfx, puff, addText, comboBreak, buzz, pick, quips: [], back: c => resetToRoad(c, `Back on, ${c.who.nick}`) };
 const knockOff = (c, hard) => c.bike && !c.remote && bikeOff(c, hard);
 function bikeOff(c, hard) { KNOCK.quips = FALL_QUIPS[c.driver] || FALL_QUIPS.dezzie; return BIKE.bikeKnock(c, hard, KNOCK); }
+const vmagOf = c => Math.hypot(c.vx, c.vy);
 function updateCar(c, inp, dt) {
   if (c.sunk > 0) { c.sunk -= dt; if (c.sunk <= 0) resetToRoad(c, c.player ? THEME.fished : null); return; }
   if (c.bike && BIKE.bikeFall(c, dt, KNOCK)) return;
@@ -2136,10 +2234,11 @@ function updateCar(c, inp, dt) {
   if (c.wobble > 0) c.wobble -= dt;
   if (c.arm > 0) c.arm -= dt;
   if (c.potCd > 0) c.potCd -= dt;
-  const onRoad = (HWV ? c.rd < 95 && roadEdge(c.x, c.y) < 8 : c.rd < ROAD_HALF + 8) || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y));
+  const onRoad = (HWV ? c.rd < 95 && roadEdge(c.x, c.y) < 8 : c.rd < ROAD_HALF + 8) || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y)) || (!!ISLE && ISLE.firm(c));
+  const surf = ISLE ? ISLE.surface(c) : null;   // (Inishyock: sand, shallow water, thin air)
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 10; c.gas = !!inp.up || (!!inp.down && c.speed < 5); c.offRoad = !onRoad;   // (for the sound)
-  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (THEME.exp && c.player ? 0.012 : 0.035) * (c.fill || 1) * dt);   // (experimental map: boost is mostly earned)
+  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (EXP && c.player ? 0.012 : 0.035) * (c.fill || 1) * dt);   // (experimental map: boost is mostly earned)
   if (c.turbo > 0) c.turbo -= dt;
   if (c.player) {
     const sliding = inp.hand && Math.abs(c.speed) > 190 && Math.abs(inp.steer) > 0.3;
@@ -2157,13 +2256,14 @@ function updateCar(c, inp, dt) {
   // the hill under the car (rise per unit along its heading, front wheels to back): gravity along the slope, gently,
   // so it pulls a bit slower uphill and runs on a bit downhill (the AI too)
   const ca0 = Math.cos(c.angle), sa0 = Math.sin(c.angle), wb = c.len * 0.32;
-  c.slope = (groundH(c.x + ca0 * wb, c.y + sa0 * wb) - groundH(c.x - ca0 * wb, c.y - sa0 * wb)) / (2 * wb);
-  const maxSp = c.maxSpeed * (onRoad ? 1 : c.off || 0.5) * (c.boosting ? 1 + 0.45 * (c.fx ? c.fx.boost_power : 1) : 1) * (c.turbo > 0 ? 1.2 : 1) * (1 + 0.08 * (c.tow || 0)) * clamp(1 - c.slope * HILL_TOP, 0.88, 1.1);
+  c.slope = (slopeH(c.x + ca0 * wb, c.y + sa0 * wb) - slopeH(c.x - ca0 * wb, c.y - sa0 * wb)) / (2 * wb); if (ISLE) c.slope = c.air > 4 ? 0 : clamp(c.slope, -0.4, 0.4);
+  const maxSp = c.maxSpeed * (surf ? surf.v : 1) * (onRoad ? 1 : c.off || 0.5) * (c.boosting ? 1 + 0.45 * (c.fx ? c.fx.boost_power : 1) : 1) * (c.turbo > 0 ? 1.2 : 1) * (1 + 0.08 * (c.tow || 0)) * clamp(1 - c.slope * HILL_TOP, 0.88, 1.1);
   if (c.turbo > 0 && inp.up) c.speed += 350 * dt;
   // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
   const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
-  if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * dt;
-  else if (inp.down) c.speed -= (c.speed > 0 ? 450 : c.accel * 0.6) * (0.25 + 0.75 * downAmt) * dt;
+  if (surf && surf.kind === 'air') c.speed -= c.speed * 0.02 * dt;   // (nothing for the wheels to push on)
+  else if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * RULES.pull * dt;
+  else if (inp.down) c.speed -= (c.speed > 0 ? 450 * RULES.brake : c.accel * 0.6) * (0.25 + 0.75 * downAmt) * dt;
   else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 130 * dt);
   if (Math.abs(c.speed) > 5 || Math.abs(c.slope) > 0.06) c.speed -= HILL_G * c.slope * dt;   // (parked on a gentle slope it stays put)
   if (c.speed > maxSp) c.speed += (maxSp - c.speed) * Math.min(1, 2.5 * dt);
@@ -2185,14 +2285,16 @@ function updateCar(c, inp, dt) {
     speedSoft = (1 - 0.45 * s * s) * BIKE.nimble(c, s);
     steerEff = c.steer * (0.5 + 0.5 * Math.abs(c.steer));
   }
-  c.angle += steerEff * c.turn * turnF * speedSoft * dt * (inp.hand ? (c.player ? 1.45 : 1.5) : 1);
+  c.angle += steerEff * c.turn * turnF * speedSoft * dt * (surf && surf.kind === 'air' ? 0.35 : 1) * (inp.hand ? (c.player ? 1.45 : 1.5) : 1);
   if (c.wob > 0) c.angle += BIKE.bikeSteer(c, dt);
   const hx = Math.cos(c.angle), hy = Math.sin(c.angle);
-  const grip = inp.hand ? (c.player ? 2.4 : 1.3) : (onRoad ? 7.5 : 3.5) * (c.fx ? c.fx.grip : 1) * (c.hold ? c.hold * (onRoad ? 1 : c.offHold) : 1);
+  const grip = inp.hand ? (c.player ? 2.4 : 1.3) * RULES.hand : (onRoad ? 7.5 : 3.5) * (c.fx ? c.fx.grip : 1) * (c.hold ? c.hold * (onRoad ? 1 : c.offHold) : 1) * (surf ? surf.g : 1) * RULES.grip;   // (RULES: all 1 in the dry)
   const g = Math.min(1, grip * dt);
   c.vx += (hx * c.speed - c.vx) * g; c.vy += (hy * c.speed - c.vy) * g;
   if (inp.hand) c.speed *= (1 - (c.player ? 0.3 : 0.7) * dt);
   c.x += c.vx * dt; c.y += c.vy * dt;
+  if (WIND) { const k = 34 * clamp(vmagOf(c) / 300, 0, 1) * (T[c.idx].vil >= 0 ? 0.45 : 1) * dt; c.x += WIND.x * k; c.y += WIND.y * k; }   // (a storm's gusts shove everybody the same way, less between houses)
+  if (ISLE) ISLE.step(c, dt);
   if (c.player) c.topKmh = Math.max(c.topKmh || 0, Math.hypot(c.vx, c.vy) * KMH);
 
   // skids
@@ -2216,7 +2318,7 @@ function updateCar(c, inp, dt) {
   if (c.boosting) { const bk = c.veh ? c.len / 2 + 4 : 38; puff(c.x - hx * bk, c.y - hy * bk, 2, Math.random() < .5 ? '#ffb000' : '#ff4a00', 40, 8, 0.35, 0, 'flame'); }
 
   // river
-  if (inRiver(c.x, c.y, -10)) {
+  if (ISLE ? ISLE.sinks(c) : inRiver(c.x, c.y, -10)) {
     c.sunk = 1.3; puff(c.x, c.y, 30, '#bfe3ff', 200, 7, 0.9, 300, 'drop'); sfx('splash', { x: c.x, y: c.y });
     if (c.player) { c.stats.swims++; c.banner = { text: c.who.nick.toUpperCase() + '\'S IN ' + THEME.water + '!', sub: THEME.swimSub, t: 2 }; }
     return;
@@ -2282,7 +2384,7 @@ function collideBox(c, b, msg) {
 function bounce(c, nx, ny, msg) {
   const vn = c.vx * nx + c.vy * ny;
   if (vn < 0) {
-    if (THEME.exp && c.player && -vn > 125) comboBreak(c);
+    if (EXP && c.player && -vn > 125) comboBreak(c);
     c.vx -= 1.5 * vn * nx; c.vy -= 1.5 * vn * ny;
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
     if (-vn > 60) sfx(-vn > 330 ? 'crash' : 'bump', { x: c.x, y: c.y, g: clamp(-vn / 420, 0.25, 1.1), gap: 0.12 });
@@ -2375,7 +2477,7 @@ function launchPed(p, c, sp) {
   if (c.remote) { c.stats.skittled++; addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!']), '#ff5050', 30); }
   else if (c.player) {
     const stats = c.stats;
-    stats.skittled++; c.shake = 8; buzz(20, c); if (THEME.exp) risk(c, null, 0.12); else c.boost = Math.min(1, c.boost + 0.2);
+    stats.skittled++; c.shake = 8; buzz(20, c); if (EXP) risk(c, null, 0.12); else c.boost = Math.min(1, c.boost + 0.2);
     sfx('thud');
     addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!', 'STRIKE!', 'POW!', 'Hup ye go!', 'WHEEE!']), '#ff5050', 36);
     if (stats.skittled % 5 === 0) addText(p.x, p.y - 80, stats.skittled + ' SKITTLED! ' + THEME.boost + ' REFILL', '#ffd400', 26, 2);
@@ -2404,7 +2506,7 @@ function updateSheep(dt) {
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9); bleed(s, c, sp, 19);
           BIKE.bikeWobble(c, 0.8);
-          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } if (THEME.exp) risk(c, null, 0.07); }
+          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } if (EXP) risk(c, null, 0.07); }
         }
         break;
       }
@@ -2423,10 +2525,14 @@ function updateCows(dt) {
   }
 }
 
-// ---------------------------------------------------------------- the experimental mechanics (THEME.exp: Mamore Gap only)
+// ---------------------------------------------------------------- the experimental mechanics (EXP: Mamore Gap, or MAYHEM anywhere)
 // Traffic keeps left: it's stepped along the lap, not driven, so it can't get lost. dir 1 = the way the race goes, -1 = coming at you.
 const TRAF = { hatch: { len: 62, wid: 32, v: [200, 300] }, bus: { len: 124, wid: 38, v: [170, 210] }, silage: { len: 132, wid: 38, v: [140, 180] } };
 const LANE = 42, HORN = { hatch: 'horn_polo', bus: 'horn_big', silage: 'horn_van' };
+if (THEME.sea) for (const [k, v] of [['beetle', [200, 270]], ['kombi', [180, 240]], ['bakkie', [190, 260]], ['cortina', [220, 300]], ['valiant', [220, 310]]]) { TRAF[k] = { len: CAR_SIZE[k].len, wid: CAR_SIZE[k].wid, v }; HORN[k] = 'horn_old'; }   // (Beach Road's own, resprayed)
+// Donegal's roads aren't all one width and some corners are square: each lane is a line of its own, worked out once and rounded off
+const LANES = HWV && [1, -1].map(dir => { let L = T.map(p => { const o = -dir * LANE * p.hw / ROAD_HALF; return [p.x + p.nx * o, p.y + p.ny * o]; }); for (let r = 0; r < 5; r++) L = L.map((p, i) => { const a = L[(i + N - 1) % N], b = L[(i + 1) % N]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; }); return L; });
+const lanePt = (dir, s) => { const L = LANES[dir > 0 ? 0 : 1], f = s - Math.floor(s), i = ((Math.floor(s) % N) + N) % N, a = L[i], b = L[(i + 1) % N]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; };
 const TRAF_HIT = ['ME WING MIRROR!', 'That\'s comin\' off yer pension!', 'Swap insurance!', 'It\'s only a scratch!', 'He came out o\' nowhere!'];
 function makeTraffic() {
   const out = [], add = (dir, type, s) => {
@@ -2435,12 +2541,19 @@ function makeTraffic() {
     t.look = out.length; if (type === 'hatch' && !(t.look % 2)) t.len = 68;   // (which of the two hatchbacks; the colour of the tractor)
     t.speed = t.v0; out.push(t); placeTraffic(t);
   };
-  const on = ['hatch', 'hatch', 'bus', 'hatch', 'silage', 'hatch', 'hatch', 'hatch'], same = ['hatch', 'silage', 'hatch', 'bus', 'hatch'];
+  let on = ['hatch', 'hatch', 'bus', 'hatch', 'silage', 'hatch', 'hatch', 'hatch'], same = ['hatch', 'silage', 'hatch', 'bus', 'hatch'];
+  if (THEME.sea) { on = ['beetle', 'cortina', 'kombi', 'bakkie', 'valiant', 'beetle', 'bakkie']; same = ['bakkie', 'beetle', 'kombi', 'cortina']; }
+  else if (!THEME.exp) { on = on.concat('hatch', 'silage', 'hatch'); same = same.concat('hatch', 'silage'); }   // (a longer lap)
   on.forEach((ty, k) => add(-1, ty, N * (0.1 + 0.88 * (k + rand(0, 0.6)) / on.length)));
   same.forEach((ty, k) => add(1, ty, N * (0.08 + 0.85 * (k + rand(0, 0.6)) / same.length)));   // (none near the start line)
   return out;
 }
 function placeTraffic(t) {
+  if (LANES) {   // a wheel at each end, both on the line
+    const h = t.len * 0.32 / STEP * t.dir, A = lanePt(t.dir, t.s + h), B = lanePt(t.dir, t.s - h), i = Math.floor(t.s) % N, off = t.off || 0; t.angle = Math.atan2(A[1] - B[1], A[0] - B[0]); t.idx = i;
+    const a = t.dir > 0 ? t.angle : t.angle + Math.PI; t.x = (A[0] + B[0]) / 2 - Math.sin(a) * off; t.y = (A[1] + B[1]) / 2 + Math.cos(a) * off; t.lat = -t.dir * LANE * T[i].hw / ROAD_HALF + off;
+    t.vx = Math.cos(t.angle) * t.speed; t.vy = Math.sin(t.angle) * t.speed; return;
+  }
   const i = Math.floor(t.s) % N, f = t.s - Math.floor(t.s), p = T[i], q = T[(i + 1) % N], a = p.a + wrapA(q.a - p.a) * f, lat = -t.dir * LANE + (t.off || 0);
   t.x = lerp(p.x, q.x, f) - Math.sin(a) * lat; t.y = lerp(p.y, q.y, f) + Math.cos(a) * lat;
   t.angle = t.dir > 0 ? a : wrapA(a + Math.PI); t.idx = i; t.lat = lat;
@@ -2452,7 +2565,7 @@ function updateTraffic(dt) {
     if (t.stopT > 0) t.stopT -= dt; if (t.hitCd > 0) t.hitCd -= dt;
     // slower round the bends; behind whatever's in front; stopped for cows (and for a while after a crash)
     let mc = 0; for (let k = 0; k < 12; k += 2) mc = Math.max(mc, T[(t.idx + t.dir * k + N) % N].curv);
-    let want = t.stopT > 0 ? 0 : Math.min(t.v0, Math.max(110, 1.0 / Math.max(mc, 1e-6)));
+    let want = t.stopT > 0 ? 0 : Math.min(t.v0, Math.max(HWV ? 75 : 110, 1.0 / Math.max(mc, 1e-6)));
     for (const o of traffic) if (o !== t && o.dir === t.dir) { const g = alongLap(t.s, o.s) * t.dir * STEP - (t.len + o.len) / 2; if (g > -40 && g < 130) want = Math.min(want, g < 30 ? 0 : o.speed); }
     for (const w of cows) { const g = alongLap(t.s, w.i) * t.dir * STEP; if (g > 0 && g < 190 && Math.abs(w.lat - t.lat) < 55) want = 0; }
     // somebody stopped right in front: edge past them, on whichever side there's room, rather than shove them down the road
@@ -2531,8 +2644,9 @@ function updateTow(c, dt) {
 // the AI: pick the clearest line through whatever's ahead (returns a speed to hold if there's no way past)
 function aiTraffic(c) {
   let best = 0, bc = Infinity, jam = Infinity;
-  for (const lane of [-60, -30, 0, 30, 60]) {
-    let cost = Math.abs(lane - c.lane) * 0.006 + Math.abs(lane + 28 + Math.sin(now * 0.0005 + c.maxSpeed) * 18) * 0.004, j = Infinity;
+  const wide = T[c.idx].hw / ROAD_HALF, beach = ISLE ? ISLE.aiLane(c) : null;   // (on the strand: wherever the sand is firm, and the width to use it)
+  for (const ln of beach === null ? [-60, -30, 0, 30, 60] : [-120, -90, -60, -30, 0, 30, 60, 90, 120]) {
+    const lane = beach === null ? ln * wide : ln; let cost = Math.abs(lane - c.lane) * 0.006 + Math.abs(lane - (beach === null ? -28 * wide : beach) + Math.sin(now * 0.0005 + c.maxSpeed) * 18) * 0.004, j = Infinity;
     for (const t of traffic) {
       const g = alongLap(c.idx, t.s) * STEP, far = t.dir < 0 ? 750 : 420; if (g < -60 || g > far) continue;
       const over = (t.wid + c.wid) / 2 + 9 - Math.abs(lane - t.lat); if (over <= 0) continue;
@@ -2557,8 +2671,9 @@ function putBack(c, prog, text) {
   c.banner = { text, sub: 'Back ye go!', t: 1.8 }; if (!c.remote && !c.bot) sfx('bump', { g: 0.6 });
 }
 function updateProgress(c, dt) {
-  const gated = GATES.length > 0 && c.player && !c.finished; let [i, d] = nearestIdx(c.x, c.y, c.idx);
-  if (gated && d > T[i].hw + GATE_W) [i, d] = nearestIdx(c.x, c.y);   // (well off the road: is another part of it nearer?)
+  const gated = GATES.length > 0 && c.player && !c.finished, cut = ISLE && ISLE.cutAt(c); let [i, d] = cut || nearestIdx(c.x, c.y, c.idx);   // (cut: out on the old pier)
+  if (TRIAL && !gated && Math.abs(((i - c.idx + N * 1.5) % N) - N / 2) > GATE_CUT) { putBack(c, c.prog, 'NO SHORTCUTS!'); return; }   // (a time has to be a whole lap's)
+  if (gated && !cut && d > T[i].hw + GATE_W) [i, d] = nearestIdx(c.x, c.y);   // (well off the road: is another part of it nearer?)
   c.rd = d;
   let delta = i - c.idx; if (delta > N / 2) delta -= N; if (delta < -N / 2) delta += N;
   if (gated) {
@@ -2616,7 +2731,7 @@ function wantsGo(c) {
   return (c.pi ? keys.arrowup : keys.w) || pads[c.pi].up > 0.5;
 }
 function update(dt) {
-  now += dt * 1000;
+  now += dt * 1000; if (COND.wind) WIND = gust(now, COND.wind);
   if (state === 'countdown') {
     const before = Math.ceil(countdown);
     countdown -= dt;
@@ -2636,13 +2751,14 @@ function update(dt) {
       updateCar(c, inp, dt);
       updateProgress(c, dt);
     }
-    carCollisions();
-    if (THEME.exp) { updateTraffic(dt); for (const h of humans) updateTow(h, dt); }
+    carCollisions(); if (ISLE) ISLE.update(dt, cars, state === 'race' && !TRIAL);   // (a time trial stays at low tide, so every lap is the same lap)
+    if (EXP) { updateTraffic(dt); for (const h of humans) updateTow(h, dt); }
+    if (TRIAL && state === 'race') TRIAL.tick(player, dt);
     if (finishDelay > 0) { finishDelay -= dt; if (finishDelay <= 0) showFinish(); }
     if (lateT > 0 && state === 'race') { lateT -= dt; if (lateT <= 0 && finishDelay <= 0) showFinish(); }
     for (const h of humans) {
       const lap = clamp(Math.floor(h.prog / N) + 1, 1, LAPS);
-      if (lap !== h.lastLap && !h.finished) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? h.who.socks : '', t: 1.8 }; if (!h.remote && !h.bot) sfx('lap'); }
+      if (lap !== h.lastLap && !h.finished && !TRIAL) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? THEME.lastLap || h.who.socks : '', t: THEME.lastLap ? 3 : 1.8 }; if (!h.remote && !h.bot) sfx('lap'); }
       const v = T[h.idx].vil;
       if (v !== h.lastVillage) {
         if (v >= 0 && h.lastVillage !== -2) h.banner = { text: 'WELCOME TO ' + VILLAGES[v].name, sub: VILLAGES[v].tag, t: 2 };
@@ -2671,6 +2787,7 @@ function showFinish() {
   state = 'finished'; lateT = 0;
   const st = standings(), pos = st.indexOf(player);
   const fmt = c => c.finished ? fmtTime(c.finishTime) : 'still on the road';
+  document.getElementById('againBtn').firstChild.textContent = MODE === 'cup' ? 'THE STANDINGS (Enter' : 'GO AGAIN (Enter';
   if (humans.length > 1) { showFinish2(st, fmt); return; }
   const lines = THEME.win;
   document.getElementById('finTitle').textContent = pos === 0 ? THEME.champ : 'FINISHED ' + ORD[pos].toUpperCase();
@@ -2679,7 +2796,8 @@ function showFinish() {
   let html = '<table>' + st.map((c, i) => `<tr class="${c.player ? 'me' : ''}"><td>${ORD[i]}</td><td>${c.player ? 'Dezzie Rodgers' : c.name}</td><td>${fmt(c)}</td></tr>`).join('') + '</table><br>';
   html += `Pedestrians skittled: <b>${stats.skittled}</b> &nbsp;·&nbsp; ${THEME.stat.sheep}: <b>${stats.sheep}</b> &nbsp;·&nbsp; Potholes found: <b>${stats.potholes}</b><br>`;
   html += `"Some yock there boys" said: <b>${stats.yocks}</b> times &nbsp;·&nbsp; ${THEME.stat.cows}: <b>${stats.cows}</b> &nbsp;·&nbsp; ${THEME.stat.swims}: <b>${stats.swims}</b>`;
-  if (THEME.exp) html += `<br>Near misses: <b>${stats.near || 0}</b> &nbsp;·&nbsp; Slingshots: <b>${stats.slings || 0}</b> &nbsp;·&nbsp; Best combo: <b>x${stats.bestCombo || 0}</b>`;
+  if (MODE === 'cup') { const n = CUP.data?.res.length, pts = CUP.record(MAP_ID, st.map(c => c.player ? 'me' : c.name), player.finishTime, stats); if (pts) html += `<br>Pension Cup, round ${n + 1}: <b>${pts.me} points</b>`; }
+  if (EXP) html += `<br>Near misses: <b>${stats.near || 0}</b> &nbsp;·&nbsp; Slingshots: <b>${stats.slings || 0}</b> &nbsp;·&nbsp; Best combo: <b>x${stats.bestCombo || 0}</b>`;
   if (stats.falls) html += `<br>Times off the bike: <b>${stats.falls}</b>`;
   document.getElementById('finResults').innerHTML = html;
   document.getElementById('finish').classList.remove('hidden');
@@ -2735,6 +2853,7 @@ function drawHUD(c = player) {
   ctx.textAlign = 'left';
   if (TOUCH) { drawTouchHUD(c, st, pos, lap); return; }
   // left panel
+  if (TRIAL) drawTrial(ctx, TRIAL, { W, H, rr, touch: false, boxH: 166 }); else {
   ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(12, 12, 230, GATES.length ? 158 : 132, 12); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 34px Impact, sans-serif'; ctx.fillText(`${ORD[pos]}`, 26, 52);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Impact, sans-serif'; ctx.fillText(`/ ${cars.length}`, 26 + ctx.measureText(ORD[pos]).width * 1.9, 52);
@@ -2744,6 +2863,7 @@ function drawHUD(c = player) {
   ctx.fillText(`🚶 Skittled: ${stats.skittled}`, 26, 104);
   ctx.fillText(`${THEME.sheepEmoji} ${stats.sheep}   🕳 ${stats.potholes}`, 26, 128);
   if (GATES.length) { ctx.fillStyle = '#ffd400'; ctx.fillText(`🚩 Checkpoint ${gatesDone(c)}/${GATES.length - 1}`, 26, 152); }
+  }
   if (TWO) {   // whose half this is
     const tag = `P${c.pi + 1} · ${c.who.nick.toUpperCase()}`;
     ctx.font = 'bold 22px Impact, sans-serif'; const tw = ctx.measureText(tag).width;
@@ -2767,10 +2887,10 @@ function drawHUD(c = player) {
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * c.boost, 24, 5); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif';
   ctx.fillText(THEME.boost + (padUsed ? ` [${padName('boost').split(' ')[0]}]` : !TWO ? ' [SHIFT]' : c.pi ? ' [R-SHIFT]' : ' [L-SHIFT]'), bx + 12, by + 23);
-  if (THEME.exp) drawCombo(c, bx, by - 12, 190);
+  if (EXP) drawCombo(c, bx, by - 12, 190);
   if (!TWO) {   // (2-player has one shared minimap and list in the middle of the screen)
     drawMinimap(170, 230);
-    drawStandings(st, W - 18, 14 + 230 + 22);
+    if (!TRIAL) drawStandings(st, W - 18, 14 + 230 + 22);
   }
   drawHints(c, padUsed);
 }
@@ -2792,6 +2912,7 @@ function drawStandings(st, x, y) {
 }
 function drawTouchHUD(c, st, pos, lap) {
   const stats = c.stats;
+  if (TRIAL) { drawTrial(ctx, TRIAL, { W, H, rr, touch: true, kmh: Math.round(Math.abs(c.speed) * KMH), boost: c.boost, boosting: c.boosting }); drawMinimap(104, 140); drawHints(c, false); return; }
   ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(8, 8, 158, GATES.length ? 104 : 84, 10); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 24px Impact, sans-serif'; ctx.fillText(ORD[pos], 18, 36);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Impact, sans-serif'; ctx.fillText(`LAP ${c.finished ? LAPS : lap}/${LAPS}`, 70, 35);
@@ -2801,7 +2922,7 @@ function drawTouchHUD(c, st, pos, lap) {
   ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(14, 82, 146, 5);
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; ctx.fillRect(14, 82, 146 * c.boost, 5);
   if (GATES.length) { ctx.fillStyle = '#ffd400'; ctx.fillText(`🚩 Checkpoint ${gatesDone(c)}/${GATES.length - 1}`, 18, 105); }
-  if (THEME.exp) drawCombo(c, 14, 154, 146);
+  if (EXP) drawCombo(c, 14, 154, 146);
   drawMinimap(104, 140);
   drawHints(c, false);
 }
@@ -2810,8 +2931,9 @@ const CAR_DOT = { polo: '#ff7b00', micra: '#d6a6e6', tractor: '#ff2a3a', subaru:
 function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
   const sc = Math.min((mw - 20) / (MB.x1 - MB.x0), (mh - 20) / (MB.y1 - MB.y0));
   const M = (x, y) => [mx + 10 + (x - MB.x0) * sc, my + 10 + (y - MB.y0) * sc];
-  ctx.fillStyle = 'rgba(20,40,20,.7)'; rr(mx, my, mw, mh, 12); ctx.fill();
+  ctx.fillStyle = MD.ISLAND ? 'rgba(38,104,150,.8)' : 'rgba(20,40,20,.7)'; rr(mx, my, mw, mh, 12); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
+  if (MD.ISLAND) { ctx.fillStyle = 'rgba(70,104,52,.95)'; ctx.beginPath(); for (const p of MD.ISLAND.COAST) ctx.lineTo(...M(p[0] * S, p[1] * S)); ctx.fill(); }
   ctx.fillStyle = 'rgba(60,130,190,.9)'; ctx.beginPath();   // the Foyle between its real banks
   for (const p of RIV_BANKS[0]) ctx.lineTo(...M(p.x, p.y));
   for (const p of RIV_BANKS[1].slice().reverse()) ctx.lineTo(...M(p.x, p.y));
@@ -2830,6 +2952,7 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
     ctx.strokeStyle = on ? '#ffd400' : '#e8590c'; ctx.lineWidth = on ? 4 : 2.5; ctx.beginPath(); ctx.moveTo(a - p.nx * k, b - p.ny * k); ctx.lineTo(a + p.nx * k, b + p.ny * k); ctx.stroke();
   }
   for (const t of traffic) { const [a, b] = M(t.x, t.y); ctx.fillStyle = t.dir < 0 ? '#ff8a8a' : '#c8ccd0'; ctx.fillRect(a - 2, b - 2, 4, 4); }   // (pinkish: coming towards you)
+  { const g = TRIAL && TRIAL.pose(); if (g) { const [a, b] = M(g.x, g.y); ctx.fillStyle = 'rgba(160,225,255,.95)'; ctx.beginPath(); ctx.arc(a, b, 4.5, 0, 7); ctx.fill(); } }   // (your best lap)
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
     ctx.fillStyle = c.veh ? c.veh.dot : CAR_DOT[c.type];
@@ -2884,13 +3007,15 @@ function bigText(txt, y, size, col, sub) {
 // Graphics tiers: 2 = shadows 2048, 1 = shadows 1024, 0 = no shadows, blob shadows instead.
 // Phones start at 1, desktops at 2. ?q=low|med|high pins the tier. If the frame rate sags the drawing resolution comes
 // down first, then the tier (see autoRes). The picture is drawn straight to the canvas: no post-processing passes.
+// Tier 3, ultra (real/ultra.js), is the exception: only when it's picked by hand, never by auto, on touch screens or in split screen.
 // Draw order keeps pixels cheap, each one lit once where possible: the terrain's depth alone, then solid things, then
 // the ground from the top layer down (the stencil buffer skips what a higher layer already covered), then the sky.
-const QP = (location.search.match(/[?&]q=(low|med|high)/) || [])[1];
+const QP = (location.search.match(/[?&]q=(low|med|high|ultra)/) || [])[1];
 let R = null; // per-race 3D objects, built by resetScene()
 // The player's own choice (title and pause screens) is kept, and then nothing is turned down behind their back.
-const TIERS = { low: 0, med: 1, high: 2 }, QL0 = TOUCH ? 1 : 2;
-let gfx = QP || localStorage.getItem('dezzie.gfx'); if (!(gfx in TIERS)) gfx = 'auto';
+const TIERS = { low: 0, med: 1, high: 2, ultra: 3 }, QL0 = TOUCH ? 1 : 2;
+let gfx = QP || localStorage.getItem('dezzie.gfx'); if (!(gfx in TIERS)) gfx = 'auto'; if (TOUCH && gfx === 'ultra') gfx = 'high';
+let ultra = null, ultraLoad = null, ultraReady = false;   // (the ultra tier's own part, loaded the first time it's asked for)
 let gfxPinned = gfx !== 'auto' && !QP;
 let QL = gfx === 'auto' ? QL0 : TIERS[gfx];
 let renderer;
@@ -2908,7 +3033,8 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 const ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color('#c9d8e4');
-scene.fog = new THREE.Fog(HORIZON, THEME.mountain ? 1500 : 1100, THEME.mountain ? 5600 : 4200);
+scene.fog = new THREE.Fog(HORIZON, THEME.fog ? THEME.fog[0] : THEME.mountain ? 1500 : 1100, THEME.fog ? THEME.fog[1] : THEME.mountain ? 5600 : 4200);
+if (CAPE) [scene.fog.near, scene.fog.far] = CAPE.LIGHT.fog;   // (clear sea air: you can see right up Signal Hill)
 const camera = new THREE.PerspectiveCamera(60, 1, 4, 16000);
 const SUN_DIR = new THREE.Vector3(-0.45, 0.62, -0.35).normalize();
 const hemi = new THREE.HemisphereLight('#dbe9ff', '#6b7a4e', 2.1); scene.add(hemi);
@@ -2956,23 +3082,39 @@ function autoRes(rawDt) {   // once a frame during a race, with the real time si
   } else AR.good = 0;
 }
 function setQuality(l) {
-  QL = l; QLM[TWO ? 1 : 0] = l;
+  QL = l; QLM[TWO ? 1 : 0] = l; setUltra(l === 3 && !TWO); l = Math.min(l, 2);   // (ultra starts from high; two players on one screen get high)
   for (const o of PROPS) o.visible = l > 0;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (TWO ? [1, 1, 1.25] : [1, 1.25, 1.5])[l]) * resScale);
   sun.castShadow = TWO ? l === 2 : l > 0;
   renderer.shadowMap.autoUpdate = !TWO;
-  const ms = l === 2 ? 2048 : 1024;
+  const ms = ultra && ultra.on ? 4096 : l === 2 ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (R) { for (const v of R.cars.values()) v.sh.visible = !sun.castShadow; for (const m of R.bales) if (m.children[0]) m.children[0].visible = !sun.castShadow; }
   if (foliage) foliage.setQuality(l, TWO);
   onResize3D();
 }
+// ultra on or off. Its module is fetched once the world is built; until then, and if the graphics card can't do it, the picture is high's
+// where ultra's grass mustn't grow, on the maps with a shore of their own: the promenade and beach, the strand, quays and cliff edge
+const ultraBare = (x, z) => { if (CAPE) return SHORE.level(x, z) !== null || SHORE.land(x, z) < 160; if (!MD.ISLAND) return false;
+  const I = MD.ISLAND, a = x / S, b = z / S, d = I.sd(a, b); return d < 8 || I.harbourAt(a, b) > 0.15 || (d < 78 && I.strandAt(a, b) > 0) || groundH(x, z) > meshH(x, z) + 0.5; };
+function setUltra(on) {
+  if (!on || !ultraReady) { if (ultra && ultra.on) ultra.setOn(false); return; }
+  if (ultra) { if (!ultra.on) try { ultra.setOn(true); } catch (e) { ultraFail(e); } return; }
+  ultraLoad = ultraLoad || import('./real/ultra.js').then(m => m.createUltra({ THREE, renderer, scene, sun, sky, hills, water: CAPE || MD.ISLAND ? null : water, bare: ultraBare, glints: glintGeo ? scene.children.find(o => o.geometry === glintGeo) : null, calm: CALM, THEME, REAL, T, hash, photo, paved, groundH, groundN, roadEdge, roadNear, sideClear, inRiver, buildings, landAt, terrainCol, TH, TNX, TNY, TX0, TY0, TG }))
+    .then(u => { ultra = u; const w = location.search.match(/[?&]wet=([\d.]+)/), n = location.search.match(/[?&]night=([\d.]+)/); u.set({ wet: w ? +w[1] : WET, night: n ? +n[1] : NIGHT }); if (QL === 3) setQuality(3); }).catch(e => { ultraLoad = null; ultraFail(e); });
+}
+function ultraFail(e) {
+  console.warn('ultra graphics:', e); try { if (ultra) ultra.setOn(false); } catch (x) {} if (QL === 3) { if (gfx === 'ultra') setGfx('high'); else setQuality(2); }
+  toast('This graphics card can\'t manage ULTRA: back to HIGH', 4000);
+}
 function setGfx(g) {
+  if (TOUCH && g === 'ultra') g = 'high';
   gfx = g; gfxPinned = g !== 'auto'; localStorage.setItem('dezzie.gfx', g);
   resI = 0; resScale = RES_PIN ? clamp(RES_PIN, 0.25, 1) : 1; Object.assign(AR, { hold: 0, badI: -1, badT: 0, stay: false }); autoResReset();
   QLM[0] = QLM[1] = gfxPinned ? TIERS[g] : QL0; setQuality(QLM[TWO ? 1 : 0]); showGfx();
 }
-function nextGfx() { const o = ['auto', 'low', 'med', 'high']; setGfx(o[(o.indexOf(gfx) + 1) % 4]); }
+function nextGfx() { const o = ['auto', 'low', 'med', 'high'].concat(TOUCH ? [] : 'ultra'); setGfx(o[(o.indexOf(gfx) + 1) % o.length]); }
+if (TOUCH) for (const b of document.querySelectorAll('[data-gfx=ultra]')) b.remove();
 function showGfx() { for (const b of document.querySelectorAll('[data-gfx]')) b.classList.toggle('on', b.dataset.gfx === gfx); }
 showGfx();
 function applyMode() {
@@ -3012,11 +3154,15 @@ const grassTex = tileTex(noiseCanvas(256, (x, n) => {
   x.putImageData(img, 0, 0);
 }));
 // ---- the realistic look (Donegal and Mamore Gap): photo textures on the ground, realistic houses, kerbs and lighting. ?real=0 turns it off
-const REAL = MAP_ID !== 'capetown' && !/[?&]real=0/.test(location.search);
+const REAL = !/[?&]real=0/.test(location.search);
 // the evening's colours, in one place. sun: which way it is (x east, y up, z south)
 const EVE = { sun: [-0.9, 0.39, 0.12], light: '#ffc67f', power: 9.2, shade: '#cbd2e4', bounce: '#a08f70', fill: 2.25, haze: '#f0d0a6', glow: '#ffbf78', glowK: 1.3,
   mid: '#9dbbe6', top: '#2f68bd', cloud: ['#b59fb8', '#ffe2b8'] };
 if (THEME.mountain) Object.assign(EVE, { light: '#ffd3a0', haze: '#b4b9c6', glow: '#f7cda6', bounce: '#87896f', mid: '#a0b8dc' });   // (clear Atlantic air: on the open hillsides the thick golden haze looked like sand)
+if (THEME.eve) Object.assign(EVE, THEME.eve);
+if (CAPE) Object.assign(EVE, CAPE.LIGHT);   // (a bright summer afternoon instead)
+if (WX_MOD && REAL) Object.assign(EVE, LOOKS[COND.id]);   // (weather or night: its own light, on every map)
+const DIM = (1 - 0.9 * NIGHT) * (1 - 0.45 * WET);   // (how bright the things that aren't lit by the sun should be: far mountains, the sea)
 const photo = {};
 if (REAL) {
   await Promise.all(['tarmac', 'grass', 'render', 'slate', 'stone', 'paving'].map(async n => {
@@ -3037,6 +3183,8 @@ if (REAL) {
   C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying float vFogSun;');
   C.fog_fragment = C.fog_fragment.replace('fogColor, fogFactor', `mix(fogColor, ${lin(EVE.glow)}, pow(max(vFogSun, 0.0), 3.0) * 0.75), fogFactor`);
 }
+// rain, night or storm: game/weather.js relights the world (null in the default weather, and then nothing of it exists)
+const WX = WX_MOD ? WX_MOD.makeWeather({ THREE, scene, renderer, COND, REAL, SUN_DIR, HORIZON, hemi, sun, groundH, hash, mountain: THEME.mountain, CALM: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
 // a ground material drawn with a photo texture. tile: size of one repeat in units; a tiny blurred copy of the same photo,
 // read much larger, breaks up the repeats. (All ground layers have uv = position / 320.)
 const photoLo = {};
@@ -3103,7 +3251,7 @@ function tiledMeshes(m, mat, tile) {
   return [...by.values()].map(t => { const g = t.geo(); g.computeBoundingSphere(); return new THREE.Mesh(g, mat); });
 }
 // 2-player: hide the FAR_CULL tiles a camera can't see through the fog (fog is solid from 4200)
-const FOG_END = THEME.mountain ? 5600 : 4200;
+const FOG_END = scene.fog.far;
 function farCull(cams) {
   for (const o of FAR_CULL) {
     const bs = o.geometry.boundingSphere;
@@ -3117,7 +3265,7 @@ const vcMat = (o = {}) => stdM(Object.assign({ vertexColors: true, side: THREE.D
 const groundMat = (color, order, o = {}) => {
   // matte ground is drawn in several layers, so it uses cheap Lambert shading (it still takes shadows and fog)
   const m = new THREE.MeshLambertMaterial(Object.assign({ color, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, o));
-  m.userData.order = order; return m;
+  m.userData.order = order; if (WX && o.map === asphaltTex) WX.road(m); return m;
 };
 function addGround(geo, mat, order) {
   if (!mat.transparent) { once(mat); order = gOrd(order); }
@@ -3212,12 +3360,13 @@ const SKY_FRAG = `
     #include <colorspace_fragment>
   }`;
 function skyMaterial(clouds) {
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { uTop: { value: col(REAL ? EVE.top : '#3f78c2') }, uMid: { value: col(REAL ? EVE.mid : '#8fb6dd') }, uHor: { value: HORIZON.clone() }, uGlow: { value: REAL ? col(EVE.glow).multiplyScalar(EVE.glowK) : HORIZON.clone() },
-      uCl0: { value: REAL ? col(EVE.cloud[0]) : new THREE.Color(1, 0.99, 0.97) }, uCl1: { value: REAL ? col(EVE.cloud[1]) : new THREE.Color(1, 0.99, 0.97) }, uGround: { value: col('#56683f') },
+      uCl0: { value: REAL ? col(EVE.cloud[0]) : new THREE.Color(1, 0.99, 0.97) }, uCl1: { value: REAL ? col(EVE.cloud[1]) : new THREE.Color(1, 0.99, 0.97) }, uGround: { value: col(MD.ISLAND ? '#8fb3c6' : '#56683f') },
       uSun: { value: col(REAL ? '#ffd9a0' : '#fff3d6') }, uSunDir: { value: SUN_DIR }, uTime: { value: 0 }, uClouds: { value: clouds ? 1 : 0 } },
   });
+  return WX ? WX.sky(m) : m;
 }
 {
   var sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMaterial(true));
@@ -3239,10 +3388,10 @@ function skyMaterial(clouds) {
     1500 * bump(a, 60, 34) ** 0.7, 1250 * bump(a, 30, 22) ** 0.8, 0) + (bump(a, 90, 60) > 0 ? 60 : 0);   // the Lion's Rump, Signal Hill
   const CT_FAR = a => Math.max(2700 * flat(a, 52, 84, 3) + 40 * Math.sin(a * 90), 2500 * bump(a, 44, 7) ** 0.9,   // Table Mountain, Devil's Peak
     (2200 + 380 * Math.sin(a * 70) + 200 * Math.sin(a * 31)) * flat(a, 94, 128, 4), 700 * bump(a, 20, 18), 0);   // the Twelve Apostles
-  const RIDGES = THEME.sea ? [[9200, CT_FAR, '#4f6a86', '#7d93ab'], [8000, CT_NEAR, '#2f4a2c', '#5f7048']]
+  const RIDGES = MD.ISLAND ? MD.ISLAND.ridges : THEME.sea ? [[9200, CT_FAR, '#4f6a86', '#7d93ab'], [8000, CT_NEAR, '#2f4a2c', '#5f7048']]
     : [[9200, 1500, '#7f9a94', '#a9bcc0', 0], [8000, 800, '#5f7f5e', '#8ea592', 2.1]].map(([r, hgt, base, top, ph]) => [r, a => { a += ph; return hgt * (0.35 + 0.35 * Math.sin(a * 3 + ph) * Math.sin(a * 2.3) + 0.2 * Math.sin(a * 7.7 + 1) + 0.1 * Math.sin(a * 17.3)) + 120; }, base, top]);
   for (const [r, hf, base, top] of RIDGES) {
-    const K = THEME.sea ? 720 : 160, cb = col(base), ct = col(top);
+    const K = THEME.sea || MD.ISLAND ? 720 : 160, cb = col(base), ct = col(top);
     const ht = k => hf(k / K * Math.PI * 2);
     for (let k = 0; k < K; k++) {
       const a0 = k / K * Math.PI * 2, a1 = (k + 1) / K * Math.PI * 2, h0 = ht(k), h1 = ht(k + 1);
@@ -3259,14 +3408,18 @@ function skyMaterial(clouds) {
   }
   const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
   var hills = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }));
-  hills.renderOrder = 101; scene.add(hills);
+  hills.renderOrder = 101; scene.add(hills); WX?.hills(hills);
+  if (CAPE) {
+    hills.visible = false; var skyline = CAPE.makeSkyline({ THREE, scene, sunDir: SUN_DIR.toArray(), haze: EVE.haze });
+    if (WX) { WX.hills(skyline); skyline.userData.cloth.material.color.multiplyScalar(DIM); }   // (its colours are a sunny day's)
+  }
 }
 
 // ---- fields (patchwork) and hedgerows
 {
   const x0 = Math.floor((MB.x0 - 2600) / CELL), x1 = Math.ceil((MB.x1 + 2600) / CELL), y0 = Math.floor((MB.y0 - 2600) / CELL), y1 = Math.ceil((MB.y1 + 2600) / CELL);
   // the terrain: one mesh per 4 x 4 fields, each field its own 9 x 9 grid of vertices (so the patchwork has hard edges)
-  const tmat = realGround(new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex }), 'grass', 58, '#74906a', 0.5, THEME.mountain ? 0.8 : 0);
+  const tmat = realGround(new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex }), 'grass', 58, '#74906a', 0.5, THEME.mountain ? 0.8 : CAPE ? 0.85 : 0);
   // ploughed fields: the same, with furrows about every 36 units (a stripy copy of the grass texture)
   const fc = noiseCanvas(256, (x, n) => { x.drawImage(grassTex.image, 0, 0, n, n); x.fillStyle = 'rgba(40,25,10,0.3)'; for (let k = 0; k < 9; k++) x.fillRect(Math.round((k + 0.6) * n / 9), 0, Math.round(n / 9 * 0.3), n); });
   const furrowTex = tileTex(fc); furrowTex.repeat.set(1, 1);
@@ -3284,13 +3437,15 @@ function skyMaterial(clouds) {
     const st = Math.hypot(groundH(x + 60, z) - groundH(x - 60, z), groundH(x, z + 60) - groundH(x, z - 60)) / 120, ss = (e0, e1, v) => { v = clamp((v - e0) / (e1 - e0), 0, 1); return v * v * (3 - 2 * v); };
     hc3.copy(HC[0]).lerp(HC[1], ss(0.3, 0.62, a + up * 0.35 - nr * 0.3)); hc3.lerp(HC[2], ss(0.5, 0.68, b + up * 0.18 - nr * 0.35) * 0.9); hc3.lerp(HC[3], ss(0.62, 0.78, 1 - a - up * 0.1 - nr * 0.4) * 0.7); return hc3.lerp(HC[4], ss(0.6, 0.95, st) * 0.6);
   };
+  const drawnCol = CAPE ? CAPE.groundTint({ THREE, hN, groundH, roadEdge }) : THEME.mountain && REAL ? hillCol : null;
+  const isleCol = ISL ? ISL[1].groundColour({ THREE, ISLAND: MD.ISLAND, S, groundH, roadEdge }) : null;
   for (let cy = 0; cy < FY; cy += 4) for (let cx = 0; cx < FX; cx += 4) {
     const pos = [], nrm = [], cl = [], uv = [], idx = [[], []];
     for (let fy = cy; fy < Math.min(FY, cy + 4); fy++) for (let fx = cx; fx < Math.min(FX, cx + 4); fx++) {
       const c = fieldCol(gx0 + fx, gy0 + fy), base = pos.length / 3;
       for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) {
         const ni = fx * 8 + i, nj = fy * 8 + j, k = nj * TNX + ni, x = TX0 + ni * TG, z = TY0 + nj * TG, l = Math.hypot(TNRM[k * 2], 1, TNRM[k * 2 + 1]);
-        pos.push(x, TH[k], z); nrm.push(TNRM[k * 2] / l, 1 / l, TNRM[k * 2 + 1] / l); const cv = THEME.mountain && REAL ? hillCol(x, z) : c; cl.push(cv.r, cv.g, cv.b); uv.push(x / 320, z / 320);
+        pos.push(x, TH[k], z); nrm.push(TNRM[k * 2] / l, 1 / l, TNRM[k * 2 + 1] / l); const cv = ISL ? isleCol(x, z) : drawnCol ? drawnCol(x, z) : c; cl.push(cv.r, cv.g, cv.b); uv.push(x / 320, z / 320);
       }
       const h = hash(gx0 + fx, gy0 + fy), plough = h > 0.89 && h <= 0.93 && !THEME.urban && !THEME.mountain;   // (ploughed fields get the furrows)
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {   // split along x = z, like groundH
@@ -3306,10 +3461,11 @@ function skyMaterial(clouds) {
     const tm = new THREE.Mesh(g, tmats); tm.receiveShadow = true; tm.renderOrder = gOrd(-25); scene.add(tm); FAR_CULL.push(tm);
     const dm = new THREE.Mesh(g, depthM); dm.renderOrder = -50; scene.add(dm); FAR_CULL.push(dm);   // (its depth first, so hidden things are never lit)
   }
+  var terrainCol = (x, z) => ISL ? isleCol(x, z) : drawnCol ? drawnCol(x, z) : fieldCol(Math.floor(x / CELL), Math.floor(z / CELL));   // (for ultra's grass)
   // base under everything out to the hills (below the river bed; only seen past the edge of the terrain)
   const bt = grassTex.clone(); bt.repeat.set(188, 188); bt.needsUpdate = true;
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), THEME.sea ? new THREE.MeshLambertMaterial({ color: '#1d4f6c' }) : new THREE.MeshLambertMaterial({ color: '#5a8f3c', map: bt }));
-  base.position.set(MB.cx, -60, MB.cy); base.renderOrder = gOrd(-26); scene.add(base);
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), THEME.sea || MD.ISLAND ? new THREE.MeshLambertMaterial({ color: '#1d4f6c' }) : new THREE.MeshLambertMaterial({ color: '#5a8f3c', map: bt }));
+  base.position.set(MB.cx, -60, MB.cy); base.renderOrder = gOrd(-26); if (!CAPE) scene.add(base);
   // hedges: low 3D hedgerows along the field edges (stopping short of the road and river)
   const m = new Mesher(), hc = [col('#2d5a22'), col('#356829'), col('#2a5220')];
   const ok = (x, y) => roadEdge(x, y) > 70 && !inRiver(x, y, 400) && !inBuilding(x, y, 20) && sideClear(x, y) > 25 && ![1, 4, 5, 6, 7].includes(landAt(x, y));
@@ -3337,6 +3493,7 @@ function skyMaterial(clouds) {
     for (const side of [-1, 1]) {
       const off = p.hw + 82, off2 = q.hw + 82, ax = p.x + p.nx * side * off, ay = p.y + p.ny * side * off, bx = q.x + q.nx * side * off2, by = q.y + q.ny * side * off2;
       if (HWV && (roadEdge(ax, ay) < 60 || roadEdge(bx, by) < 60)) continue;
+      if (CAPE) continue;   // (real/capetown-scenery.js builds the sea wall)
       if (THEME.sea) {   // Sea Point: no hedges, just the promenade's low white wall on the sea side, with a rail on top
         const sx = p.x + p.nx * side * (ROAD_HALF + 60), sy = p.y + p.ny * side * (ROAD_HALF + 60);
         if (!inRiver(p.x + p.nx * side * 900, p.y + p.ny * side * 900) || sideClear(ax, ay) < 20 || sideClear(bx, by) < 20 || inRiver(sx, sy, 10)) continue;
@@ -3346,7 +3503,7 @@ function skyMaterial(clouds) {
         m.box(L / 2, 6, 0, L + 3, 12, 7, col('#eeeae0')); m.box(L / 2, 18, 0, L + 3, 1.5, 1.5, col('#3a6a8a')); m.box(2, 13, 0, 2, 10, 2, col('#3a6a8a'));
         m.xf = null; continue;
       }
-      if (inRiver(ax, ay, 900) || inBuilding(ax, ay, 30) || sideClear(ax, ay) < 20 || sideClear(bx, by) < 20 || signs.some(g => Math.abs(g.x - ax) < 60 && Math.abs(g.y - ay) < 60)) continue;
+      if (inRiver(ax, ay, MD.ISLAND ? 175 : 900) || (MD.ISLAND && p.sand) || inBuilding(ax, ay, 30) || sideClear(ax, ay) < 20 || sideClear(bx, by) < 20 || signs.some(g => Math.abs(g.x - ax) < 60 && Math.abs(g.y - ay) < 60)) continue;
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
       const P = (s2, h2, o2) => { const x = ax + ux * s2 - uy * o2, z = ay + uy * s2 + ux * o2; return [x, h2 + groundH(x, z) - 1.5, z]; };
       if (hash(Math.floor(i / 14), side + 5) < 0.28 && (i % 14) === 6) {   // a galvanised five-bar gate between two pillars
@@ -3356,7 +3513,7 @@ function skyMaterial(clouds) {
         m.box(L / 2, 10, 0, 1.2, 14, 1.2, gateC); m.box(L / 4 + 2, 10, 0, 1, 1, 1, gateC);
         m.xf = null; continue;
       }
-      if (hash(Math.floor(i / 40), side + 9) < 0.3) {   // dry-stone wall
+      if (hash(Math.floor(i / 40), side + 9) < (MD.ISLAND ? 0.86 : 0.3)) {   // dry-stone wall (nearly everywhere on the island)
         if (walls) { walls.add(P, L, i * 24, i * 131 + side * 7); continue; }
         const c = stoneC[(i >> 1) % 3];
         m.xf = v => P(v[0], v[1], v[2]);
@@ -3377,7 +3534,8 @@ function skyMaterial(clouds) {
 }
 
 // ---- river Foyle (from OSM)
-{
+var water = null, updateGlints = () => {}, isleTick = null;
+if (!MD.ISLAND) {
   // sandy edge along each bank, then the water itself as one polygon between the banks
   const edge = bank => {
     const t = [];
@@ -3389,7 +3547,8 @@ function skyMaterial(clouds) {
   };
   for (const bank of RIV_BANKS) addGround(edge(bank), groundMat(THEME.sea ? '#d8cca2' : '#c2b48a', -15), -15);
   const outline = RIV_BANKS[0].concat(RIV_BANKS[1].slice().reverse()).map(p => new THREE.Vector2(p.x, -p.y));
-  var water = addGround(new THREE.ShapeGeometry(new THREE.Shape(outline)).rotateX(-Math.PI / 2), stdM({ color: THEME.sea ? '#1f5f86' : '#2f5f80', depthWrite: false, roughness: 0.3, metalness: 0.0, envMapIntensity: 0.55, side: THREE.DoubleSide }), -14);
+  water = addGround(new THREE.ShapeGeometry(new THREE.Shape(outline)).rotateX(-Math.PI / 2), stdM({ color: THEME.sea ? '#1f5f86' : '#2f5f80', depthWrite: false, roughness: 0.3, metalness: 0.0, envMapIntensity: 0.55, side: THREE.DoubleSide }), -14);
+  if (CAPE) { FAR_CULL.includes(water) && FAR_CULL.splice(FAR_CULL.indexOf(water), 1); scene.remove(water); water = CAPE.makeSea({ THREE, scene, land: SHORE.land, sunDir: SUN_DIR.toArray(), sky: EVE, fog: EVE.fog, order: gOrd(-14), once, dim: DIM }); }
   water.position.y = 0.4;   // the Foyle is flat at its level (y = 0); the terrain under it is its bed, the land beside it just above
   // glints drifting downstream (the Foyle flows north)
   var glintGeo = new THREE.BufferGeometry(), glints = [];
@@ -3398,8 +3557,8 @@ function skyMaterial(clouds) {
   for (let k = 0; k < 260; k++) glints.push({ s: rand(0, RIV.length - 1), o: THEME.sea ? shoreS * rand(0.45, 0.97) : rand(-0.6, 0.6), l: rand(25, 60) });
   glintGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18), 3));
   glintGeo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
-  addGround(glintGeo, new THREE.MeshBasicMaterial({ color: REAL ? '#ffe0b0' : '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13).position.y = 1;
-  var updateGlints = () => {
+  addGround(glintGeo, new THREE.MeshBasicMaterial({ color: WX ? NIGHT ? '#3c5276' : '#8f9ca6' : REAL ? '#ffe0b0' : '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13).position.y = 1;
+  updateGlints = () => {
     const a = glintGeo.attributes.position.array, L = RIV.length - 1;
     glints.forEach((g, i) => {
       let sp = (g.s - now * (THEME.sea ? 0.00015 : 0.0006)) % L; if (sp < 0) sp += L;
@@ -3414,7 +3573,7 @@ function skyMaterial(clouds) {
 // ---- land use (OSM): lawns, woods, farmyards, graveyards, pitches and car parks over the field patchwork
 {
   const LU_COL = { 1: THEME.urban ? '#8a9a6a' : '#7aa857', 2: '#80b85a', 3: '#41702f', 4: '#8f8b74', 5: '#6f9757', 6: '#5daf45', 7: '#6f6f72', 8: '#e2d4a4', 9: '#6f7d4a' };
-  const byKind = {};
+  const byKind = {}; if (CAPE) SHORE.only = 'beach';   // (parks run down under the promenade to the beach, not up its wall)
   for (const l of LANDUSE) {
     const g = new THREE.ShapeGeometry(new THREE.Shape(l.pts.map(([x, y]) => new THREE.Vector2(x, -y)))).rotateX(-Math.PI / 2).toNonIndexed();
     const t = (byKind[l.kind] = byKind[l.kind] || []); for (const v of g.attributes.position.array) t.push(v);
@@ -3424,6 +3583,7 @@ function skyMaterial(clouds) {
     if (k == 4 || k == 7) realGround(lm, 'tarmac', 120, '#b9b6ae'); else if (k != 8) realGround(lm, 'grass', 58, k == 3 ? '#586a50' : '#7a966c');
     addGround(flatGeo(byKind[k]), lm, -19);
   }
+  if (CAPE) SHORE.only = null;
   // headstones in the graveyards
   const hs = new Mesher(), stone = [col('#9a9a96'), col('#b4b2aa'), col('#7f8080')];
   for (const l of LANDUSE) if (l.kind === 5) {
@@ -3574,7 +3734,7 @@ function skyMaterial(clouds) {
   for (let i = 0; i < N; i += 11) {
     const p = T[i]; if (p.vil < 0 && !THEME.urban) continue;
     const side = (Math.floor(i / 11) % 6 < 3) ? 1 : -1, o = p.hw + 32, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
-    if (free(x, y) && roadEdge(x, y) > 20) lamps.push([x, y, Math.atan2(-p.ny * side, -p.nx * side)]);
+    if (free(x, y) && roadEdge(x, y) > 20 && !(ISLE && ISLE.mouth(x, y))) lamps.push([x, y, Math.atan2(-p.ny * side, -p.nx * side)]);
   }
   for (const r of SIDE) if (r.vil >= 0 && r.code <= 3) {
     let run = 130;
@@ -3591,14 +3751,15 @@ function skyMaterial(clouds) {
   if (REAL) lampInto(lm, col('#8b9094'), col('#5b6064'), head); else { lm.box(0, 2, 0, 7, 4, 7, grey); lm.box(0, 40, 0, 3, 80, 3, grey); lm.box(9, 80, 0, 20, 2.5, 2.5, grey); lm.box(19, 78, 0, 11, 3.5, 6, head); }
   const lampsIM = new THREE.InstancedMesh(lm.geo(), vcMat({ side: THREE.FrontSide }), Math.max(1, lamps.length));
   lamps.forEach(([x, y, a], i) => { M.compose(V.set(x, groundH(x, y), y), Q.setFromEuler(E.set(0, -a, 0)), one); lampsIM.setMatrixAt(i, M); });
-  lampsIM.count = lamps.length; lampsIM.castShadow = true; lampsIM.frustumCulled = false; scene.add(lampsIM); PROPS.push(lampsIM);
+  lampsIM.count = lamps.length; lampsIM.castShadow = true; lampsIM.frustumCulled = false; scene.add(lampsIM); if (!NIGHT) PROPS.push(lampsIM);   // (after dark they're what you see by: kept on every tier)
+  WX?.setLamps(lamps, REAL ? [18.5, 95.4] : [19, 78]);
   // ESB poles: on the side away from the Foyle, about every 50 m, with three sagging wires between them
   const wires = [];
   let prev = null;
   for (let i = 0; i < N; i += 16) {
     const p = T[i];
-    if (p.vil >= 0 || THEME.urban) { prev = null; continue; }
-    const side = inRiver(p.x + p.nx * 2500, p.y + p.ny * 2500) ? -1 : 1, o = p.hw + 104, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
+    if (p.vil >= 0 || THEME.urban || p.sand) { prev = null; continue; }
+    const off = MD.ISLAND ? 700 : 2500, side = inRiver(p.x + p.nx * off, p.y + p.ny * off) ? -1 : 1, o = p.hw + 104, x = p.x + p.nx * side * o, y = p.y + p.ny * side * o;
     if (!free(x, y) || roadEdge(x, y) < 90 || inRiver(x, y, 40)) { prev = null; continue; }
     const a = p.a; poles.push([x, y, a, hash(i, 31) - 0.5]);
     const cur = { x, y, a, side };
@@ -3622,13 +3783,13 @@ function skyMaterial(clouds) {
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
   const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#222' })); wl.frustumCulled = false; scene.add(wl); PROPS.push(wl);
   // the real stone walls (OSM barrier=wall), kept off the roads
-  const wm = new Mesher(), stone = [col('#8d8a82'), col('#9b978c')], wb = REAL ? wallBuilder({ THREE, hash, tex: photo.stone }) : null; let wk = 0;
+  const wm = new Mesher(), stone = [col('#8d8a82'), col('#9b978c')], wb = REAL ? wallBuilder({ THREE, hash, tex: photo.stone, tile: MD.ISLAND ? 1300 : 2400 }) : null; let wk = 0;
   for (const f of OSM_WALLS) for (let i = 0; i + 3 < f.length; i += 2) {
     const ax = f[i] * S, ay = f[i + 1] * S, bx = f[i + 2] * S, by = f[i + 3] * S, L = Math.hypot(bx - ax, by - ay), mx = (ax + bx) / 2, my = (ay + by) / 2;
     if (L < 2 || roadEdge(mx, my) < 45 || sideClear(mx, my) < 6 || inBuilding(mx, my, 4)) continue;
     const ux = (bx - ax) / L, uy = (by - ay) / L;
     wm.xf = v => { const x = ax + ux * v[0] - uy * v[2], z = ay + uy * v[0] + ux * v[2]; return [x, v[1] + groundH(x, z) - 1.5, z]; };
-    if (wb) { wb.add((s, h, o) => wm.xf([s, h, o]), L, wk, 90001 + Math.round(wk)); wk += L; continue; }
+    if (wb) { wb.add((s, h, o) => wm.xf([s, h, o]), L, wk, 90001 + Math.round(wk), MD.ISLAND && roadEdge(mx, my) > 330); wk += L; continue; }
     wm.box(L / 2, 7, 0, L + 4, 14, 8, stone[i % 2]); wm.box(L / 2, 15, 0, L + 4, 3, 9, stone[(i + 1) % 2]);
   }
   wm.xf = null;
@@ -3637,6 +3798,7 @@ function skyMaterial(clouds) {
   for (const o of PROPS) o.visible = QL > 0;
 }
 
+if (CAPE) CAPE.makeShore({ THREE, scene, T, N, shore: SHORE, groundH, hash, tex: photo, addGround, flatGeo, groundMat, realGround, FAR_CULL, PROPS, sideClear, signs, inBuilding });
 // ---- the road
 {
   // smoothed normals so the ribbon edges don't kink
@@ -3655,11 +3817,11 @@ function skyMaterial(clouds) {
     return flatGeo(t);
   };
   const flank = (i, k) => { if (!HWV) return true; const o = HWi(k)(i); return roadEdge(T[i].x + NX[i] * o, T[i].y + NY[i] * o) > Math.abs(k) - 5; };   // (not where it runs on into the other leg of a corner)
-  addGround(ribbon(HWi(-22), HWi(22)), realGround(groundMat('#6f9a50', -12, { map: grassTex }), 'grass', 58, THEME.mountain ? '#7a8c68' : '#74906a'), -12);
+  addGround(ribbon(HWi(-22), HWi(22), ISLE && (i => !T[i].sand)), realGround(groundMat('#6f9a50', -12, { map: grassTex }), 'grass', 58, MD.ISLAND ? '#7f8a5c' : THEME.mountain ? '#7a8c68' : '#74906a'), -12);
   addGround(ribbon(HWi(-38), HWi(38), (i, j) => T[i].vil >= 0 && T[j].vil >= 0), realGround(groundMat('#a5a198', -11, { map: asphaltTex }), 'paving', 34, '#a0a09d', 0.4), -11);
   addGround(ribbon(HWi(-38), HWi(-33), (i, j) => T[i].vil >= 0 && T[j].vil >= 0 && flank(i, -36)), groundMat('#8f8a80', -10), -10);
   addGround(ribbon(HWi(33), HWi(38), (i, j) => T[i].vil >= 0 && T[j].vil >= 0 && flank(i, 36)), groundMat('#8f8a80', -10), -10);
-  addGround(ribbon(i => -T[i].hw, i => T[i].hw), realGround(groundMat('#7c7d81', -9, { map: asphaltTex }), 'tarmac', 120, '#6f747d'), -9);
+  addGround(ribbon(i => -T[i].hw, i => T[i].hw, ISLE && (i => !T[i].sand)), realGround(groundMat('#7c7d81', -9, { map: asphaltTex }), 'tarmac', 120, '#6f747d'), -9);
   if (HWV) {
     // Donegal's lines, by what each road is: a white broken centre line on the R roads and the tertiary road, a sparser one on
     // the L2141, none on the back road or the village street; yellow broken edge lines on the R roads outside the villages.
@@ -3673,6 +3835,7 @@ function skyMaterial(clouds) {
     };
     // the circuit, in four short pieces per point, so a line ends where it should
     for (let i = 0; i < N; i++) for (let s = 0; s < 4; s++) {
+      if (T[i].sand) continue;   // (Inishyock's strand: nobody paints lines on a beach)
       const j = (i + 1) % N, p = T[i], q = T[j], mk = t => [lerp(p.x, q.x, t), lerp(p.y, q.y, t), lerp(NX[i], NX[j], t), lerp(NY[i], NY[j], t)], a = mk(s / 4), b = mk((s + 1) / 4);
       const ha = lerp(p.hw, q.hw, s / 4), hb = lerp(p.hw, q.hw, (s + 1) / 4), at2 = (e, o) => [e[0] + e[2] * o, e[1] + e[3] * o], vil = p.vil >= 0 && q.vil >= 0;
       const busy = JUNC.some(k => Math.abs(k.x - p.x) < 1600 && Math.abs(k.y - p.y) < 1600);
@@ -3767,7 +3930,8 @@ function skyMaterial(clouds) {
   const m = new Mesher(), win = col('#2b3a4a'), frame = col('#f8f8f8'), doorC = ['#7a1d1d', '#1d3f7a', '#1d6a3a', '#333', '#6a4a2a'];
   const LEVEL = 34, labels = [], realH = [], yards = [];
   for (const b of buildings) {
-    if (REAL && !b.church) {   // the realistic houses: these are built by real/houses.js
+    if (b.own) continue;   // (drawn by real/island.js)
+    if (REAL && (!b.church || CAPE)) {   // the realistic houses: these are built by real/houses.js
       const ca = Math.cos(b.a), sa = Math.sin(b.a), [ri] = nearestIdx(b.x, b.y); let rp = T[ri], rd = Math.hypot(rp.x - b.x, rp.y - b.y);
       for (const sr of SIDE) for (const q of sr.pts) { const d = Math.hypot(q.x - b.x, q.y - b.y); if (d < rd) { rd = d; rp = q; } }
       const dx = (rp.x - b.x) * ca + (rp.y - b.y) * sa, dz = -(rp.x - b.x) * sa + (rp.y - b.y) * ca, hx = b.w / 2, hz = b.h / 2;
@@ -3875,10 +4039,15 @@ function skyMaterial(clouds) {
   if (realH.length) {
     // a neighbourhood at a time, so only the ones in view are drawn (and 2-player skips the ones past the fog)
     const by = new Map(); for (const h of realH) { const k = rgKey(Math.floor(h.b.x / 3000), Math.floor(h.b.y / 3000)); if (!by.has(k)) by.set(k, []); by.get(k).push(h); }
-    for (const list of by.values()) for (const o of buildHouses({ THREE, list, groundH, hash, tex: photo, scene })) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.position.lengthSq()) FAR_CULL.push(o); }
+    if (CAPE) {   // Sea Point's own flats, shops and houses (main: it stands on Main Road, so it has a shop on the ground floor)
+      for (const h of realH) { const [i] = nearestIdx(h.b.x, h.b.y), p = T[i], d = Math.hypot(p.x - h.b.x, p.y - h.b.y), ux = (p.x - h.b.x) / d, uy = (p.y - h.b.y) / d;
+        if ((h.b.levels > 2 || h.b.church || h.b.label) && d - Math.max(h.L, h.D) / 2 < 330) for (let k = 0; k < 3 && ux * h.nx + uy * h.nz < 0.705; k++) { [h.nx, h.nz] = [h.nz, -h.nx]; [h.L, h.D] = [h.D, h.L]; }   // (the big ones turn their best side to the circuit)
+        h.main = i > N * 0.56 && i < N * 0.97 && d - h.D / 2 < 210 && ((p.x - h.b.x) * h.nx + (p.y - h.b.y) * h.nz) > d * 0.7; }
+      var flats = CAPE.buildCapeTown({ THREE, list: realH, hash, tex: photo, scene, sunDir: SUN_DIR.toArray(), nearRoad: b => roadDist(b.x, b.y), FAR_CULL });
+    } else for (const list of by.values()) for (const o of buildHouses({ THREE, list, groundH, hash, tex: photo, scene })) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.position.lengthSq()) FAR_CULL.push(o); }
     addGround(flatGeo(yards), realGround(groundMat('#b5b2a8', -11.5, { map: asphaltTex }), 'tarmac', 90, '#9a9a96', 0.35), -11.5);
   }
-  const bm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.9 })); bm.castShadow = bm.receiveShadow = true; scene.add(bm);
+  const bm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.9 })); bm.castShadow = bm.receiveShadow = true; scene.add(bm); bm.name = 'old-houses';
   // name boards over the doors: the OSM name where there is one (only the post office has one so far), or what it is
   for (const { b, face, toW, ca, sa, hw, L, mid } of labels) {
     const fc = document.createElement('canvas'); fc.width = 1024; fc.height = 128; const f2 = fc.getContext('2d');
@@ -3907,12 +4076,12 @@ if (REAL) {   // the realistic ones: six species, leafy hedges, long grass and w
     if (h > 0.45 && clump < 0.6) continue;
     const o = p.hw + (h < 0.45 ? 73 - f * f * 16 : h < 0.75 ? 5 + f * 9 : 14 + (hash(c, 406) * 0.7 + f * 0.3) * 44);
     const x = p.x + p.nx * side * o, y = p.y + p.ny * side * o, j = (hash(i, 403 + k) - 0.5) * 24, vx = x - p.ny * j, vy = y + p.nx * j;
-    if (roadEdge(vx, vy) < 4 || sideClear(vx, vy) < 8 || inRiver(vx, vy, 60) || inBuilding(vx, vy, 10) || onHard({ x: vx, y: vy })) continue;
+    if (roadEdge(vx, vy) < 4 || (ISLE && ISLE.sandy(vx, vy)) || sideClear(vx, vy) < 8 || inRiver(vx, vy, 60) || inBuilding(vx, vy, 10) || onHard({ x: vx, y: vy })) continue;
     verge.push({ x: vx, y: vy, k: h > 0.45 && h < 0.75 || f > 0.8 ? 0 : undefined });
   }
   const bushes = [];
   if (THEME.mountain) {   // gorse in clumps, and rushes, moor grass, heather and rusty bracken over the hillside instead of a hedge
-    const clear = (x, y, m) => roadEdge(x, y) > m && sideClear(x, y) > 10 && !inRiver(x, y, 50) && !inBuilding(x, y, 16) && !onHard({ x, y });
+    const clear = (x, y, m) => roadEdge(x, y) > m && !(ISLE && ISLE.sandy(x, y)) && sideClear(x, y) > 10 && !inRiver(x, y, 50) && !inBuilding(x, y, 16) && !onHard({ x, y });
     for (let k = 0; k < 5200; k++) {
       const i = Math.floor(hash(k, 501) * N), p = T[i], sd = hash(k, 502) < 0.5 ? -1 : 1, o = p.hw + 14 + hash(k, 503) ** 1.7 * 620, x = p.x + p.nx * sd * o, y = p.y + p.ny * sd * o; if (!clear(x, y, p.vil >= 0 ? 48 : 8)) continue;
       const w = hash(Math.floor(x / 260), Math.floor(y / 260) + 611), f = hash(k, 504), v = 0.85 + hash(k, 505) * 0.3;
@@ -3925,8 +4094,10 @@ if (REAL) {   // the realistic ones: six species, leafy hedges, long grass and w
     }
   }
   const { createFoliage } = await import('./real/foliage.js');
-  foliage = createFoliage({ THREE, renderer, scene, trees, hedges: hedgeSegs, verge, bushes, groundH, hash, anisotropy: Math.min(4, ANISO) });
-  foliage.setFogEnd(FOG_END); foliage.setQuality(QL, TWO);
+  const grown = CAPE ? trees.map((t, i) => ({ ...t, sp: CAPE.capeTree(t, i, hash, groundH(t.x, t.y), SHORE.land(t.x, t.y)) })) : trees;   // (Cape Town: which of them are palms, stone pines, milkwoods)
+  foliage = createFoliage({ THREE, renderer, scene, trees: grown.filter(t => typeof t.sp !== 'string'), hedges: hedgeSegs, verge, bushes, groundH, hash, cape: !!CAPE, anisotropy: Math.min(4, ANISO) });
+  if (CAPE) { const a = foliage, p = CAPE.createPalms({ THREE, renderer, scene, trees: grown.filter(t => typeof t.sp === 'string'), groundH, hash, anisotropy: Math.min(4, ANISO) }); foliage = { ...a, palms: p, update(c, t) { a.update(c, t); p.update(c, t); }, setQuality(q, two) { a.setQuality(q, two); p.setQuality(q, two); }, setFogEnd(v) { a.setFogEnd(v); p.setFogEnd(v); } }; }
+  foliage.setFogEnd(FOG_END); foliage.setQuality(Math.min(QL, 2), TWO);
   if (THEME.mountain) {   // boulders: grey quartzite, sunk into the hill, a few of them together
     const m = new Mesher(), gs = [0, 1, 2, 3].map(k => lumpy(new THREE.IcosahedronGeometry(1, 1), 0.5, 700 + k * 13)), a = new THREE.Vector3(), rc = ['#8d8a84', '#9b9890', '#777672', '#a39d90'].map(col), moss = col('#7d8258');
     for (let k = 0; k < 420; k++) {
@@ -4230,7 +4401,7 @@ function buildVan(B, addWheelObj) {
   arm.position.set(10, 28, 16.5); B.add(arm);
   return { arm, tail };
 }
-const CTB = CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null }) : {};
+const CTB = CAPE ? CAPE.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: [EVE.haze, EVE.mid, EVE.top], cast: CAPE.CAPE_CARS }) : CTCARS ? CTCARS.makeCapeTownCars({ THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries }) : DGCARS ? DGCARS.makeCars({ THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null }) : {};
 function buildCar(c) {
   const G = new THREE.Group(), B = new THREE.Group(), L = new THREE.Group(); G.add(B); B.add(L);   // L: the body, which leans on its springs; the wheels stay on the road
   const sh = new THREE.Mesh(shadowGeo, SH); sh.scale.set(c.len + (REAL ? 26 : 10), 1, c.wid + (REAL ? 24 : 10)); sh.position.y = 0.5; sh.renderOrder = -6; G.add(sh);
@@ -4355,7 +4526,7 @@ const cowGeo = (() => {
   m.box(-26, 30, 0, 3, 18, 3, k);
   return m.geo();
 })();
-const BALE = REAL ? baleModel({ THREE, hash }) : null, POT = REAL ? potholeModel({ THREE, hash }) : null;
+const BALE = REAL ? (CAPE ? CAPE.dustbin : baleModel)({ THREE, hash }) : null, POT = REAL ? potholeModel({ THREE, hash }) : null;
 const baleGeo = BALE ? BALE.geo : THEME.sea ? new THREE.CylinderGeometry(11, 10, 26, 14).translate(0, 13, 0) : new THREE.CylinderGeometry(19, 19, 26, 16).translate(0, 13, 0);
 const baleMat = BALE ? BALE.mat : THEME.sea ? new THREE.MeshStandardMaterial({ color: '#a9b0b6', metalness: 0.6, roughness: 0.45 }) : stdM({ color: '#e3c766' });
 const potInst = new THREE.InstancedMesh(POT ? POT.geo : new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), stdM({ ...(POT ? { map: POT.tex, alphaTest: 0.5 } : { color: '#26221f' }), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 80);
@@ -4370,7 +4541,7 @@ skidMesh.renderOrder = -3; skidMesh.frustumCulled = false; scene.add(skidMesh);
 const BLOOD = /[?&]blood=0/.test(location.search) ? null : makeBlood({ THREE, hash, groundH, groundN, scene });
 
 // Donegal: 3D people, cows and sheep (?people=0 puts the old drawings back). Cape Town keeps its sprites, gulls and penguins.
-const CREAT = !THEME.sea && !/[?&]people=0/.test(location.search) ? makeCreatures({ THREE, hash, groundH, sunDir: SUN_DIR, anisotropy: Math.min(4, ANISO) }) : null;
+const CREAT = (!THEME.sea || CAPE) && !/[?&]people=0/.test(location.search) ? makeCreatures({ THREE, hash, groundH, sunDir: SUN_DIR, anisotropy: Math.min(4, ANISO), crew: CAPE && CAPE.CAPE_CREW }) : null;
 if (CREAT) { scene.add(CREAT.group); sheepBody.visible = sheepDark.visible = false; }
 
 // per-race objects, rebuilt by newRace()
@@ -4395,7 +4566,18 @@ function resetScene() {
     M.compose(V.set(ph.x - 2, groundH(ph.x - 2, ph.y - 1) + 1.1, ph.y - 1), Q, Sc.set(ph.r * 0.55, 1, ph.r * 0.35)); potWet.setMatrixAt(i, M);
   });
   potInst.count = potWet.count = potholes.length; potInst.instanceMatrix.needsUpdate = potWet.instanceMatrix.needsUpdate = true;
+  if (TRIAL) { const v = buildCar(player); v.sh.visible = false; if (v.arm) v.arm.visible = false; R.ghost = glassCar(THREE, v.G, scene.fog.far, NIGHT > 0); scene.add(R.ghost); R.objs.push(R.ghost); }
 }
+// the ghost of your best lap: set on the ground the same way as the real cars, and faint when you're right on top of it
+function syncGhost() {
+  const g = R.ghost, p = TRIAL && TRIAL.pose(); g.visible = !!p; if (!p) return;
+  const ca = Math.cos(p.a), sa = Math.sin(p.a), l = player.len * 0.32, w = player.wid * 0.45, h = (a, b) => groundH(p.x + ca * a - sa * b, p.y + sa * a + ca * b), f = h(l, 0), b = h(-l, 0), r = h(0, w), q = h(0, -w);
+  g.position.set(p.x, (f + b + r + q) / 4, p.y); g.rotation.set(-Math.atan2(r - q, 2 * w), -p.a, Math.atan2(f - b, 2 * l), 'YZX');
+  g.userData.k.value = clamp((Math.hypot(p.x - player.x, p.y - player.y) - 25) / 130, 0.12, 0.85);
+}
+
+// Inishyock: the sea and its tide, the sand, the cliffs, the harbour and the landmarks
+if (ISLE) isleTick = ISL[1].buildIsland({ DIM, THREE, renderer, scene, realGround, ISLAND: MD.ISLAND, DECKS: MD.DECKS, ISLE, S, T, N, TH, TNX, TNY, TX0, TY0, TG, groundH, meshH, groundN, roadEdge, sideClear, inBuilding, hash, Mesher, tube, photo, EVE, SUN_DIR, FAR_CULL, PROPS, drapeGeo, addGround, groundMat, vcMat, tiledMeshes, lumpy, col, mergeGeometries, FOG_END, ANISO }).update;
 
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _V = new THREE.Vector3(), _S = new THREE.Vector3(), _E = new THREE.Euler(0, 0, 0, 'YXZ');
 function sync3D() {
@@ -4406,7 +4588,9 @@ function sync3D() {
     const ca = Math.cos(c.angle), sa = Math.sin(c.angle), wb = c.len * 0.32, tw = c.wid * 0.45;
     const hF = groundH(c.x + ca * wb, c.y + sa * wb), hB = groundH(c.x - ca * wb, c.y - sa * wb);
     const hR = groundH(c.x - sa * tw, c.y + ca * tw), hL = groundH(c.x + sa * tw, c.y - ca * tw);
-    const pitch = Math.atan2(hF - hB, 2 * wb), roll = -Math.atan2(hR - hL, 2 * tw), gz = Math.max((hF + hB + hR + hL) / 4, groundH(c.x, c.y));
+    let pitch = Math.atan2(hF - hB, 2 * wb), roll = -Math.atan2(hR - hL, 2 * tw), gz0 = Math.max((hF + hB + hR + hL) / 4, groundH(c.x, c.y));
+    let gz = CAPE && v.gz - gz0 < 60 ? Math.max(gz0, v.gz - 0.42 * clamp(now - (v.t ?? now), 0, 50)) : gz0;   // (off the sea wall it drops to the sand, it doesn't pop)
+    if (ISLE && c.zz !== undefined && c.air > 1) { gz = Math.max(c.air > 4 ? c.zz : gz, c.zz); if (c.air > 4) { pitch = clamp(c.vz / 900, -0.5, 0.25); roll = v.roll || 0; } }   // (in the air: the nose follows the way it's going)
     if (v.gz === undefined || Math.abs(v.gz - gz) > 60) { v.gz = gz; v.pitch = pitch; v.roll = roll; }
     v.gz = gz; v.pitch += (pitch - v.pitch) * 0.35; v.roll += (roll - v.roll) * 0.35; c.z = gz;
     v.G.position.set(c.x, gz, c.y); v.G.rotation.set(v.roll, -c.angle, v.pitch, 'YZX');
@@ -4426,11 +4610,12 @@ function sync3D() {
     }
     v.B.position.y = c.potCd > 0.35 ? Math.sin((0.6 - c.potCd) * 40) * 3 : 0;
     for (const w of v.front) w.rotation.y = -c.steer * (c.bike ? 0.4 - 0.3 * Math.min(1, Math.abs(vf) / 300) : 0.45);
-    if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : 0.4;
+    if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : NIGHT ? 1.4 : 0.4;
     if (v.arm) { v.arm.visible = c.arm > 0; v.arm.rotation.x = Math.sin(now * 0.025) * 0.45 - 0.2; }
-    if (c.sunk > 0) { const s = c.sunk / 1.3; v.G.position.y = -(1 - s) * 34; v.G.rotation.z = (1 - s) * 0.4; v.sh.visible = false; }   // (the Foyle's surface is y = 0)
+    if (c.sunk > 0) { const s = c.sunk / 1.3; v.G.position.y = (ISLE ? ISLE.tide : 0) - (1 - s) * 34; v.G.rotation.z = (1 - s) * 0.4; v.sh.visible = false; }   // (the Foyle's surface is y = 0)
     else v.sh.visible = !sun.castShadow;
   }
+  if (R.ghost) syncGhost();
   if (CREAT) CREAT.sync(now, peds, sheep, cows, { cams: TWO ? VIEWS.map(v => v.cam) : [camera], player });
   else {
   peds.forEach((p, i) => {
@@ -4439,6 +4624,7 @@ function sync3D() {
     if (p.state === 'fly') tex = o.tx.fly; else if (p.angry > 0) tex = o.tx.angry; else if (walking) tex = Math.sin(p.t * 9) > 0 ? o.tx.a : o.tx.b;
     if (o.s.material.map !== tex) o.s.material.map = tex;
     const jy = p.jump > 0 ? Math.sin(p.jump / 0.6 * Math.PI) * 14 : 0;
+    if (WX) o.s.material.color.setRGB(...WX.at(p.x, p.y));   // (a flat picture: it can't take the light itself)
     o.s.position.set(p.x, groundH(p.x, p.y) + p.z + jy, p.y);
     o.s.material.rotation = p.state === 'fly' ? p.rot : p.state === 'down' ? p.lieA : 0;
   });
@@ -4461,7 +4647,7 @@ function sync3D() {
     a.set([s.x1 + nx, s.h1, s.y1 + ny, s.x2 + nx, s.h2, s.y2 + ny, s.x2 - nx, s.h2, s.y2 - ny, s.x1 + nx, s.h1, s.y1 + ny, s.x2 - nx, s.h2, s.y2 - ny, s.x1 - nx, s.h1, s.y1 - ny], n * 18); n++;
   }
   skidGeo.setDrawRange(0, n * 6); skidGeo.attributes.position.needsUpdate = true;
-  updateGlints(); flashBarricades();
+  if (CAPE) water.userData.tick(now / 1000); else updateGlints(); flashBarricades(); if (isleTick) isleTick(now / 1000, ISLE.tide, QL);
 }
 
 // ---- chase camera: always behind its driver, so left on the keys is left on the screen. One view per human
@@ -4489,7 +4675,7 @@ function updateCamera(dt, v = VIEWS[0]) {
   const sh = (c.shake || 0) * 0.35 + (paused ? 0 : v.rush * s01 * 0.5 * ease);
   // hills: the camera rides the car's ground height (eased, so it doesn't bob over every bump) and aims a little
   // towards the road ahead; it never goes into the hill behind, and rises to keep the car in sight over a crest
-  const cx = c.x - fx * dist, cz = c.y - fy * dist, carH = c.sunk > 0 ? 0 : groundH(c.x, c.y), aheadH = groundH(c.x + fx * 140, c.y + fy * 140);
+  const cx = c.x - fx * dist, cz = c.y - fy * dist, carH = c.sunk > 0 ? 0 : ISLE ? ISLE.carH(c) : groundH(c.x, c.y), aheadH = groundH(c.x + fx * 140, c.y + fy * 140);
   if (v.gy === undefined) { v.gy = carH; v.ay = aheadH; }
   v.gy += (carH - v.gy) * Math.min(1, 8 * dt); v.ay += (aheadH - v.ay) * Math.min(1, 4 * dt);
   const aimY = (v.gy + v.ay) / 2 + (TWO ? 0 : 20), carTop = v.gy + 24;
@@ -4525,7 +4711,7 @@ function skyFollow(cam) {
 function placeSun(tx, tz, ext) {
   const sc = sun.shadow.camera;
   if (REAL) {   // a low sun: the box is flatter (it still reaches as far along the ground), and it steps along its own axes
-    const ey = ext * 0.55, X = sc.right !== ext || sc.top !== ey; if (X) { sc.left = -ext; sc.right = ext; sc.bottom = -ey; sc.top = ey; sc.updateProjectionMatrix(); }
+    const ey = ext * (CAPE ? 1 : 0.55), X = sc.right !== ext || sc.top !== ey; if (X) { sc.left = -ext; sc.right = ext; sc.bottom = -ey; sc.top = ey; sc.updateProjectionMatrix(); }
     const l = Math.hypot(SUN_DIR.x, SUN_DIR.z), r = [SUN_DIR.z / l, 0, -SUN_DIR.x / l], u = [-SUN_DIR.y * SUN_DIR.x / l, l, -SUN_DIR.y * SUN_DIR.z / l], y = groundH(tx, tz);
     const snap = (a, t) => { const d = a[0] * tx + a[1] * y + a[2] * tz; return Math.round(d / t) * t - d; }, a = snap(r, 2 * ext / sun.shadow.mapSize.x), b = snap(u, 2 * ey / sun.shadow.mapSize.y);
     sun.target.position.set(tx + r[0] * a + u[0] * b, y + u[1] * b, tz + r[2] * a + u[2] * b); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 2000);
@@ -4560,7 +4746,7 @@ function drawParticles() {
   for (const p of particles) {
     const s = proj(p.x, p.z, p.y); if (!s || s[3] < 90 || s[0] < -50 || s[0] > W + 50 || s[1] < -50 || s[1] > H + 50) continue;
     const a = clamp(p.life / p.max, 0, 1), sz = Math.min(26, p.size * s[2] * 0.8);
-    ctx.globalAlpha = a * (p.type === 'puff' ? 0.75 : 1);
+    ctx.globalAlpha = a * (p.type === 'puff' ? 0.75 - 0.5 * NIGHT : 1);
     if (p.type === 'star') star(s[0], s[1], sz, p.col);
     else if (p.type === 'note' || p.type === 'vax') {   // a €50 note or a vaccination cert, tumbling (squashed as it turns over)
       const w = sz * 1.1, h = p.type === 'note' ? sz * 0.55 : sz * 1.4, flip = p.z > 0 ? Math.cos(p.rot * 1.7) : 1;
@@ -4585,13 +4771,21 @@ function render(dt) {
   if (!cars || !R) return;
   if (PICK && PICK.isOpen) { PICK.render(dt); return; }
   sync3D();
+  const all = WX && (traffic.length ? cars.concat(traffic) : cars); if (WX) WX.frame(paused ? 0 : dt, all, humans, !paused && (state === 'race' || state === 'countdown' || state === 'finished'), WIND);
   if (TWO) { renderSplit(dt); return; }
   const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
   updateCamera(dt, v);
-  if (foliage) foliage.update(camera, now / 1000);
-  renderer.render(scene, camera);
+  if (foliage) foliage.update(camera, now / 1000); if (CAPE) flats.update([camera]);
+  if (WX) WX.view(camera, player, all, humans, Math.min(QL, 2), H);
+  if (ultra && ultra.on) drawUltra(dt); else renderer.render(scene, camera);
   projCam = camera;
   drawView(v);
+}
+const ultraNear = [];
+function drawUltra(dt) {
+  ultraNear.length = 0; for (const c of traffic.length ? cars.concat(traffic) : cars) if (Math.abs(c.x - player.x) < 700 && Math.abs(c.y - player.y) < 700 && c !== player) ultraNear.push(c);
+  if (ultraNear.length > 4) { ultraNear.sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y)); ultraNear.length = 4; } ultraNear.unshift(player);
+  try { ultra.render(camera, { player, R, near: ultraNear, time: now / 1000, still: paused || state !== 'race' && state !== 'finished' }); } catch (e) { ultraFail(e); renderer.render(scene, camera); }
 }
 // 2-player: top half P1, bottom half P2, each through its own camera; then each half's 2D overlay, clipped to it and
 // scaled down (W/H are swapped for the half's own size while it's drawn, so the HUD code needn't know)
@@ -4599,7 +4793,7 @@ function renderSplit(dt) {
   const hTop = Math.floor(H / 2), W0 = W, H0 = H;
   VIEWS.forEach((v, k) => Object.assign(v, { car: humans[k], x: 0, y: k ? hTop : 0, w: W, h: k ? H - hTop : hTop }));
   for (const v of VIEWS) updateCamera(dt, v);
-  if (foliage) foliage.update(VIEWS.map(v => v.cam), now / 1000);
+  if (foliage) foliage.update(VIEWS.map(v => v.cam), now / 1000); if (CAPE) flats.update(VIEWS.map(v => v.cam), 0.7);
   // shadows: one pass covering both cars if they're near each other, otherwise a pass per half
   let perView = null;
   if (sun.castShadow) {
@@ -4615,6 +4809,7 @@ function renderSplit(dt) {
     skyFollow(v.cam);
     farCull(k === 0 && shadowPasses === 1 ? [VIEWS[0].cam, VIEWS[1].cam] : [v.cam]);   // (the shared shadow pass happens with view 0)
     if (perView) { placeSun(perView[k][0], perView[k][1], 950); renderer.shadowMap.needsUpdate = true; }
+    if (WX) WX.view(v.cam, v.car, traffic.length ? cars.concat(traffic) : cars, humans, Math.min(QL, 2), v.h);
     renderer.render(scene, v.cam);
   });
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
@@ -4700,17 +4895,16 @@ function frame(t) {
   if (rawDt > 0 && rawDt < 0.5) fpsAvg += (1 / rawDt - fpsAvg) * 0.05;
   if (state === 'race' && !paused && document.visibilityState === 'visible') autoRes(rawDt); else autoResReset();
   pollPad();
-  if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online') update(dt);
-  else if (state === 'title' || state === 'lobby' || state === 'online') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
+  if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online' && state !== 'cup') update(dt);
+  else if (state === 'title' || state === 'lobby' || state === 'online' || state === 'cup') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   soundFrame(dt);
   render(dt);
   requestAnimationFrame(frame);
 }
 // the "pick yer vehicle" screen; and anything picked last time needs its model here before the first race is built
-const loadVeh = vehLoader(CTB, { today: { THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null },
-  seventies: { THREE, stdM, col, Mesher, wheelMesh, plateTexture, skinC, clamp, mergeGeometries } });
+const loadVeh = vehLoader(CTB, { today: { THREE, skinC, sunDir: SUN_DIR, sky: REAL ? [EVE.haze, EVE.mid, EVE.top] : null } });
 PICK = makePicker({ THREE, renderer, MAP_ID, usual: [THEME.p1, THEME.p2], people: [WHO[THEME.p1].nick, WHO[THEME.p2].nick], load: loadVeh, env: () => scene.environment, size: () => [W, H], sfx,
-  state: s => s === undefined ? state : (state = s),
+  state: s => { if (s !== undefined) { state = s; if (s === 'title') { setTitleSel(); showModeInfo(); } } return state; },
   honk: V => { initAudio(); if (AC) playHorn(V.horn, { AC, out: master, sea: THEME.sea, sfx: (n, rate = 1) => sfx(n, { rate, gap: 0.12 }) }); },
   build(k, V, paint) {   // the real thing, as it'll be on the road, only it's put on the stand instead of in the race
     const c = makeCar({ name: V.name, veh: V, type: CTB[V.model] ? V.model : CTB.polo ? 'polo' : THEME.p1, bike: !!V.leans, kind: V.kind, player: true, driver: k ? 'nuala' : 'dezzie', paint, len: V.len, wid: V.wid });
@@ -4721,11 +4915,14 @@ PICK = makePicker({ THREE, renderer, MAP_ID, usual: [THEME.p1, THEME.p2], people
     if (v.arm) { v.arm.visible = v.t0 % 7 > 5; v.arm.rotation.x = Math.sin(v.t0 * 25) * 0.45 - 0.2; }
   } });
 for (const k of [0, 1]) { const p = PICK.chosen(k); if (p) await loadVeh(p.veh.model); }
-newRace(); state = 'title';
+showModeInfo(); WX?.built(); newRace(); state = 'title'; ultraReady = true; if (QL === 3) setQuality(3);
+// the page was reloaded on the way to somewhere (another map for the next round of the cup, the default weather for an online race): carry on
+{ let go = null; try { go = sessionStorage.getItem('dezzie.open'); sessionStorage.removeItem('dezzie.open'); } catch (_) {}
+  if (go === 'online') openOnline(); else if (go === 'cuprace') { const n = CUP.next(); if (n && n.map === MAP_ID && n.cond === COND.id) startMode('cup'); else openCup(); } }
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { MAP_ID, get ultra() { return ultra; }, ISLE, get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, get flats() { return CAPE && flats; }, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if (window.DZ) Object.assign(DZ, { PICK, vehById, loadVeh, BIKE, horn });
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);

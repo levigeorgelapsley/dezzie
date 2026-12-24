@@ -1,0 +1,8 @@
+// free cameras for shots(): fc(f, side, up, ahead, lookSide, lookUp, fov) stands at a share of the lap, `side` units right of
+// the road's middle and `up` above it, looking at a point `ahead` track points on; look(f, side, up, x, y, z) looks at a place
+window.fc = (f, side, up, la, ls, lu, fov) => { const g = cam => { const N = DZ.N, i = Math.floor(N * f), t = DZ.T[i], q = DZ.T[(i + la + N) % N]; cam.position.set(t.x + t.nx * side, t.h + up, t.y + t.ny * side); cam.fov = fov || 60; cam.lookAt(q.x + q.nx * ls, q.h + lu, q.y + q.ny * ls); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = f; return g; };
+window.look = (f, side, up, x, y, z, fov) => { const g = cam => { const t = DZ.T[Math.floor(DZ.N * f)]; cam.position.set(t.x + t.nx * side, t.h + up, t.y + t.ny * side); cam.fov = fov || 60; cam.lookAt(x, y, z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = f; return g; };
+// near(b, d, up, a): a building seen from d units away, a radians round from the road's side of it. roadside(test, n): the nth building by the lap that passes the test
+window.near = (b, d, up, a = 0, aim) => { let bi = 0, bd = 1e9; DZ.T.forEach((t, i) => { const q = Math.hypot(t.x - b.x, t.y - b.y); if (q < bd) { bd = q; bi = i; } }); const t = DZ.T[bi], dir = Math.atan2(t.y - b.y, t.x - b.x) + a;
+  const g = cam => { const h = DZ.groundH(b.x, b.y); cam.position.set(b.x + Math.cos(dir) * d, h + up, b.y + Math.sin(dir) * d); cam.fov = 60; cam.lookAt(b.x, h + (aim ?? Math.min(b.levels * 20, 160)), b.y); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }; g.f = ((bi + 60) % DZ.N) / DZ.N; g.bd = bd; return g; };
+window.roadside = (test, n = 0, far = 420) => DZ.buildings.filter(b => test(b) && near(b, 1, 1).bd < far)[n];

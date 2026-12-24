@@ -190,7 +190,7 @@ export function makeBikes(H) {
       if (this.lo) { n = Math.max(Math.min(n, 4), Math.round(n * 0.4)); if (R.length > 4) R = R.filter((r, i) => i === 0 || i === R.length - 1 || i % 2 === (R.length > 7 ? 0 : 1)); }
       const pw = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e), pick = (r, s) => Array.isArray(r) ? r[s < 0 ? 1 : 0] : r;
       const pos = R.map(q => Array.from({ length: n + 1 }, (_, j) => { const t = (j % n) / n * TAU + (o.turn || 0), c = pw(Math.cos(t), q.e ?? o.e ?? 1), s = pw(Math.sin(t), q.e ?? o.e ?? 1); return add(add(q.c, q.a || o.a || [0, 1, 0], c * pick(q.r[0], c)), q.b || o.b || [0, 0, 1], s * pick(q.r[1], s)); }));
-      const tip = i => unit(sub(R[i].c, R[i ? i - 1 : 1].c));
+      const tip = i => { for (let d = i ? -1 : 1, k = i + d; R[k]; k += d) { const v = sub(R[i].c, R[k].c); if (len(v) > 1e-6) return unit(v); } return null; };   // (a flat cap sits right on its pipe's end: look past it, or the normal has no length and shows as a black or white speck)
       return this.grid(pos, col, Object.assign({ tip }, o), (p, i) => sub(p, R[i].c), true);
     }
     // along x: stations [x, middle y, up, down, half width, squareness, z]; the ends are closed
