@@ -693,6 +693,10 @@ export function makeCars(H) {
   function geo(n) {
     if (cache[n]) return cache[n];
     const K = new Kit(), L = new Kit(); L.solid = 1;
+    if (n.includes('~')) {   // 'van~dezzie': one of these with another of the people at the wheel (somebody picked it to race in)
+      const [b, w] = n.split('~'), own = cache[b]; delete cache[b]; other = people[w];
+      const g = geo(b); other = null; if (own) cache[b] = own; else delete cache[b]; return cache[n] = g;
+    }
     if (n[0] === '+') {   // a racer's shape with somebody else at the wheel
       const b = n.slice(1), own = cache[b]; delete cache[b]; other = LOCALS[b];
       const g = geo(b); other = null; if (own) cache[b] = own; else delete cache[b]; return cache[n] = g;
@@ -737,7 +741,7 @@ export function makeCars(H) {
       const up = lod.update; lod.update = function (cam) { up.call(this, cam); for (const w of wheels) w.visible = near.visible; };
       B.add(lod);   // (first, so it's updated before the wheels are looked at)
       G.wheels.forEach(([x, y, z, g], i) => { for (const k of [-1, 1]) { const w = new THREE.Mesh(g, mat); w.receiveShadow = true; w.position.set(x, y + LIFT, z * k); if (k < 0) w.scale.z = -1; wheels.push(w); addWheelObj(w, i === 0); } });
-      let arm = null; if (ARMS[n]) { arm = armGroup(mat, ...ARMS[n]); arm.visible = false; B.add(arm); }
+      const A = ARMS[n.split('~')[0]]; let arm = null; if (A) { arm = armGroup(mat, ...A); arm.visible = false; B.add(arm); }
       return { arm, tail: mat.userData.tail };
     };
   }
@@ -746,6 +750,10 @@ export function makeCars(H) {
   const hm = build('+micra', SHAPES.micra.paint), hp = build('+polo', SHAPES.polo.paint);
   out.hatch = (B, add, c) => { return (c.look % 2 ? hm : hp)(B, add, c.paint); };
   out.bus = build('bus'); const rig = build('silage', TR.red); out.silage = (B, add, c) => rig(B, add, c.look % 2 ? '#1d5fa8' : '#1c6b2c');
+  // as they come, unless whoever's driving (c.driver) isn't the owner or it's been painted (c.paint): only for cars picked in game/pick.js
+  for (const [n, owner, from] of [['polo', 'dezzie', SHAPES.polo.paint], ['van', 'nuala', SHAPES.van.paint], ['micra', '', SHAPES.micra.paint], ['subaru', '', SHAPES.subaru.paint], ['tractor', '', TR.red]]) {
+    const own = out[n]; out[n] = (B, add, c) => { const who = c && c.driver && c.driver !== owner ? '~' + c.driver : ''; return who || (c && c.paint) ? build(n + who, from)(B, add, c.paint) : own(B, add); };
+  }
   out.sheet = cv; out.stats = () => Object.fromEntries(['polo', 'van', 'micra', 'subaru', 'tractor'].map(n => { const g = geo(n), t = x => x.attributes.position.count / 3; return [n, { body: t(g.body), wheels: g.wheels.reduce((a, w) => a + 2 * t(w[3]), 0), far: t(g.far) }]; }));
   return out;
 }
