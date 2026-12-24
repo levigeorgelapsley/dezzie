@@ -73,6 +73,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   and vaccination certs at them and says "I'm yer granda!" (`voice/imyouregranda.m4a`); the child answers "No you're not."
   (`voice/noyourenot.m4a`) once he's done. It's looks and sound only (`updateGranda` in `index.html`): no stats, no effect
   on the race, nothing sent online. Each child is skipped for 25 s afterwards and Dezzie waits 7 s between children.
+- Blood (`game/blood.js`): a short spray of droplets and a small fading stain when a sheep or a grown-up is hit (never children). Looks
+  only, and nothing is drawn over the screen. `?blood=0` turns it off.
 
 ## Maps
 

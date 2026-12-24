@@ -336,6 +336,7 @@ import * as ACC from './accounts/client.js';   // accounts: quid and upgrades (s
 import { vehById, vehLoader, playHorn, FALL_QUIPS } from './game/vehicles.js';   // what people can drive besides the usual, and its horns
 import { makePicker } from './game/pick.js';   // the "pick yer vehicle" screen
 import * as BIKE from './game/bike.js';   // what two wheels do differently
+import { makeBlood } from './game/blood.js';   // a wee splatter under whatever gets hit
 // ---------------------------------------------------------------- basics
 const cv = document.getElementById('hud');
 let ctx = cv.getContext('2d');
@@ -2358,12 +2359,18 @@ function updatePeds(dt) {
     if (p.angry > 0) p.angry -= dt;
   }
 }
+// blood: a few drops and a stain where they were hit (never children, and not in the water)
+function bleed(o, c, sp, size) {
+  if (!BLOOD) return;
+  particles.push(...BLOOD.drops(o.x, o.y, Math.atan2(c.vy, c.vx), sp)); if (!inRiver(o.x, o.y)) BLOOD.stain(o.x, o.y, size);
+}
 function launchPed(p, c, sp) {
   const a = Math.atan2(c.vy, c.vx) + rand(-0.6, 0.6), f = sp * 1.5 + 120;   // (sp is half what it used to be: same flight as ever)
   p.state = 'fly'; p.vx = Math.cos(a) * f; p.vy = Math.sin(a) * f; p.vz = 380 + sp * 0.9; p.z = 1; p.spin = rand(-14, 14); p.say = null;
   c.speed *= 0.93; p.hitBy = c;
   sfx('scream', { x: p.x, y: p.y, wait: 0.05, gap: 0.35 });   // (the Wilhelm)
   puff(p.x, p.y, 8, '#fff6a0', 160, 4, 0.6, 0, 'star');
+  if (p.kind !== 'child') bleed(p, c, sp, 24);
   if (c.remote) { c.stats.skittled++; addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!']), '#ff5050', 30); }
   else if (c.player) {
     const stats = c.stats;
@@ -2394,7 +2401,7 @@ function updateSheep(dt) {
         if (sp > 30) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
-          puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9);
+          puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9); bleed(s, c, sp, 19);
           BIKE.bikeWobble(c, 0.8);
           if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } if (THEME.exp) risk(c, null, 0.07); }
         }
@@ -2651,6 +2658,7 @@ function update(dt) {
   texts = texts.filter(t => t.life > 0);
   for (const s of skids) s.life -= dt;
   if (skids.length && skids[0].life <= 0) skids = skids.filter(s => s.life > 0);
+  if (BLOOD) BLOOD.update(dt);
   for (const h of humans) {
     if (h.banner) { h.banner.t -= dt; if (h.banner.t <= 0) h.banner = null; }
     if (h.bubble) { h.bubble.t -= dt; if (h.bubble.t <= 0) h.bubble = null; }
@@ -4358,6 +4366,7 @@ skidGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXS
 skidGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(MAXSK * 18).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
 const skidMesh = new THREE.Mesh(skidGeo, new THREE.MeshBasicMaterial({ color: '#111', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
 skidMesh.renderOrder = -3; skidMesh.frustumCulled = false; scene.add(skidMesh);
+const BLOOD = /[?&]blood=0/.test(location.search) ? null : makeBlood({ THREE, hash, groundH, groundN, scene });
 
 // Donegal: 3D people, cows and sheep (?people=0 puts the old drawings back). Cape Town keeps its sprites, gulls and penguins.
 const CREAT = !THEME.sea && !/[?&]people=0/.test(location.search) ? makeCreatures({ THREE, hash, groundH, sunDir: SUN_DIR, anisotropy: Math.min(4, ANISO) }) : null;
@@ -4365,6 +4374,7 @@ if (CREAT) { scene.add(CREAT.group); sheepBody.visible = sheepDark.visible = fal
 
 // per-race objects, rebuilt by newRace()
 function resetScene() {
+  if (BLOOD) BLOOD.reset();
   if (R) for (const o of R.objs) { scene.remove(o); }
   R = { objs: [], cars: new Map(), peds: [], cows: [], bales: [] };
   for (const c of cars.concat(traffic)) { const v = buildCar(c); R.cars.set(c, v); R.objs.push(v.G); }
