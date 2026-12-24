@@ -3092,9 +3092,10 @@ let QL = gfx === 'auto' ? QL0 : TIERS[gfx];
 // Smooth edges (4 samples a pixel) cost a graphics chip that's built into the processor more than everything else drawn put
 // together: 26 ms a frame against 16 in split screen on Intel UHD. The same time buys far more as resolution, so there it's
 // off, unless high or ultra was picked by hand. It can't be changed once the canvas exists, so this asks a spare one first.
+let gpuName = '';
 const weakGPU = !TOUCH && (() => { try {
   const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), e = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext();
+  const name = gpuName = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext();
   return /Intel(?!.*\bArc\b)|Radeon(\(TM\))? ((RX )?Vega |R\d )?(\d+ )?Graphics|SwiftShader|Basic Render|llvmpipe/i.test(name);
 } catch (_) { return false; } })();
 let renderer;
@@ -3149,6 +3150,17 @@ function timeScreen(rawDt) {   // once a frame on the title. True: don't draw th
   const ms = q.l.sort((a, b) => a - b)[5]; screenT = null; screenKey = q.id; screenMs = ms > 3 && ms < 60 ? ms : 16.7;
   try { sessionStorage.setItem('dezzie.screen', JSON.stringify({ id: screenKey, ms: screenMs })); } catch (_) {}
   return false;
+}
+// Laptops with two graphics chips: the game asks for the fast one (powerPreference), but Chrome and Edge on Windows run every page
+// on whichever chip Windows gave the browser, usually the slow one. A page can't change that, so say how to, the first few visits.
+if (weakGPU && /Windows/.test(navigator.userAgent)) {
+  const seen = +localStorage.getItem('dezzie.gpuTip') || 0, at = document.querySelector('#title .gfxpick');
+  if (seen < 8 && at) {
+    localStorage.setItem('dezzie.gpuTip', seen + 1); const d = document.createElement('div'); d.id = 'gpuTip';
+    d.style.cssText = 'font:13px/1.35 system-ui;opacity:.9;max-width:520px;margin:6px auto 0;text-transform:none;letter-spacing:0';
+    d.textContent = `Running on ${(gpuName.match(/Intel\(R\)[^(,]*(\((R|TM)\)[^(,]*)*/) || ['the built-in graphics chip'])[0].replace(/\((R|TM)\)/g, '').trim()}. If this PC has a faster graphics card, the browser isn't using it: Windows Settings > Display > Graphics, add your browser, pick High performance, then restart the browser.`;
+    at.after(d);
+  }
 }
 function setScale(k) { resScale = k; setQuality(QL); }
 function autoResReset() { Object.assign(AR, { t: 0, n: 0, good: 0, cool: 1.5, from: 0, tier: 0 }); }
@@ -4638,6 +4650,9 @@ const CREAT = (!THEME.sea || CAPE) && !/[?&]people=0/.test(location.search) ? ma
 if (CREAT) { scene.add(CREAT.group); sheepBody.visible = sheepDark.visible = false; }
 
 // per-race objects, rebuilt by newRace()
+// See-through things with two sides are drawn in two goes by three.js, backs then fronts, and it works each material's set-up out afresh
+// every time: up to a millisecond a frame in split screen, for ground layers, water and glass that look the same drawn once.
+function onePass(root) { root.traverse(o => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; }); }
 function resetScene() {
   if (BLOOD) BLOOD.reset();
   if (R) for (const o of R.objs) { scene.remove(o); }
@@ -4660,6 +4675,7 @@ function resetScene() {
   });
   potInst.count = potWet.count = potholes.length; potInst.instanceMatrix.needsUpdate = potWet.instanceMatrix.needsUpdate = true;
   if (TRIAL) { const v = buildCar(player); v.sh.visible = false; if (v.arm) v.arm.visible = false; R.ghost = glassCar(THREE, v.G, scene.fog.far, NIGHT > 0); scene.add(R.ghost); R.objs.push(R.ghost); }
+  onePass(scene);
 }
 // the ghost of your best lap: set on the ground the same way as the real cars, and faint when you're right on top of it
 function syncGhost() {
