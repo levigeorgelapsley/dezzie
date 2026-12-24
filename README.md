@@ -40,6 +40,8 @@ and east by Tonagh back to Carrigans. Open `index.html` through any web server.
   real cost of a frame on any machine (how to run it is at the top of the file).
 - Trees and hedges (`real/foliage.js`), cars (`real/cars.js`), walls, bales, potholes and lights (`real/props.js`) and people and animals (`people/`) are made in code, textures
   included: nothing was downloaded, so there is nothing to credit. `?people=0` and `?real=0` bring the old look back (testing).
+- Extra cars for the garage (`real/garage-cars.js`: builder's van, boy racer's saloon, farm 4x4, ice cream van, hearse): only their curves, drawings and extras; `makeCars(H, ext)`
+  in `real/cars.js` builds them, each on first use with a sheet of its own. Preview: `tools/vehicles-preview-cars.html` (options at the top of the file).
 - Realistic look (Donegal and Mamore Gap): CC0 photo textures (`real/tex/`, sources in its README), new lighting and Donegal house types on the
   OSM footprints (`real/houses.js`), all round the loop. `?real=0` shows the old look.
 - Evening light (Donegal): `EVE` in `index.html` holds the sun's direction, colours and haze; the fog glows towards the sun.
