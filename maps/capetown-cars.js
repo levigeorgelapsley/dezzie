@@ -613,10 +613,14 @@ export function makeCapeTownCars(H) {
     return { arm: null, tail };
   }
 
+  // other people's cars (mayhem's traffic) are the same models in another colour: one extra material for each paint and colour
+  let spray = null; const sprayed = new Map(), PAINTS = ['paint', 'bPaint', 'dPaint', 'kLow'];
+  const inPaint = (key, mat) => { const k = key + mat.id + spray; let m = sprayed.get(k); if (!m) { sprayed.set(k, m = mat.clone()); m.color.set(spray); } return m; };
+  const orSprayed = f => (B, add, c) => { spray = c && c.traffic ? c.paint : null; try { return f(B, add, c); } finally { spray = null; } };
   // one mesh per material key ('paint' is mapped per model)
   function addMerged(B, geo, map) {
     for (const key in geo) {
-      const mat = map[key] || MATS[key];
+      let mat = map[key] || MATS[key]; if (spray && mat && PAINTS.includes(key)) mat = inPaint(key, mat);
       if (!mat) { console.warn('capetown-cars: no material', key); continue; }
       const m = new THREE.Mesh(geo[key], mat);
       if (key === 'glass') m.renderOrder = 2; else if (key === 'tint') m.renderOrder = 3;
@@ -625,5 +629,5 @@ export function makeCapeTownCars(H) {
   }
   addMats({ blouse: stdM({ color: '#f3e3b3', roughness: 0.95 }) });
 
-  return { cortina: buildCortina, kombi: buildKombi, beetle: buildBeetle, bakkie: buildBakkie, valiant: buildValiant, saPlate };
+  return { cortina: orSprayed(buildCortina), kombi: orSprayed(buildKombi), beetle: orSprayed(buildBeetle), bakkie: orSprayed(buildBakkie), valiant: orSprayed(buildValiant), saPlate };
 }

@@ -333,6 +333,10 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSound } from './sound/sound.js';   // every sound but the voices
 import * as ACC from './accounts/client.js';   // accounts: quid and upgrades (see accounts/README.md)
+import { pickCond, pageURL, wetRules, gust, LOOKS, COND_IDS, CONDS, read as recall, write as remember } from './game/conditions.js';   // rain, night, storm
+import { makeTrial, glassCar, drawTrial, fmt2, fmtD, MEDAL } from './game/ghost.js';   // the time trial
+import { makeCup, DIFFS } from './game/cup.js';   // the Pension Cup
+import { buildMenu, padVert } from './game/menu.js';
 // ---------------------------------------------------------------- basics
 const cv = document.getElementById('hud');
 let ctx = cv.getContext('2d');
@@ -369,6 +373,9 @@ const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 // Each map's baked data (OSM roads, buildings, land use, water, DEM heights) is a module of its own in maps/.
 const MAP_IDS = ['donegal', 'capetown', 'mamore'];
 const MAP_ID = (() => { const m = location.search.match(/[?&]map=(\w+)/); const v = m ? m[1] : /[?&]join=/.test(location.search) ? 'donegal' : localStorage.getItem('dezzie.map'); return MAP_IDS.includes(v) ? v : 'donegal'; })();
+// the weather (game/conditions.js; see there): how wet it is and how dark, each 0..1. Both 0 is every map as it was made.
+const COND = pickCond(), WET = COND.wet, NIGHT = COND.night, RULES = wetRules(WET);
+const WX_MOD = COND.id !== 'evening' ? await import('./game/weather.js') : null;
 const MD = await import(`./maps/${MAP_ID}.js`);
 const CTCARS = MAP_ID === 'capetown' ? await import('./maps/capetown-cars.js') : null;   // 1970s cars (Cortina, Kombi, Beetle, bakkie, Valiant)
 const DGCARS = MAP_ID !== 'capetown' ? await import('./real/cars.js') : null;     // Bridie's Micra
@@ -452,7 +459,7 @@ THEMES.mamore = Object.assign({}, THEMES.donegal, {
   champ: 'KING O\' THE GAP!',
 });
 const THEME = THEMES[MAP_ID];
-const S = 7.5, ROAD_HALF = 85, STEP = 24, LAPS = 2;
+const S = 7.5, ROAD_HALF = 85, STEP = 24; let LAPS = 2;   // (a time trial has no end of them)
 const KMH = 0.19; // speedo: game units/s to km/h on the dial (the Polo tops out at about 120, 170 on the Pension Boost)
 const RAW = RAW_M;
 const T = (() => {
@@ -953,7 +960,13 @@ function makeCar(o) {
     boosting: false, finished: false, finishTime: 0, steer: 0, mass: 1, sunk: 0, potCd: 0, stuckT: 0, arm: 0,
     len: 68, wid: 34, lane: 0, wrongT: 0 }, o);
 }
-let traffic = [];   // other people's cars, just going about their day (only on maps with THEME.exp)
+let traffic = [];   // other people's cars, just going about their day (only with EXP on)
+// what's being played: 'race' (one player, split screen, online), 'tt' (time trial) or 'cup' (a round of the Pension Cup)
+let MODE = 'race', TRIAL = null, WIND = null;
+const CUP = makeCup({ ids: MAP_IDS, THEMES });
+// the mechanics that started on Mamore Gap (traffic, near misses, slipstream, combos): always on there, anywhere else with MAYHEM
+// picked on the title screen. (THEME.exp is the map itself: its checkpoints, its menus, no online.) Settled at the start of each race.
+let MAYHEM = recall('dezzie.mayhem') === '1', EXP = !!THEME.exp;
 let cars, player, peds, sheep, cows, bales, potholes, particles, texts, skids;
 let state = 'title', raceTime = 0, countdown = 0, paused = false, finishDelay = 0, now = 0;
 // two players: split screen, Dezzie (P1, top) and Nuala the Post (P2, bottom). humans = the cars people drive.
@@ -1025,9 +1038,11 @@ function newRace() {
   // online: both ends build the same race from the host's seed (pedestrians, sheep, bales, potholes all match at the start)
   const mathRandom = Math.random;
   if (NET.on) { seed = NET.seed; Math.random = srnd; }
+  else if (MODE === 'tt') { seed = 1987; Math.random = srnd; }   // (time trial: the same potholes and bales every time)
   try { newRace0(); } finally { Math.random = mathRandom; }
 }
 function newRace0() {
+  EXP = !NET.on && (THEME.exp ? MODE !== 'tt' : MAYHEM && MODE === 'race'); LAPS = MODE === 'tt' ? Infinity : 2;
   cars = [
     // speeds are game units/s (the road is 7.5 units to the metre); accel is set so 0 to top speed takes the same time as ever
     ...THEME.ai.map(o => makeCar(Object.assign({}, o, CAR_SIZE[o.type]))),
@@ -1043,11 +1058,13 @@ function newRace0() {
   // upgrades bought in the garage (the account's): on the local player's car, not in split screen (that stays level)
   const fx = ACC.effects();
   for (const c of humans) { c.fx = { accel: 1, top_speed: 1, grip: 1, boost_cap: 1, boost_power: 1, knockback: 1, horn: 1 }; c.topKmh = 0; }
-  if (!TWO && !NET.on) { player.fx = fx;   // garage upgrades: single player only (two-player and online races stay level)
+  if (MODE === 'cup' && CUP.data) { const d = DIFFS[CUP.data.diff]; for (const c of cars) if (!c.player) { c.maxSpeed *= d.speed; c.skill *= d.skill; } }
+  if (MODE === 'tt') { cars = [player]; placeOnGrid(player, -42, 0); }   // (back up the road: the first lap has a flying start like the rest)
+  if (!TWO && !NET.on && MODE !== 'tt') { player.fx = fx;   // garage upgrades: single player only (two-player and online races stay level)
     player.maxSpeed *= fx.top_speed; player.accel *= fx.accel; }
   humans.forEach((c, k) => Object.assign(c, { pi: k, who: WHO[c.type], stats: { skittled: 0, potholes: 0, sheep: 0, yocks: 0, swims: 0, cows: 0 },
     banner: null, bubble: null, quip: null, hintT: 0, lastLap: 1, lastVillage: -2, shake: 0 }));
-  traffic = THEME.exp ? makeTraffic() : [];
+  traffic = EXP ? makeTraffic() : [];
   peds = [];
   VILLAGES.forEach((v, vi) => {
     const idxs = []; for (let i = 0; i < N; i++) if (T[i].vil === vi) idxs.push(i);
@@ -1069,19 +1086,28 @@ function newRace0() {
     i = offCorner(i);
     cows.push({ i, lat: -T[i].hw - 50, dirn: 1, wait: rand(0, 4), x: 0, y: 0, mooT: 0, r: THEME.sea ? 16 : 24 });
   }
+  if (MODE === 'tt') cows = [];   // (a cow in the road is nobody's fault, but it's not a fair lap either)
   bales = [];
-  const nb = THEME.exp ? 12 : 26;   // (a shorter lap, with traffic to mind as well)
+  const nb = THEME.exp ? 12 : EXP ? 18 : 26;   // (a shorter lap, with traffic to mind as well)
   for (let k = 0; k < nb; k++) {
     const i = offCorner(Math.floor(N * (0.05 + k * 0.036 * 26 / nb)) % N), q = T[i], lat = (Math.random() < .5 ? -1 : 1) * rand(30, 70) * (q.hw / ROAD_HALF);
     bales.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, alive: true, a: q.a });
   }
   potholes = [];
-  for (let k = 0; k < (THEME.exp ? 11 : 22); k++) {
+  for (let k = 0; k < (THEME.exp ? 11 : EXP ? 16 : 22); k++) {
     let i; do { i = Math.floor(Math.random() * N); } while (i < 40 || i > N - 20);
     i = offCorner(i);
     const q = T[i], lat = rand(-65, 65) * (q.hw / ROAD_HALF);
     potholes.push({ x: q.x + q.nx * lat, y: q.y + q.ny * lat, r: rand(14, 22), s: Math.random() * 10 });
   }
+  TRIAL = MODE !== 'tt' ? null : makeTrial({ map: MAP_ID, cond: COND.id, N, T, STEP, wet: WET, splits: (GATES.length ? GATES.filter(g => g > 0 && g < N - 40) : [1, 2, 3, 4, 5, 6, 7].map(k => Math.round(N * k / 8))), on: {
+    lap(t, better, was, medal) {
+      player.banner = { text: fmt2(t), sub: (better ? was === null ? 'THAT\'S THE ONE TO BEAT' : `BEST YET! ${fmtD(t - was)}` : `${fmtD(t - was)} on your best`) + (medal >= 0 ? ` · ${MEDAL[medal][2]}` : ''), t: 3 };
+      if (!player.bot) { sfx(better ? 'finish' : 'lap'); if (better) sfx('cheer', { wait: 0.2 }); }
+      for (const b of bales) b.alive = true;
+      if (better && !TRIAL.saved) toast('Couldn\'t save that ghost (no room in this browser)');
+    },
+    split(n, d) { if (!player.bot) sfx('ok', { g: 0.6, rate: d < 0 ? 1.5 : 1 }); } } });
   particles = []; texts = []; skids = [];
   raceTime = 0; countdown = 3.99; finishDelay = 0; lateT = 0;
   if (typeof VIEWS !== 'undefined') for (const v of VIEWS) v.yaw = null;
@@ -1096,7 +1122,7 @@ function initAudio() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = muted ? 0 : VOLUME; master.connect(AC.destination);
-    SND = makeSound(AC, master, MAP_ID === 'capetown' ? MAP_ID : 'donegal');
+    SND = makeSound(AC, master, MAP_ID === 'capetown' ? MAP_ID : 'donegal'); WX?.sound(AC, master);
     loadVoices();
   } catch (e) { AC = SND = null; }
 }
@@ -1410,8 +1436,11 @@ function padStep(P, g) {
   if (PAD_ACTIONS.some(hit)) initAudio();
   // left / right flicks on the menus
   const flick = st.steer > 0.6 && P.nav <= 0.6 ? 1 : st.steer < -0.6 && P.nav >= -0.6 ? -1 : 0; P.nav = st.steer;
-  if (state === 'title') {
-    if (flick && !TOUCH) setTitleSel(clamp(titleSel + flick, 0, THEME.exp ? 1 : 2));
+  const onMenu = state === 'title' || state === 'cup', vert = onMenu ? padVert(g, hatIdx) : 0, updown = vert && vert !== P.navV ? vert : 0; P.navV = vert;
+  if (onMenu && (flick || updown) && !TOUCH) (state === 'cup' ? MENU.cupNav : MENU.nav).move(updown ? 0 : flick, updown);
+  if (state === 'cup') {
+    if (hit('gas') || hit('pause')) onPress('enter'); else if (hit('brake')) onPress('escape');
+  } else if (state === 'title') {
     if (hit('gas') || hit('pause')) onPress('enter');
     if (hit('reset')) startPadSetup(P);
   } else if (state === 'lobby') {
@@ -1429,6 +1458,7 @@ function padStep(P, g) {
     else if (hit('brake') && !TOUCH) goTitle();
   } else {
     if (hit('gas') && paused) onPress('p');
+    if (hit('reset') && paused) quitRace();
     if (hit('pause')) onPress('p');
     const car = TWO ? humans[P.slot] : player;   // in 1-player either controller drives Dezzie
     if (car && state === 'race' && !paused && hit('reset')) resetHuman(car);
@@ -1543,13 +1573,16 @@ document.getElementById('psReset').addEventListener('click', () => {
 addEventListener('keydown', e => { if (padSetup && e.key === 'Escape') endPadSetup(false); });
 addEventListener('touchstart', () => { for (const P of pads) P.used = false; }, { passive: true });
 document.getElementById('pause').addEventListener('click', e => { if (paused && !e.target.closest('.gfxpick')) onPress('p'); });
-document.getElementById('startBtn').onclick = () => { initAudio(); startRace(); };
+document.getElementById('startBtn').onclick = () => { initAudio(); startRace(false); };
 // the map: picking the other one reloads the page with it (each map's world is built once, as the page loads)
 function setMap(id) {
   if (id === MAP_ID || state !== 'title') return;
   localStorage.setItem('dezzie.map', id);
   location.href = location.pathname + location.search.replace(/([?&])map=\w+&?/, '$1').replace(/[?&]$/, '');
 }
+// the weather is settled as the page loads too. (?cond= in the address wins over the one remembered, so it goes when another is picked)
+function setCond(id) { if (id === COND.id || state !== 'title') return; remember('dezzie.cond', id); location.href = pageURL({ cond: null }); }
+function setMayhem(v) { if (THEME.exp) return; MAYHEM = v; remember('dezzie.mayhem', v ? '1' : '0'); MENU.mayhem(v); showModeInfo(); }
 document.getElementById('mapDL').onclick = () => setMap('donegal');
 document.getElementById('mapCT').onclick = () => setMap('capetown');
 document.getElementById('mapMG').onclick = () => setMap('mamore');
@@ -1634,6 +1667,8 @@ function renderAcct() {
 function reportResult(st) {
   const box = gid('finQuid'), me = player;
   if (THEME.exp) { box.textContent = 'No quid on the experimental map (yet).'; return; }
+  if (EXP) { box.textContent = 'No quid with MAYHEM on. The insurance took it.'; return; }
+  if (MODE === 'cup' && CUP.data?.diff === 'easy') { box.textContent = 'No quid in the EASY cup. The glory will have to do.'; return; }
   if (!ACC.loggedIn()) { box.innerHTML = 'Log in in the garage (<b>G</b> on the title screen) to earn quid for races like that.'; return; }
   if (!me.finished) { box.textContent = 'No quid for not finishing!'; return; }
   box.textContent = 'Counting the quid...';
@@ -1682,14 +1717,39 @@ if (MAP_ID === 'capetown') {   // the title, lobby and online screens for Cape T
 document.getElementById('againBtn').onclick = () => { initAudio(); goAgain(); };
 
 // ---- modes: the title picks 1 or 2 players; 2 goes through the "who's driving" screen (state 'lobby')
-let titleSel = 0;
-function setTitleSel(k) {
-  titleSel = TOUCH ? 0 : k;
-  document.getElementById('startBtn').classList.toggle('sel', titleSel === 0);
-  document.getElementById('twoBtn').classList.toggle('sel', titleSel === 1);
-  document.getElementById('netBtn').classList.toggle('sel', titleSel === 2);
+// and TIME TRIAL and the PENSION CUP (state 'cup': its own screen) are one player only
+const condName = c => c.id === 'evening' && THEME.sea ? 'DAY' : c.name, PLACES = { donegal: 'DONEGAL', capetown: 'CAPE TOWN', mamore: 'MAMORE GAP' };
+const placeName = id => PLACES[id] || (THEMES[id].title || id).replace(/^.*?[:·–-] */, '').toUpperCase();
+const MENU = buildMenu({ cond: COND.id, dayName: THEME.sea ? 'DAY' : 'EVENING', setCond, setMayhem, mayhemLocked: !!THEME.exp, startTT: () => { initAudio(); startMode('tt'); }, openCup: () => { initAudio(); openCup(); },
+  restart: () => { if (!paused) return; unpause(); startRace(TWO); }, quit: () => quitRace() });
+MENU.mayhem(MAYHEM || !!THEME.exp); setTitleSel(); showModeInfo();
+function setTitleSel() { MENU.nav.select(TOUCH ? null : document.getElementById('startBtn')); }
+// the line under the big buttons: what's in store with the options as they are
+function showModeInfo() {
+  const best = recall(`dezzie.ghost.${MAP_ID}.${COND.id}`), t = best && JSON.parse(best), n = CUP.next();
+  MENU.info([COND.id !== 'evening' && `<b>${condName(COND)}</b>: ${{ rain: 'slippery out there, brake early', night: 'mind what\'s beyond the headlights', storm: 'slippery, dark, and the wind shoves the car about' }[COND.id]}`,
+    MAYHEM && !THEME.exp && '<b>MAYHEM</b>: traffic, near misses, slipstreams and combos, no quid', t && t.N === N && `Your best lap here: <b>${fmt2(t.t)}</b>`].filter(Boolean).join(' · ')
+    || 'One race, one lap at a time, or the whole cup. Pick your road and your weather.');
+  MENU.cupLabel(n && CUP.data.res.length ? `PENSION CUP: ROUND ${CUP.data.res.length + 1}` : 'PENSION CUP');
+}
+function startMode(m) { MODE = m; startRace(false); }
+function unpause() { paused = false; document.getElementById('pause').classList.add('hidden'); }
+function quitRace() { if (!paused || NET.on) return; unpause(); for (const k in keys) keys[k] = false; if (MODE === 'cup') openCup(); else goTitle(); }
+let cupDiff = 'normal';
+function openCup() {
+  state = 'cup'; MODE = 'cup'; if (TWO) { TWO = false; applyMode(); }
+  for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
+  drawCup();
+}
+function drawCup() {
+  MENU.drawCup(CUP, { diff: cupDiff, place: placeName, condName: r => r.cond === 'evening' && r.map === 'capetown' ? 'DAY' : CONDS[r.cond].name, setDiff: d => { cupDiff = d; drawCup(); },
+    go() { initAudio(); if (!CUP.data) CUP.start(cupDiff); const n = CUP.next(); if (!n) return;
+      if (n.map === MAP_ID && n.cond === COND.id) { MENU.hideCup(); startMode('cup'); }
+      else { try { sessionStorage.setItem('dezzie.open', 'cuprace'); } catch (_) {} location.href = pageURL({ map: n.map, cond: n.cond }); } },   // (each round is another map: the page loads it and carries on, see the end of this file)
+    back: () => goTitle(), abandon() { CUP.abandon(); drawCup(); }, fresh() { CUP.abandon(); drawCup(); } });
 }
 function startRace(two = TWO) {
+  MENU.hideCup();
   for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
   if (TOUCH) two = false;   // no split screen on phones
   if (two !== TWO) { TWO = two; applyMode(); }
@@ -1709,7 +1769,7 @@ function goTitle() {
   if (NET.ws || NET.on) netLeave();
   document.getElementById('finish').classList.add('hidden'); document.getElementById('online').classList.add('hidden');
   if (TWO) { TWO = false; applyMode(); }
-  newRace(); state = 'title'; setTitleSel(0);
+  MODE = 'race'; MENU.hideCup(); newRace(); state = 'title'; setTitleSel(); showModeInfo();
   document.getElementById('title').classList.remove('hidden');
 }
 function updateLobby() {
@@ -1731,14 +1791,22 @@ document.getElementById('lobbyBack').onclick = () => closeLobby();
 document.getElementById('menuBtn').onclick = () => goTitle();
 function onPress(k) {
   if (state === 'title') {
-    if (k === 'enter') { if (titleSel === 1 && !TOUCH) openLobby(); else if (titleSel === 2) openOnline(); else startRace(false); return; }
+    if (k === 'enter') { if (!MENU.nav.press()) startRace(false); return; }
+    if (k === 't') { startMode('tt'); return; }
+    if (k === 'p') { openCup(); return; }
+    if (k === 'x') { setCond(COND_IDS[(COND_IDS.indexOf(COND.id) + 1) % COND_IDS.length]); return; }
+    if (k === 'z') { setMayhem(!MAYHEM); return; }
     if (k === '1') { startRace(false); return; }
     if (k === '2' && !TOUCH) { openLobby(); return; }
     if (k === 'o') { openOnline(); return; }
     if (k === 'c') { setMap(MAP_IDS[(MAP_IDS.indexOf(MAP_ID) + 1) % MAP_IDS.length]); return; }
     if (k === 'g') { openAcct(); return; }
     if (k === 'v') { nextGfx(); return; }
-    if ((k === 'arrowleft' || k === 'arrowright') && !TOUCH) setTitleSel(clamp(titleSel + (k === 'arrowright' ? 1 : -1), 0, THEME.exp ? 1 : 2));
+    if (k.startsWith('arrow') && !TOUCH) MENU.nav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0);
+  } else if (state === 'cup') {
+    if (k === 'enter') MENU.cupNav.press(); else if (k === 'escape') goTitle();
+    else if (k.startsWith('arrow')) MENU.cupNav.move(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0);
+    if (k !== 'm') return;
   } else if (state === 'acct') {
     if (k === 'escape') { closeAcct(); return; }
   } else if (state === 'online') {
@@ -1758,7 +1826,7 @@ function onPress(k) {
   if (state !== 'race' && state !== 'countdown') return;
   if (k === 'p' && NET.on) { toast('No pausing in an online race!'); return; }
   if (k === 'p') { paused = !paused; document.getElementById('pause').classList.toggle('hidden', !paused); }
-  if (paused) { if (k === 'v') nextGfx(); return; }
+  if (paused) { if (k === 'v') nextGfx(); else if (k === 'q') quitRace(); else if (k === 't' && MODE !== 'cup') { unpause(); startRace(TWO); } return; }
   const p1 = humans[0], p2 = TWO ? humans[1] : null;
   if (!TWO) {
     if (k === 'y') yock(player);
@@ -1790,6 +1858,8 @@ const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 function netStatus(msg, bad) { const e = el$('netStatus'); e.textContent = msg; e.classList.toggle('bad', !!bad); }
 function openOnline(code) {
   if (THEME.exp) { toast('No online races on the experimental map'); return; }
+  // online races are always run in the default weather (it changes the grip): load that, and come straight back here
+  if (COND.id !== 'evening') { try { sessionStorage.setItem('dezzie.open', 'online'); } catch (_) {} location.href = pageURL({ cond: 'evening' }); return; }
   state = 'online';
   for (const id of ['title', 'finish', 'lobby']) el$(id).classList.add('hidden');
   el$('online').classList.remove('hidden');
@@ -1855,6 +1925,7 @@ function netBegin(seed, late) {
 }
 // GO AGAIN at the results: the host starts the next one, the guest asks the host to
 function goAgain() {
+  if (MODE === 'cup') { openCup(); return; }
   if (NET.on && NET.ws) {
     if (NET.role === 'host') netStart();
     else { netSend({ t: 'again' }); toast('Asked Dezzie for another go...'); }
@@ -2073,8 +2144,8 @@ const HILL_G = 260, HILL_TOP = 1.4;
 function aiInput(c) {
   const look = HWV ? 3 + Math.floor(Math.abs(c.speed) / 90) : 5 + Math.floor(Math.abs(c.speed) / 80);   // (Donegal's corners are tight: look less far, so as not to cut them)
   const tp = T[(c.idx + look) % N];
-  const jam = THEME.exp ? aiTraffic(c) : Infinity;   // (steers c.lane round the traffic; the speed to hold if it's boxed in)
-  if (!THEME.exp) c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF) - c.lane) * 0.01;
+  const jam = EXP ? aiTraffic(c) : Infinity;   // (steers c.lane round the traffic; the speed to hold if it's boxed in)
+  if (!EXP) c.lane += (Math.sin(now * 0.0005 + c.maxSpeed) * 45 * (T[c.idx].hw / ROAD_HALF) - c.lane) * 0.01;
   let desired = Math.atan2(tp.y + tp.ny * c.lane - c.y, tp.x + tp.nx * c.lane - c.x);
   if (c.wobble > 0) desired += Math.sin(now * 0.02) * 0.6;
   const diff = wrapA(desired - c.angle);
@@ -2084,10 +2155,11 @@ function aiInput(c) {
   const rubber = clamp(1 + gap / N * 0.9, 0.88, 1.1);
   // corner speed: the fastest it can go round the tightest bend ahead with a bit of lock in hand (yaw rate = speed x curvature)
   const corner = Math.max(c.maxSpeed * (HWV ? c.player ? 0.2 : 0.27 : 0.35), (HWV && c.player ? 0.4 : AI_CORNER) * c.turn / Math.max(mc, 1e-6));   // (c.player: driving for someone who dropped out online)
-  const target = Math.min(c.maxSpeed * c.skill * rubber, corner, jam);
+  const target = Math.min(c.maxSpeed * c.skill * rubber, corner * RULES.corner, jam);
   return { up: c.speed < target, down: c.speed > target + 45, steer: clamp(diff * (HWV && c.player ? 5 : 2.6), -1, 1), hand: false, boost: false };
 }
 
+const vmagOf = c => Math.hypot(c.vx, c.vy);
 function updateCar(c, inp, dt) {
   if (c.sunk > 0) { c.sunk -= dt; if (c.sunk <= 0) resetToRoad(c, c.player ? THEME.fished : null); return; }
   if (c.wobble > 0) c.wobble -= dt;
@@ -2096,7 +2168,7 @@ function updateCar(c, inp, dt) {
   const onRoad = (HWV ? c.rd < 95 && roadEdge(c.x, c.y) < 8 : c.rd < ROAD_HALF + 8) || (c.rd < ROAD_HALF + 400 && inMouth(c.x, c.y));
   c.boosting = inp.boost && c.boost > 0.02 && inp.up;
   c.braking = !!inp.down && c.speed > 10; c.gas = !!inp.up || (!!inp.down && c.speed < 5); c.offRoad = !onRoad;   // (for the sound)
-  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (THEME.exp && c.player ? 0.012 : 0.035) * dt);   // (experimental map: boost is mostly earned)
+  if (c.boosting) c.boost = Math.max(0, c.boost - 0.38 / (c.fx ? c.fx.boost_cap : 1) * dt); else c.boost = Math.min(1, c.boost + (EXP && c.player ? 0.012 : 0.035) * dt);   // (experimental map: boost is mostly earned)
   if (c.turbo > 0) c.turbo -= dt;
   if (c.player) {
     const sliding = inp.hand && Math.abs(c.speed) > 190 && Math.abs(inp.steer) > 0.3;
@@ -2120,7 +2192,7 @@ function updateCar(c, inp, dt) {
   // part throttle (analog trigger, player only): gentler pull and a lower speed it settles at
   const upAmt = inp.upAmt ?? 1, downAmt = inp.downAmt ?? 1;
   if (inp.up && (upAmt >= 1 || c.speed < maxSp * Math.max(0.25, upAmt))) c.speed += c.accel * (c.boosting ? 1.8 : 1) * (0.35 + 0.65 * upAmt) * dt;
-  else if (inp.down) c.speed -= (c.speed > 0 ? 450 : c.accel * 0.6) * (0.25 + 0.75 * downAmt) * dt;
+  else if (inp.down) c.speed -= (c.speed > 0 ? 450 * RULES.brake : c.accel * 0.6) * (0.25 + 0.75 * downAmt) * dt;
   else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 130 * dt);
   if (Math.abs(c.speed) > 5 || Math.abs(c.slope) > 0.06) c.speed -= HILL_G * c.slope * dt;   // (parked on a gentle slope it stays put)
   if (c.speed > maxSp) c.speed += (maxSp - c.speed) * Math.min(1, 2.5 * dt);
@@ -2144,11 +2216,12 @@ function updateCar(c, inp, dt) {
   }
   c.angle += steerEff * c.turn * turnF * speedSoft * dt * (inp.hand ? (c.player ? 1.45 : 1.5) : 1);
   const hx = Math.cos(c.angle), hy = Math.sin(c.angle);
-  const grip = inp.hand ? (c.player ? 2.4 : 1.3) : (onRoad ? 7.5 : 3.5) * (c.fx ? c.fx.grip : 1);
+  const grip = inp.hand ? (c.player ? 2.4 : 1.3) * RULES.hand : (onRoad ? 7.5 : 3.5) * (c.fx ? c.fx.grip : 1) * RULES.grip;   // (RULES: all 1 in the dry)
   const g = Math.min(1, grip * dt);
   c.vx += (hx * c.speed - c.vx) * g; c.vy += (hy * c.speed - c.vy) * g;
   if (inp.hand) c.speed *= (1 - (c.player ? 0.3 : 0.7) * dt);
   c.x += c.vx * dt; c.y += c.vy * dt;
+  if (WIND) { const k = 34 * clamp(vmagOf(c) / 300, 0, 1) * (T[c.idx].vil >= 0 ? 0.45 : 1) * dt; c.x += WIND.x * k; c.y += WIND.y * k; }   // (a storm's gusts shove everybody the same way, less between houses)
   if (c.player) c.topKmh = Math.max(c.topKmh || 0, Math.hypot(c.vx, c.vy) * KMH);
 
   // skids
@@ -2235,7 +2308,7 @@ function collideBox(c, b, msg) {
 function bounce(c, nx, ny, msg) {
   const vn = c.vx * nx + c.vy * ny;
   if (vn < 0) {
-    if (THEME.exp && c.player && -vn > 125) comboBreak(c);
+    if (EXP && c.player && -vn > 125) comboBreak(c);
     c.vx -= 1.5 * vn * nx; c.vy -= 1.5 * vn * ny;
     c.speed = (c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle)) * 0.5;
     if (-vn > 60) sfx(-vn > 330 ? 'crash' : 'bump', { x: c.x, y: c.y, g: clamp(-vn / 420, 0.25, 1.1), gap: 0.12 });
@@ -2320,7 +2393,7 @@ function launchPed(p, c, sp) {
   if (c.remote) { c.stats.skittled++; addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!']), '#ff5050', 30); }
   else if (c.player) {
     const stats = c.stats;
-    stats.skittled++; c.shake = 8; buzz(20, c); if (THEME.exp) risk(c, null, 0.12); else c.boost = Math.min(1, c.boost + 0.2);
+    stats.skittled++; c.shake = 8; buzz(20, c); if (EXP) risk(c, null, 0.12); else c.boost = Math.min(1, c.boost + 0.2);
     sfx('thud');
     addText(p.x, p.y - 40, pick(['SKITTLED!', 'YOINK!', 'BOOF!', 'STRIKE!', 'POW!', 'Hup ye go!', 'WHEEE!']), '#ff5050', 36);
     if (stats.skittled % 5 === 0) addText(p.x, p.y - 80, stats.skittled + ' SKITTLED! ' + THEME.boost + ' REFILL', '#ffd400', 26, 2);
@@ -2347,7 +2420,7 @@ function updateSheep(dt) {
           const a = Math.atan2(c.vy, c.vx) + rand(-0.7, 0.7), f = sp * 1.6 + 100;
           s.state = 'fly'; s.vx = Math.cos(a) * f; s.vy = Math.sin(a) * f; s.vz = 420 + sp * 0.8; s.z = 1; s.spin = rand(-16, 16);
           puff(s.x, s.y, 14, '#ffffff', 150, 7, 0.9);
-          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } if (THEME.exp) risk(c, null, 0.07); }
+          if (c.player) { c.stats.sheep++; addText(s.x, s.y - 40, pick(THEME.sheepSay), '#fff', 34); if (!c.remote) { sfx('thud', { g: 0.6 }); sfx(THEME.sea ? 'gull' : 'sheep', { wait: 0.05 }); } if (EXP) risk(c, null, 0.07); }
         }
         break;
       }
@@ -2366,10 +2439,14 @@ function updateCows(dt) {
   }
 }
 
-// ---------------------------------------------------------------- the experimental mechanics (THEME.exp: Mamore Gap only)
+// ---------------------------------------------------------------- the experimental mechanics (EXP: Mamore Gap, or MAYHEM anywhere)
 // Traffic keeps left: it's stepped along the lap, not driven, so it can't get lost. dir 1 = the way the race goes, -1 = coming at you.
 const TRAF = { hatch: { len: 62, wid: 32, v: [200, 300] }, bus: { len: 124, wid: 38, v: [170, 210] }, silage: { len: 132, wid: 38, v: [140, 180] } };
 const LANE = 42, HORN = { hatch: 'horn_polo', bus: 'horn_big', silage: 'horn_van' };
+if (THEME.sea) for (const [k, v] of [['beetle', [200, 270]], ['kombi', [180, 240]], ['bakkie', [190, 260]], ['cortina', [220, 300]], ['valiant', [220, 310]]]) { TRAF[k] = { len: CAR_SIZE[k].len, wid: CAR_SIZE[k].wid, v }; HORN[k] = 'horn_old'; }   // (Beach Road's own, resprayed)
+// Donegal's roads aren't all one width and some corners are square: each lane is a line of its own, worked out once and rounded off
+const LANES = HWV && [1, -1].map(dir => { let L = T.map(p => { const o = -dir * LANE * p.hw / ROAD_HALF; return [p.x + p.nx * o, p.y + p.ny * o]; }); for (let r = 0; r < 5; r++) L = L.map((p, i) => { const a = L[(i + N - 1) % N], b = L[(i + 1) % N]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; }); return L; });
+const lanePt = (dir, s) => { const L = LANES[dir > 0 ? 0 : 1], f = s - Math.floor(s), i = ((Math.floor(s) % N) + N) % N, a = L[i], b = L[(i + 1) % N]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; };
 const TRAF_HIT = ['ME WING MIRROR!', 'That\'s comin\' off yer pension!', 'Swap insurance!', 'It\'s only a scratch!', 'He came out o\' nowhere!'];
 function makeTraffic() {
   const out = [], add = (dir, type, s) => {
@@ -2378,12 +2455,19 @@ function makeTraffic() {
     t.look = out.length; if (type === 'hatch' && !(t.look % 2)) t.len = 68;   // (which of the two hatchbacks; the colour of the tractor)
     t.speed = t.v0; out.push(t); placeTraffic(t);
   };
-  const on = ['hatch', 'hatch', 'bus', 'hatch', 'silage', 'hatch', 'hatch', 'hatch'], same = ['hatch', 'silage', 'hatch', 'bus', 'hatch'];
+  let on = ['hatch', 'hatch', 'bus', 'hatch', 'silage', 'hatch', 'hatch', 'hatch'], same = ['hatch', 'silage', 'hatch', 'bus', 'hatch'];
+  if (THEME.sea) { on = ['beetle', 'cortina', 'kombi', 'bakkie', 'valiant', 'beetle', 'bakkie']; same = ['bakkie', 'beetle', 'kombi', 'cortina']; }
+  else if (!THEME.exp) { on = on.concat('hatch', 'silage', 'hatch'); same = same.concat('hatch', 'silage'); }   // (a longer lap)
   on.forEach((ty, k) => add(-1, ty, N * (0.1 + 0.88 * (k + rand(0, 0.6)) / on.length)));
   same.forEach((ty, k) => add(1, ty, N * (0.08 + 0.85 * (k + rand(0, 0.6)) / same.length)));   // (none near the start line)
   return out;
 }
 function placeTraffic(t) {
+  if (LANES) {   // a wheel at each end, both on the line
+    const h = t.len * 0.32 / STEP * t.dir, A = lanePt(t.dir, t.s + h), B = lanePt(t.dir, t.s - h), i = Math.floor(t.s) % N, off = t.off || 0; t.angle = Math.atan2(A[1] - B[1], A[0] - B[0]); t.idx = i;
+    const a = t.dir > 0 ? t.angle : t.angle + Math.PI; t.x = (A[0] + B[0]) / 2 - Math.sin(a) * off; t.y = (A[1] + B[1]) / 2 + Math.cos(a) * off; t.lat = -t.dir * LANE * T[i].hw / ROAD_HALF + off;
+    t.vx = Math.cos(t.angle) * t.speed; t.vy = Math.sin(t.angle) * t.speed; return;
+  }
   const i = Math.floor(t.s) % N, f = t.s - Math.floor(t.s), p = T[i], q = T[(i + 1) % N], a = p.a + wrapA(q.a - p.a) * f, lat = -t.dir * LANE + (t.off || 0);
   t.x = lerp(p.x, q.x, f) - Math.sin(a) * lat; t.y = lerp(p.y, q.y, f) + Math.cos(a) * lat;
   t.angle = t.dir > 0 ? a : wrapA(a + Math.PI); t.idx = i; t.lat = lat;
@@ -2395,7 +2479,7 @@ function updateTraffic(dt) {
     if (t.stopT > 0) t.stopT -= dt; if (t.hitCd > 0) t.hitCd -= dt;
     // slower round the bends; behind whatever's in front; stopped for cows (and for a while after a crash)
     let mc = 0; for (let k = 0; k < 12; k += 2) mc = Math.max(mc, T[(t.idx + t.dir * k + N) % N].curv);
-    let want = t.stopT > 0 ? 0 : Math.min(t.v0, Math.max(110, 1.0 / Math.max(mc, 1e-6)));
+    let want = t.stopT > 0 ? 0 : Math.min(t.v0, Math.max(HWV ? 75 : 110, 1.0 / Math.max(mc, 1e-6)));
     for (const o of traffic) if (o !== t && o.dir === t.dir) { const g = alongLap(t.s, o.s) * t.dir * STEP - (t.len + o.len) / 2; if (g > -40 && g < 130) want = Math.min(want, g < 30 ? 0 : o.speed); }
     for (const w of cows) { const g = alongLap(t.s, w.i) * t.dir * STEP; if (g > 0 && g < 190 && Math.abs(w.lat - t.lat) < 55) want = 0; }
     // somebody stopped right in front: edge past them, on whichever side there's room, rather than shove them down the road
@@ -2474,8 +2558,9 @@ function updateTow(c, dt) {
 // the AI: pick the clearest line through whatever's ahead (returns a speed to hold if there's no way past)
 function aiTraffic(c) {
   let best = 0, bc = Infinity, jam = Infinity;
-  for (const lane of [-60, -30, 0, 30, 60]) {
-    let cost = Math.abs(lane - c.lane) * 0.006 + Math.abs(lane + 28 + Math.sin(now * 0.0005 + c.maxSpeed) * 18) * 0.004, j = Infinity;
+  const wide = T[c.idx].hw / ROAD_HALF;
+  for (const ln of [-60, -30, 0, 30, 60]) {
+    const lane = ln * wide; let cost = Math.abs(lane - c.lane) * 0.006 + Math.abs(lane + 28 * wide + Math.sin(now * 0.0005 + c.maxSpeed) * 18) * 0.004, j = Infinity;
     for (const t of traffic) {
       const g = alongLap(c.idx, t.s) * STEP, far = t.dir < 0 ? 750 : 420; if (g < -60 || g > far) continue;
       const over = (t.wid + c.wid) / 2 + 9 - Math.abs(lane - t.lat); if (over <= 0) continue;
@@ -2501,6 +2586,7 @@ function putBack(c, prog, text) {
 }
 function updateProgress(c, dt) {
   const gated = GATES.length > 0 && c.player && !c.finished; let [i, d] = nearestIdx(c.x, c.y, c.idx);
+  if (TRIAL && !gated && Math.abs(((i - c.idx + N * 1.5) % N) - N / 2) > GATE_CUT) { putBack(c, c.prog, 'NO SHORTCUTS!'); return; }   // (a time has to be a whole lap's)
   if (gated && d > T[i].hw + GATE_W) [i, d] = nearestIdx(c.x, c.y);   // (well off the road: is another part of it nearer?)
   c.rd = d;
   let delta = i - c.idx; if (delta > N / 2) delta -= N; if (delta < -N / 2) delta += N;
@@ -2559,7 +2645,7 @@ function wantsGo(c) {
   return (c.pi ? keys.arrowup : keys.w) || pads[c.pi].up > 0.5;
 }
 function update(dt) {
-  now += dt * 1000;
+  now += dt * 1000; if (COND.wind) WIND = gust(now, COND.wind);
   if (state === 'countdown') {
     const before = Math.ceil(countdown);
     countdown -= dt;
@@ -2580,12 +2666,13 @@ function update(dt) {
       updateProgress(c, dt);
     }
     carCollisions();
-    if (THEME.exp) { updateTraffic(dt); for (const h of humans) updateTow(h, dt); }
+    if (EXP) { updateTraffic(dt); for (const h of humans) updateTow(h, dt); }
+    if (TRIAL && state === 'race') TRIAL.tick(player, dt);
     if (finishDelay > 0) { finishDelay -= dt; if (finishDelay <= 0) showFinish(); }
     if (lateT > 0 && state === 'race') { lateT -= dt; if (lateT <= 0 && finishDelay <= 0) showFinish(); }
     for (const h of humans) {
       const lap = clamp(Math.floor(h.prog / N) + 1, 1, LAPS);
-      if (lap !== h.lastLap && !h.finished) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? h.who.socks : '', t: 1.8 }; if (!h.remote && !h.bot) sfx('lap'); }
+      if (lap !== h.lastLap && !h.finished && !TRIAL) { h.lastLap = lap; h.banner = { text: lap === LAPS ? 'LAST LAP!' : 'LAP ' + lap, sub: lap === LAPS ? h.who.socks : '', t: 1.8 }; if (!h.remote && !h.bot) sfx('lap'); }
       const v = T[h.idx].vil;
       if (v !== h.lastVillage) {
         if (v >= 0 && h.lastVillage !== -2) h.banner = { text: 'WELCOME TO ' + VILLAGES[v].name, sub: VILLAGES[v].tag, t: 2 };
@@ -2613,6 +2700,7 @@ function showFinish() {
   state = 'finished'; lateT = 0;
   const st = standings(), pos = st.indexOf(player);
   const fmt = c => c.finished ? fmtTime(c.finishTime) : 'still on the road';
+  document.getElementById('againBtn').firstChild.textContent = MODE === 'cup' ? 'THE STANDINGS (Enter' : 'GO AGAIN (Enter';
   if (humans.length > 1) { showFinish2(st, fmt); return; }
   const lines = THEME.win;
   document.getElementById('finTitle').textContent = pos === 0 ? THEME.champ : 'FINISHED ' + ORD[pos].toUpperCase();
@@ -2621,7 +2709,8 @@ function showFinish() {
   let html = '<table>' + st.map((c, i) => `<tr class="${c.player ? 'me' : ''}"><td>${ORD[i]}</td><td>${c.player ? 'Dezzie Rodgers' : c.name}</td><td>${fmt(c)}</td></tr>`).join('') + '</table><br>';
   html += `Pedestrians skittled: <b>${stats.skittled}</b> &nbsp;·&nbsp; ${THEME.stat.sheep}: <b>${stats.sheep}</b> &nbsp;·&nbsp; Potholes found: <b>${stats.potholes}</b><br>`;
   html += `"Some yock there boys" said: <b>${stats.yocks}</b> times &nbsp;·&nbsp; ${THEME.stat.cows}: <b>${stats.cows}</b> &nbsp;·&nbsp; ${THEME.stat.swims}: <b>${stats.swims}</b>`;
-  if (THEME.exp) html += `<br>Near misses: <b>${stats.near || 0}</b> &nbsp;·&nbsp; Slingshots: <b>${stats.slings || 0}</b> &nbsp;·&nbsp; Best combo: <b>x${stats.bestCombo || 0}</b>`;
+  if (MODE === 'cup') { const n = CUP.data?.res.length, pts = CUP.record(MAP_ID, st.map(c => c.player ? 'me' : c.name), player.finishTime, stats); if (pts) html += `<br>Pension Cup, round ${n + 1}: <b>${pts.me} points</b>`; }
+  if (EXP) html += `<br>Near misses: <b>${stats.near || 0}</b> &nbsp;·&nbsp; Slingshots: <b>${stats.slings || 0}</b> &nbsp;·&nbsp; Best combo: <b>x${stats.bestCombo || 0}</b>`;
   document.getElementById('finResults').innerHTML = html;
   document.getElementById('finish').classList.remove('hidden');
   reportResult(st);
@@ -2676,6 +2765,7 @@ function drawHUD(c = player) {
   ctx.textAlign = 'left';
   if (TOUCH) { drawTouchHUD(c, st, pos, lap); return; }
   // left panel
+  if (TRIAL) drawTrial(ctx, TRIAL, { W, H, rr, touch: false, boxH: 166 }); else {
   ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(12, 12, 230, GATES.length ? 158 : 132, 12); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 34px Impact, sans-serif'; ctx.fillText(`${ORD[pos]}`, 26, 52);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Impact, sans-serif'; ctx.fillText(`/ ${cars.length}`, 26 + ctx.measureText(ORD[pos]).width * 1.9, 52);
@@ -2685,6 +2775,7 @@ function drawHUD(c = player) {
   ctx.fillText(`🚶 Skittled: ${stats.skittled}`, 26, 104);
   ctx.fillText(`${THEME.sheepEmoji} ${stats.sheep}   🕳 ${stats.potholes}`, 26, 128);
   if (GATES.length) { ctx.fillStyle = '#ffd400'; ctx.fillText(`🚩 Checkpoint ${gatesDone(c)}/${GATES.length - 1}`, 26, 152); }
+  }
   if (TWO) {   // whose half this is
     const tag = `P${c.pi + 1} · ${c.who.nick.toUpperCase()}`;
     ctx.font = 'bold 22px Impact, sans-serif'; const tw = ctx.measureText(tag).width;
@@ -2708,10 +2799,10 @@ function drawHUD(c = player) {
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; rr(bx + 5, by + 5, 180 * c.boost, 24, 5); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = 'bold 15px Impact, sans-serif';
   ctx.fillText(THEME.boost + (padUsed ? ` [${padName('boost').split(' ')[0]}]` : !TWO ? ' [SHIFT]' : c.pi ? ' [R-SHIFT]' : ' [L-SHIFT]'), bx + 12, by + 23);
-  if (THEME.exp) drawCombo(c, bx, by - 12, 190);
+  if (EXP) drawCombo(c, bx, by - 12, 190);
   if (!TWO) {   // (2-player has one shared minimap and list in the middle of the screen)
     drawMinimap(170, 230);
-    drawStandings(st, W - 18, 14 + 230 + 22);
+    if (!TRIAL) drawStandings(st, W - 18, 14 + 230 + 22);
   }
   drawHints(c, padUsed);
 }
@@ -2733,6 +2824,7 @@ function drawStandings(st, x, y) {
 }
 function drawTouchHUD(c, st, pos, lap) {
   const stats = c.stats;
+  if (TRIAL) { drawTrial(ctx, TRIAL, { W, H, rr, touch: true, kmh: Math.round(Math.abs(c.speed) * KMH), boost: c.boost, boosting: c.boosting }); drawMinimap(104, 140); drawHints(c, false); return; }
   ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(8, 8, 158, GATES.length ? 104 : 84, 10); ctx.fill();
   ctx.fillStyle = '#ffd400'; ctx.font = 'bold 24px Impact, sans-serif'; ctx.fillText(ORD[pos], 18, 36);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Impact, sans-serif'; ctx.fillText(`LAP ${c.finished ? LAPS : lap}/${LAPS}`, 70, 35);
@@ -2742,7 +2834,7 @@ function drawTouchHUD(c, st, pos, lap) {
   ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(14, 82, 146, 5);
   ctx.fillStyle = c.boosting ? '#ffb000' : '#3cc46a'; ctx.fillRect(14, 82, 146 * c.boost, 5);
   if (GATES.length) { ctx.fillStyle = '#ffd400'; ctx.fillText(`🚩 Checkpoint ${gatesDone(c)}/${GATES.length - 1}`, 18, 105); }
-  if (THEME.exp) drawCombo(c, 14, 154, 146);
+  if (EXP) drawCombo(c, 14, 154, 146);
   drawMinimap(104, 140);
   drawHints(c, false);
 }
@@ -2771,6 +2863,7 @@ function drawMinimap(mw, mh, mx = W - mw - 10, my = 10) {
     ctx.strokeStyle = on ? '#ffd400' : '#e8590c'; ctx.lineWidth = on ? 4 : 2.5; ctx.beginPath(); ctx.moveTo(a - p.nx * k, b - p.ny * k); ctx.lineTo(a + p.nx * k, b + p.ny * k); ctx.stroke();
   }
   for (const t of traffic) { const [a, b] = M(t.x, t.y); ctx.fillStyle = t.dir < 0 ? '#ff8a8a' : '#c8ccd0'; ctx.fillRect(a - 2, b - 2, 4, 4); }   // (pinkish: coming towards you)
+  { const g = TRIAL && TRIAL.pose(); if (g) { const [a, b] = M(g.x, g.y); ctx.fillStyle = 'rgba(160,225,255,.95)'; ctx.beginPath(); ctx.arc(a, b, 4.5, 0, 7); ctx.fill(); } }   // (your best lap)
   for (const c of cars) {
     const [a, b] = M(c.x, c.y);
     ctx.fillStyle = CAR_DOT[c.type];
@@ -2957,7 +3050,7 @@ const REAL = MAP_ID !== 'capetown' && !/[?&]real=0/.test(location.search);
 // the evening's colours, in one place. sun: which way it is (x east, y up, z south)
 const EVE = { sun: [-0.9, 0.39, 0.12], light: '#ffc67f', power: 9.2, shade: '#cbd2e4', bounce: '#a08f70', fill: 2.25, haze: '#f0d0a6', glow: '#ffbf78', glowK: 1.3,
   mid: '#9dbbe6', top: '#2f68bd', cloud: ['#b59fb8', '#ffe2b8'] };
-if (THEME.mountain) Object.assign(EVE, { light: '#ffd3a0', haze: '#b4b9c6', glow: '#f7cda6', bounce: '#87896f', mid: '#a0b8dc' });   // (clear Atlantic air: on the open hillsides the thick golden haze looked like sand)
+if (WX_MOD && REAL) Object.assign(EVE, LOOKS[COND.id]); else if (THEME.mountain) Object.assign(EVE, { light: '#ffd3a0', haze: '#b4b9c6', glow: '#f7cda6', bounce: '#87896f', mid: '#a0b8dc' });   // (clear Atlantic air: on the open hillsides the thick golden haze looked like sand)
 const photo = {};
 if (REAL) {
   await Promise.all(['tarmac', 'grass', 'render', 'slate', 'stone', 'paving'].map(async n => {
@@ -2978,6 +3071,8 @@ if (REAL) {
   C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying float vFogSun;');
   C.fog_fragment = C.fog_fragment.replace('fogColor, fogFactor', `mix(fogColor, ${lin(EVE.glow)}, pow(max(vFogSun, 0.0), 3.0) * 0.75), fogFactor`);
 }
+// rain, night or storm: game/weather.js relights the world (null in the default weather, and then nothing of it exists)
+const WX = WX_MOD ? WX_MOD.makeWeather({ THREE, scene, renderer, COND, REAL, SUN_DIR, HORIZON, hemi, sun, groundH, hash, mountain: THEME.mountain, CALM: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
 // a ground material drawn with a photo texture. tile: size of one repeat in units; a tiny blurred copy of the same photo,
 // read much larger, breaks up the repeats. (All ground layers have uv = position / 320.)
 const photoLo = {};
@@ -3044,7 +3139,7 @@ function tiledMeshes(m, mat, tile) {
   return [...by.values()].map(t => { const g = t.geo(); g.computeBoundingSphere(); return new THREE.Mesh(g, mat); });
 }
 // 2-player: hide the FAR_CULL tiles a camera can't see through the fog (fog is solid from 4200)
-const FOG_END = THEME.mountain ? 5600 : 4200;
+const FOG_END = scene.fog.far;
 function farCull(cams) {
   for (const o of FAR_CULL) {
     const bs = o.geometry.boundingSphere;
@@ -3058,7 +3153,7 @@ const vcMat = (o = {}) => stdM(Object.assign({ vertexColors: true, side: THREE.D
 const groundMat = (color, order, o = {}) => {
   // matte ground is drawn in several layers, so it uses cheap Lambert shading (it still takes shadows and fog)
   const m = new THREE.MeshLambertMaterial(Object.assign({ color, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, o));
-  m.userData.order = order; return m;
+  m.userData.order = order; if (WX && o.map === asphaltTex) WX.road(m); return m;
 };
 function addGround(geo, mat, order) {
   if (!mat.transparent) { once(mat); order = gOrd(order); }
@@ -3153,12 +3248,13 @@ const SKY_FRAG = `
     #include <colorspace_fragment>
   }`;
 function skyMaterial(clouds) {
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { uTop: { value: col(REAL ? EVE.top : '#3f78c2') }, uMid: { value: col(REAL ? EVE.mid : '#8fb6dd') }, uHor: { value: HORIZON.clone() }, uGlow: { value: REAL ? col(EVE.glow).multiplyScalar(EVE.glowK) : HORIZON.clone() },
       uCl0: { value: REAL ? col(EVE.cloud[0]) : new THREE.Color(1, 0.99, 0.97) }, uCl1: { value: REAL ? col(EVE.cloud[1]) : new THREE.Color(1, 0.99, 0.97) }, uGround: { value: col('#56683f') },
       uSun: { value: col(REAL ? '#ffd9a0' : '#fff3d6') }, uSunDir: { value: SUN_DIR }, uTime: { value: 0 }, uClouds: { value: clouds ? 1 : 0 } },
   });
+  return WX ? WX.sky(m) : m;
 }
 {
   var sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMaterial(true));
@@ -3200,7 +3296,7 @@ function skyMaterial(clouds) {
   }
   const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
   var hills = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }));
-  hills.renderOrder = 101; scene.add(hills);
+  hills.renderOrder = 101; scene.add(hills); WX?.hills(hills);
 }
 
 // ---- fields (patchwork) and hedgerows
@@ -3339,7 +3435,7 @@ function skyMaterial(clouds) {
   for (let k = 0; k < 260; k++) glints.push({ s: rand(0, RIV.length - 1), o: THEME.sea ? shoreS * rand(0.45, 0.97) : rand(-0.6, 0.6), l: rand(25, 60) });
   glintGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18), 3));
   glintGeo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(glints.length * 18).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
-  addGround(glintGeo, new THREE.MeshBasicMaterial({ color: REAL ? '#ffe0b0' : '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13).position.y = 1;
+  addGround(glintGeo, new THREE.MeshBasicMaterial({ color: WX ? NIGHT ? '#3c5276' : '#8f9ca6' : REAL ? '#ffe0b0' : '#cfe6f5', depthWrite: false, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -13).position.y = 1;
   var updateGlints = () => {
     const a = glintGeo.attributes.position.array, L = RIV.length - 1;
     glints.forEach((g, i) => {
@@ -3532,7 +3628,8 @@ function skyMaterial(clouds) {
   if (REAL) lampInto(lm, col('#8b9094'), col('#5b6064'), head); else { lm.box(0, 2, 0, 7, 4, 7, grey); lm.box(0, 40, 0, 3, 80, 3, grey); lm.box(9, 80, 0, 20, 2.5, 2.5, grey); lm.box(19, 78, 0, 11, 3.5, 6, head); }
   const lampsIM = new THREE.InstancedMesh(lm.geo(), vcMat({ side: THREE.FrontSide }), Math.max(1, lamps.length));
   lamps.forEach(([x, y, a], i) => { M.compose(V.set(x, groundH(x, y), y), Q.setFromEuler(E.set(0, -a, 0)), one); lampsIM.setMatrixAt(i, M); });
-  lampsIM.count = lamps.length; lampsIM.castShadow = true; lampsIM.frustumCulled = false; scene.add(lampsIM); PROPS.push(lampsIM);
+  lampsIM.count = lamps.length; lampsIM.castShadow = true; lampsIM.frustumCulled = false; scene.add(lampsIM); if (!NIGHT) PROPS.push(lampsIM);   // (after dark they're what you see by: kept on every tier)
+  WX?.setLamps(lamps, REAL ? [18.5, 95.4] : [19, 78]);
   // ESB poles: on the side away from the Foyle, about every 50 m, with three sagging wires between them
   const wires = [];
   let prev = null;
@@ -3819,7 +3916,7 @@ function skyMaterial(clouds) {
     for (const list of by.values()) for (const o of buildHouses({ THREE, list, groundH, hash, tex: photo, scene })) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.position.lengthSq()) FAR_CULL.push(o); }
     addGround(flatGeo(yards), realGround(groundMat('#b5b2a8', -11.5, { map: asphaltTex }), 'tarmac', 90, '#9a9a96', 0.35), -11.5);
   }
-  const bm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.9 })); bm.castShadow = bm.receiveShadow = true; scene.add(bm);
+  const bm = new THREE.Mesh(m.geo(), vcMat({ flatShading: true, roughness: 0.9 })); bm.castShadow = bm.receiveShadow = true; scene.add(bm); bm.name = 'old-houses';
   // name boards over the doors: the OSM name where there is one (only the post office has one so far), or what it is
   for (const { b, face, toW, ca, sa, hw, L, mid } of labels) {
     const fc = document.createElement('canvas'); fc.width = 1024; fc.height = 128; const f2 = fc.getContext('2d');
@@ -4333,6 +4430,14 @@ function resetScene() {
     M.compose(V.set(ph.x - 2, groundH(ph.x - 2, ph.y - 1) + 1.1, ph.y - 1), Q, Sc.set(ph.r * 0.55, 1, ph.r * 0.35)); potWet.setMatrixAt(i, M);
   });
   potInst.count = potWet.count = potholes.length; potInst.instanceMatrix.needsUpdate = potWet.instanceMatrix.needsUpdate = true;
+  if (TRIAL) { const v = buildCar(player); v.sh.visible = false; if (v.arm) v.arm.visible = false; R.ghost = glassCar(THREE, v.G, scene.fog.far, NIGHT > 0); scene.add(R.ghost); R.objs.push(R.ghost); }
+}
+// the ghost of your best lap: set on the ground the same way as the real cars, and faint when you're right on top of it
+function syncGhost() {
+  const g = R.ghost, p = TRIAL && TRIAL.pose(); g.visible = !!p; if (!p) return;
+  const ca = Math.cos(p.a), sa = Math.sin(p.a), l = player.len * 0.32, w = player.wid * 0.45, h = (a, b) => groundH(p.x + ca * a - sa * b, p.y + sa * a + ca * b), f = h(l, 0), b = h(-l, 0), r = h(0, w), q = h(0, -w);
+  g.position.set(p.x, (f + b + r + q) / 4, p.y); g.rotation.set(-Math.atan2(r - q, 2 * w), -p.a, Math.atan2(f - b, 2 * l), 'YZX');
+  g.userData.k.value = clamp((Math.hypot(p.x - player.x, p.y - player.y) - 25) / 130, 0.12, 0.85);
 }
 
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _V = new THREE.Vector3(), _S = new THREE.Vector3(), _E = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -4364,11 +4469,12 @@ function sync3D() {
     }
     v.B.position.y = c.potCd > 0.35 ? Math.sin((0.6 - c.potCd) * 40) * 3 : 0;
     for (const w of v.front) w.rotation.y = -c.steer * 0.45;
-    if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : 0.4;
+    if (v.tail) v.tail.emissiveIntensity = c.braking ? 4 : NIGHT ? 1.4 : 0.4;
     if (v.arm) { v.arm.visible = c.arm > 0; v.arm.rotation.x = Math.sin(now * 0.025) * 0.45 - 0.2; }
     if (c.sunk > 0) { const s = c.sunk / 1.3; v.G.position.y = -(1 - s) * 34; v.G.rotation.z = (1 - s) * 0.4; v.sh.visible = false; }   // (the Foyle's surface is y = 0)
     else v.sh.visible = !sun.castShadow;
   }
+  if (R.ghost) syncGhost();
   if (CREAT) CREAT.sync(now, peds, sheep, cows, { cams: TWO ? VIEWS.map(v => v.cam) : [camera], player });
   else {
   peds.forEach((p, i) => {
@@ -4377,6 +4483,7 @@ function sync3D() {
     if (p.state === 'fly') tex = o.tx.fly; else if (p.angry > 0) tex = o.tx.angry; else if (walking) tex = Math.sin(p.t * 9) > 0 ? o.tx.a : o.tx.b;
     if (o.s.material.map !== tex) o.s.material.map = tex;
     const jy = p.jump > 0 ? Math.sin(p.jump / 0.6 * Math.PI) * 14 : 0;
+    if (WX) o.s.material.color.setRGB(...WX.at(p.x, p.y));   // (a flat picture: it can't take the light itself)
     o.s.position.set(p.x, groundH(p.x, p.y) + p.z + jy, p.y);
     o.s.material.rotation = p.state === 'fly' ? p.rot : p.state === 'down' ? p.lieA : 0;
   });
@@ -4498,7 +4605,7 @@ function drawParticles() {
   for (const p of particles) {
     const s = proj(p.x, p.z, p.y); if (!s || s[3] < 90 || s[0] < -50 || s[0] > W + 50 || s[1] < -50 || s[1] > H + 50) continue;
     const a = clamp(p.life / p.max, 0, 1), sz = Math.min(26, p.size * s[2] * 0.8);
-    ctx.globalAlpha = a * (p.type === 'puff' ? 0.75 : 1);
+    ctx.globalAlpha = a * (p.type === 'puff' ? 0.75 - 0.5 * NIGHT : 1);
     if (p.type === 'star') star(s[0], s[1], sz, p.col);
     else if (p.type === 'note' || p.type === 'vax') {   // a €50 note or a vaccination cert, tumbling (squashed as it turns over)
       const w = sz * 1.1, h = p.type === 'note' ? sz * 0.55 : sz * 1.4, flip = p.z > 0 ? Math.cos(p.rot * 1.7) : 1;
@@ -4522,10 +4629,12 @@ function render(dt) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!cars || !R) return;
   sync3D();
+  const all = WX && (traffic.length ? cars.concat(traffic) : cars); if (WX) WX.frame(paused ? 0 : dt, all, humans, !paused && (state === 'race' || state === 'countdown' || state === 'finished'), WIND);
   if (TWO) { renderSplit(dt); return; }
   const v = VIEWS[0]; v.car = player; v.x = v.y = 0; v.w = W; v.h = H;
   updateCamera(dt, v);
   if (foliage) foliage.update(camera, now / 1000);
+  if (WX) WX.view(camera, player, all, humans, QL, H);
   renderer.render(scene, camera);
   projCam = camera;
   drawView(v);
@@ -4552,6 +4661,7 @@ function renderSplit(dt) {
     skyFollow(v.cam);
     farCull(k === 0 && shadowPasses === 1 ? [VIEWS[0].cam, VIEWS[1].cam] : [v.cam]);   // (the shared shadow pass happens with view 0)
     if (perView) { placeSun(perView[k][0], perView[k][1], 950); renderer.shadowMap.needsUpdate = true; }
+    if (WX) WX.view(v.cam, v.car, traffic.length ? cars.concat(traffic) : cars, humans, QL, v.h);
     renderer.render(scene, v.cam);
   });
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
@@ -4637,17 +4747,20 @@ function frame(t) {
   if (rawDt > 0 && rawDt < 0.5) fpsAvg += (1 / rawDt - fpsAvg) * 0.05;
   if (state === 'race' && !paused && document.visibilityState === 'visible') autoRes(rawDt); else autoResReset();
   pollPad();
-  if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online') update(dt);
-  else if (state === 'title' || state === 'lobby' || state === 'online') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
+  if (cars && !paused && state !== 'title' && state !== 'lobby' && state !== 'online' && state !== 'cup') update(dt);
+  else if (state === 'title' || state === 'lobby' || state === 'online' || state === 'cup') { now += dt * 1000; updatePeds(dt); updateSheep(dt); updateCows(dt); }
   soundFrame(dt);
   render(dt);
   requestAnimationFrame(frame);
 }
-newRace(); state = 'title';
+WX?.built(); newRace(); state = 'title';
+// the page was reloaded on the way to somewhere (another map for the next round of the cup, the default weather for an online race): carry on
+{ let go = null; try { go = sessionStorage.getItem('dezzie.open'); sessionStorage.removeItem('dezzie.open'); } catch (_) {}
+  if (go === 'online') openOnline(); else if (go === 'cuprace') { const n = CUP.next(); if (n && n.map === MAP_ID && n.cond === COND.id) startMode('cup'); else openCup(); } }
 { const jm = location.search.match(/[?&]join=([A-Za-z]{4})/);
   if (jm) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])join=[A-Za-z]{4}&?/, '$1').replace(/[?&]$/, '')); openOnline(jm[1].toUpperCase()); } }
 // test hook: ?debug=1 exposes the game state to the console
-if (/[?&]debug=1/.test(location.search)) window.DZ = { scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
+if (/[?&]debug=1/.test(location.search)) window.DZ = { get MODE() { return MODE; }, get EXP() { return EXP; }, get MAYHEM() { return MAYHEM; }, setMayhem, startMode, quitRace, openCup, get TRIAL() { return TRIAL; }, CUP, MENU, WX, COND, RULES, LANES, get now() { return now; }, set now(v) { now = v; }, scene, camera, GATES, progress: updateProgress, get texts() { return texts; }, get SND() { return SND; }, soundFrame, get traffic() { return traffic; }, get raceTime() { return raceTime; }, get potholes() { return potholes; }, get sheep() { return sheep; }, CTB, get R() { return R; }, get CREAT() { return CREAT; }, get foliage() { return foliage; }, JUNC, SIDE, MOUTH, signs, trees, roadEdge, onThrough, TH, get cows() { return cows; }, get bales() { return bales; }, NET, netHost, netJoin, netStart, get player() { return player; }, get cars() { return cars; }, get peds() { return peds; }, get particles() { return particles; }, get state() { return state; }, T, N, keys, VILLAGES, inRiver, buildings, barriers, SIDE, MOUTH, startRace, aiInput, renderer, update, render, setTouchSteer: v => { touchSteer = v; }, pad, pads, get humans() { return humans; }, get TWO() { return TWO; }, VIEWS, openLobby, goTitle, showFinish, get shadowPasses() { return shadowPasses; }, pollPad, get padSetup() { return padSetup; }, swapPads, get lateT() { return lateT; }, get paused() { return paused; }, get fps() { return fpsAvg; }, get QL() { return QL; }, get gfx() { return gfx; }, setGfx, get resScale() { return resScale; }, setScale, autoRes, set camHook(f) { camHook = f; }, setQuality, camera, scene, groundH, demH, VEX, HS, voiceBufs, say, sfx, soundFrame, initAudio, get SND() { return SND; }, get AC() { return AC; }, useAudio: (ac, g, snd) => { AC = ac; master = g; SND = snd; loadVoices(); } };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = null; };
 requestAnimationFrame(frame);
 bootDone();
