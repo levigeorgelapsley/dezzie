@@ -76,13 +76,14 @@ export async function createUltra(H) {
         float q = zfbm(zW.xz / 74.0), up = smoothstep(0.985, 0.997, inverseTransformDirection(normal, viewMatrix).y); zPud = smoothstep(0.62 - 0.12 * zWet, 0.7 - 0.12 * zWet, q) * up * smoothstep(0.15, 0.6, zWet); }` : ''}
       ${grain}
       ${hard ? `if (zWet > 0.0) { diffuseColor.rgb *= mix(1.0, mix(0.5, 0.36, zPud), zWet); vec2 r = zrings(zW.xz, zTime) * zWet * (1.0 - smoothstep(150.0, 420.0, length(vViewPosition))); normal = normalize(mix(normal, zN0, zPud * 0.95) - (viewMatrix * vec4(r.x, 0.0, r.y, 0.0)).xyz * mix(0.05, 0.22, zPud)); }` : `diffuseColor.rgb *= 1.0 - 0.3 * zWet;
-        { float q = zW.y - zfbm(zW.xz / 19.0) * 9.0; if (q < 4.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${sea ? '0.62, 0.55, 0.36' : '0.46, 0.38, 0.23'}) * (0.55 + 0.6 * zfbm(zW.xz / 5.0)) * mix(0.6, 1.0, smoothstep(0.0, 6.0, zW.y)), smoothstep(4.0, 1.0, q)); }   // (the strand: sand and shingle down at the water, darker where it's wet)`}`);
+        { float q = zW.y - zfbm(zW.xz / 19.0) * 4.0; if (q < 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${sea ? '0.62, 0.55, 0.36' : '0.46, 0.38, 0.23'}) * (0.55 + 0.6 * zfbm(zW.xz / 5.0)) * mix(0.6, 1.0, smoothstep(0.0, 6.0, zW.y)), smoothstep(2.5, 0.5, q)); }   // (the strand: sand and shingle down at the water, darker where it's wet)`}`);
     if (kind === 'sand') f = f.replace('#include <color_fragment>', `#include <color_fragment>\n { vec2 q = vUvSand; float n = zfbm(q * 40.0) * 0.6 + zfbm(q * 170.0) * 0.4; diffuseColor.rgb *= 0.72 + 0.5 * n; }`);
     if (hard) f = f.replace('#include <opaque_fragment>', `float zR = 0.0;
       if (zWet > 0.0) {   // the wet film: the sky in it, the sun's glare, and minus its strength in alpha for the mirror pass
         vec3 v = normalize(vViewPosition), r = inverseTransformDirection(reflect(-v, normal), viewMatrix); r.y = abs(r.y); float fr = 0.025 + 0.975 * pow(1.0 - clamp(dot(normal, v), 0.0, 1.0), 5.0);
         zR = clamp(fr * mix(mix(0.3, 0.75, smoothstep(0.55, 0.25, zH)), 1.0, zPud) * 1.15, 0.0, 0.92) * zWet; float g = pow(max(dot(r, zSunDir), 0.0), mix(60.0, 900.0, zPud));
-        outgoingLight = mix(outgoingLight, dzSky(r), zR) + zSunCol * g * zR * mix(0.6, 5.0, zPud) * dzShade;
+        vec3 zK = dzSky(r); zK = mix(zK, vec3(dot(zK, vec3(0.3, 0.6, 0.1))), 0.35);   // (rain light is greyer than the blue overhead)
+        outgoingLight = mix(outgoingLight, zK, zR) + zSunCol * g * zR * mix(0.6, 5.0, zPud) * dzShade;
       }
       #include <opaque_fragment>`).replace('#include <fog_fragment>', '#include <fog_fragment>\n if (zR > 0.0) gl_FragColor.a = -zR * (1.0 - fogFactor);');
     if (kind === 'sand') { sh.vertexShader = 'varying vec2 vUvSand;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vUvSand = (modelMatrix * vec4(position, 1.0)).xz / 320.0;'); f = 'varying vec2 vUvSand;\n' + f; }
@@ -173,16 +174,16 @@ export async function createUltra(H) {
     patchCars(o.R); const me = o.player, e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; cam.updateMatrixWorld();
     const jump = Math.hypot(cam.position.x - px, cam.position.z - pz) > 260; if (jump) { post.cut(); sun.shadow.needsUpdate = true; } px = cam.position.x; pz = cam.position.z;   // (a jump, not a movement)
     placeNear(cam.position.x - e[8] / l * 270, cam.position.z - e[10] / l * 270);
-    if (frameNo++ % 2 === 0) sun.shadow.needsUpdate = true;   // (the wide map holds trees and houses: every other frame is plenty)
+    const wide = frameNo++ % 3 === 0; if (wide) sun.shadow.needsUpdate = true;   // (the wide map holds trees and houses: every third frame is plenty, and the reflections take the frames between, so no frame pays for both)
     grass.update(cam, o.time, o.near, jump ? 400 : 1.4);
     for (const v of o.R.cars.values()) if (v.tail) v.tail.emissiveIntensity = v.tail.emissiveIntensity > 1 ? 11 : 0.7;   // (bright enough to glow; the game sets them again every frame)
-    haze(cam, true); try { draw(cam, o, me); } finally { haze(cam, false); renderer.setRenderTarget(null); }
+    haze(cam, true); try { draw(cam, o, me, wide); } finally { haze(cam, false); renderer.setRenderTarget(null); }
     if (chk < 3 && ++chk === 3) { const er = renderer.getContext().getError(); if (er === 0x0505 || renderer.getContext().isContextLost()) throw new Error('out of graphics memory'); }
   }
-  function draw(cam, o, me) {
+  function draw(cam, o, me, wide) {
     const sa = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = true; scene.updateMatrixWorld();
     renderer.setRenderTarget(post.target); renderer.render(scene, cam);
-    if (o.cube !== false) cubeFace(o.R, me);
+    if (!wide) cubeFace(o.R, me);
     const lit = sun.intensity / 9.2, real = H.REAL;
     post.run(cam, { cut: (real ? 2.7 : 1.35) * (1 - night * 0.55), bloom: 0.5 + night * 0.35, shaft: (real ? 0.5 : 0.2) * (1 - night) * (1 - wet * 0.75) * Math.min(1, real ? lit : sun.intensity / 3), night, mirror: wet > 0.02 || waterNear(cam), sunDir: su.uSunDir.value, beam: sunL2(), fog: scene.fog,
       car: { x: me.x, y: o.R.cars.get(me).G.position.y, z: me.y, a: me.angle, len: me.len || 68, wid: me.wid || 34 }, shutter: o.still ? 0 : 0.42, vig: 0.34 });
