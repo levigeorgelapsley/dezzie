@@ -11,10 +11,11 @@
 //   fill      how fast the boost fills by itself (1)
 //   leans     a two-wheeler that leans into corners and can throw its rider (game/bike.js)
 //   paints    colours to pick from besides its own; dot: its colour on the minimap; tall: the camera and name tag sit higher
-//   smoke     [colour, how often, how far back]; horn: a kind in vehHorn below; boom: camera distance, as a share of the usual
+//   smoke     [colour, how often, how far back]; horn: a kind in playHorn below
 //
 // Each has something it's good at and something it isn't. tools/bot.js laps: all but the jokes (joke: true) are within
-// about 8% of the Polo. The Polo's, the van's, the Cortina's and the Kombi's own numbers are only used when they're picked
+// about 8% of the Polo, except the racer, up to 11% quicker where it stays upright (Cape Town, Mamore): it's the one that throws you.
+// The Polo's, the van's, the Cortina's and the Kombi's own numbers are only used when they're picked
 // somewhere other than their usual seat: in it, newRace0 in index.html builds them exactly as it always has.
 const CARPAINT = ['#c9ced3', '#1d47c9', '#b3122a', '#1f7a3a', '#f2d21b', '#22252b'];
 export const VEHICLES = [
@@ -60,7 +61,7 @@ export const VEHICLES = [
     maxSpeed: 585, accel: 205, turn: 1.85, grip: 1, mass: 1.7, len: 92, wid: 34, r: 23, engine: 'hearse', stats: { speed: 2, accel: 1, grip: 3, weight: 5 }, plate: '50-DL-RIP', za: 'CA 95-RIP', dot: '#3a3a44', horn: 'toll' },
 ];
 export const vehById = id => VEHICLES.find(v => v.id === id) || null;
-// what they say once they've picked something other than the usual
+// what they say once they're off the bike and sitting on the road
 export const FALL_QUIPS = {
   dezzie: ['Me good hip!', 'I meant to do that!', 'I\'m grand! I\'m grand!', 'Did anybody see that?', 'That\'s the good hip gone!', 'Who moved the road?', 'I\'ll walk it off!'],
   nuala: ['Me perm!', 'Return to sender!', 'I\'m grand, pet!', 'Handle with care!', 'Not a word to the postmaster!', 'That\'s going in the report!'],

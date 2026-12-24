@@ -45,13 +45,15 @@ export function makePicker(H) {
       <div class="note"></div></div>`;
   document.body.insertBefore(el, document.getElementById('toast'));
   const q = s => el.querySelector(s), LIST = VEHICLES.filter(v => !v.maps || v.maps.includes(H.MAP_ID));
+  let busy = null;              // the last pick's model, while it's still being fetched (startRace waits for it)
   const picks = [null, null];   // per player: { id, paint } or null (the usual)
   try { const m = JSON.parse(localStorage.getItem(KEY) || '[]'); for (const k of [0, 1]) if (m[k] && LIST.some(v => v.id === m[k].id)) picks[k] = { id: m[k].id, paint: typeof m[k].paint === 'string' ? m[k].paint : null }; } catch (_) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(picks)); } catch (_) {} };
   function choose(k, id, paint = null) {
     const v = vehById(id); if (!v) return;
     const own = v.paints && v.paints.includes(paint) ? paint : null;
-    picks[k] = id === H.usual[k] && !own ? null : { id, paint: own }; save(); return H.load(v.model);
+    picks[k] = id === H.usual[k] && !own ? null : { id, paint: own }; save();
+    const p = busy = H.load(v.model).then(ok => { if (busy === p) busy = null; return ok; }); return p;
   }
   // what a player is down to drive (null: the usual, just as it always was)
   const chosen = k => { const p = picks[k]; return p ? { veh: vehById(p.id), paint: p.paint } : null; };
@@ -157,5 +159,5 @@ export function makePicker(H) {
   function lobbyKey(k) { const s = { a: [0, -1], d: [0, 1], arrowleft: [1, -1], arrowright: [1, 1] }[k]; if (!s) return false;
     const p = picks[s[0]], i = LIST.findIndex(v => v.id === (p ? p.id : H.usual[s[0]])); choose(s[0], LIST[(i + s[1] + LIST.length) % LIST.length].id); H.sfx('tick'); labels(); return true; }
   labels();
-  return { open, close, key, pad, lobbyKey, render, chosen, choose, labels, list: LIST, get isOpen() { return !el.classList.contains('hidden'); } };
+  return { open, close, key, pad, lobbyKey, render, chosen, choose, labels, list: LIST, get busy() { return busy; }, get isOpen() { return !el.classList.contains('hidden'); } };
 }

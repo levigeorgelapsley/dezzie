@@ -30,6 +30,8 @@ const CORE = [
   'real/props.js',
   'real/foliage.js',
   'real/cars.js',
+  'real/bikes.js',
+  'real/garage-cars.js',
   'people/people.js',
   'people/bodies.js',
   'people/sheet.js',

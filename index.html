@@ -1716,6 +1716,7 @@ function startRace(two = TWO) {
   for (const id of ['title', 'finish', 'lobby', 'online']) document.getElementById(id).classList.add('hidden');
   if (TOUCH) two = false;   // no split screen on phones
   if (two !== TWO) { TWO = two; applyMode(); }
+  if (PICK && PICK.busy && !NET.on) { const was = state; PICK.busy.then(() => { if (state === was) startRace(two); }); return; }   // (picked it this second and its model's still on the way: go as soon as it's here, not in a Polo's body)
   newRace(); state = 'countdown';
 }
 function openLobby() {
@@ -2056,7 +2057,7 @@ function updateGranda(dt) {
       }
       if (c.throwT <= 0) c.throwTo = null;
     }
-    if (state !== 'race' || c.sunk > 0 || c.grandaCd > 0) continue;
+    if (state !== 'race' || c.sunk > 0 || c.fall > 0 || c.grandaCd > 0) continue;
     let kid = null, best = 190;
     for (const p of peds) if (p.kind === 'child' && p.state === 'walk' && !(p.grandaCd > 0)) { const d = Math.hypot(p.x - c.x, p.y - c.y); if (d < best) { best = d; kid = p; } }
     if (!kid) continue;
@@ -2071,7 +2072,7 @@ function updateGranda(dt) {
 function horn(h = player) {
   if (NET.on && h === player) netSend({ t: 'e', k: 'horn' });
   const big = h.fx && h.fx.horn > 1;   // the big horn from the garage: a five-note fanfare that clears the road further out
-  const own = h.veh && !big ? h.veh.horn : null;   // (a picked vehicle's own horn)
+  const own = h.veh && (!big || h.veh.joke) ? h.veh.horn : null;   // (a picked vehicle's own horn; the garage's big one goes on top of the rest, but the jokes keep theirs: it's their trick)
   if (own) {
     playHorn(own, { AC, out: master, sea: THEME.sea, g: SND ? SND.place(h.x, h.y, ears()).g : 0, sfx: (n, rate = 1) => sfx(n, { x: h.x, y: h.y, rate, gap: 0.12 }) });
     if (own === 'chime') {   // the ice cream van: grown-ups come running, right out in front of it (the children have the sense to stay put), and the other drivers' minds wander
@@ -4417,8 +4418,8 @@ function sync3D() {
       const soft = c.type === 'tractor' || c.type === 'van' || c.type === 'kombi' ? 1.35 : 1, sp01 = Math.min(1.2, Math.abs(vf) / c.maxSpeed);
       const tr = -c.steer * sp01 * 0.085 * soft, tp = clamp(v.acc * 0.00011, -0.05, 0.035) * soft; v.lr ??= 0; v.lrV ??= 0; v.lp ??= 0; v.lpV ??= 0;
       for (let k = 0; k < 2; k++) { const h = st / 2; v.lrV += (150 * (tr * stiff - v.lr) - 13 * v.lrV) * h; v.lr += v.lrV * h; v.lpV += (170 * (tp * stiff - v.lp) - 12 * v.lpV) * h; v.lp += v.lpV * h; }
-      v.L.rotation.set(v.lr, 0, v.lp); if (c.bike) BIKE.bikePose(c, v, st, now, CALM);
-      const cap = { tractor: 0.14, subaru: 0.2, van: 0.24, micra: 0.33, polo: 0.42 }[c.type] || 0.3;   // (less than half a spoke a frame, or they seem to run backwards)
+      v.L.rotation.set(v.lr, 0, v.lp); if (c.bike) BIKE.bikePose(c, v, st, now, CALM); else if (v.rider) BIKE.riderPose(c, v, st);
+      const cap = { tractor: 0.14, subaru: 0.2, van: 0.24, micra: 0.33, polo: 0.42, honda50: 0.15, tourer: 0.15, vintage: 0.15 }[c.type] || 0.3;   // (less than half a spoke a frame, or they seem to run backwards)
       for (const w of v.wheels) {   // (eased off at speed; the back ones lock on the handbrake)
         const om = vf / w.position.y; if (!(c.driftT > 0 && !v.front.includes(w))) w.rotation.z -= clamp(om / (1 + Math.abs(om) / 40) * st, -cap, cap);
       }
@@ -4483,7 +4484,7 @@ function updateCamera(dt, v = VIEWS[0]) {
   const tall = c.veh ? c.veh.tall : c.type === 'van', lift = TWO ? 12 + (tall ? 10 : 0) : tall ? 8 : 0;
   // speed: the view widens and drops a little, and a boost throws the car forward before the camera catches up
   const s01 = Math.min(1.4, sp / 625), rush = c.boosting || c.turbo > 0 ? 1 : 0, ease = CALM ? 0.3 : 1; v.rush = lerp(v.rush || 0, rush, Math.min(1, (rush ? 7 : 2.2) * dt));
-  const dist = (portrait ? 175 : 150) * (c.bike || c.kind === 'quad' ? 0.84 : 1) + sp * 0.04 + v.rush * 10 * ease, hgt = (portrait ? 78 : 66) + sp * 0.012 + lift;
+  const dist = (portrait ? 175 : 150) * (c.veh && c.veh.kind !== 'car' ? 0.84 : 1) + sp * 0.04 + v.rush * 10 * ease, hgt = (portrait ? 78 : 66) + sp * 0.012 + lift;
   const fx = Math.cos(v.yaw), fy = Math.sin(v.yaw);
   const sh = (c.shake || 0) * 0.35 + (paused ? 0 : v.rush * s01 * 0.5 * ease);
   // hills: the camera rides the car's ground height (eased, so it doesn't bob over every bump) and aims a little

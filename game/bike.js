@@ -49,7 +49,7 @@ export function bikePose(c, v, st, now, calm) {
   const L = v.L, sp = Math.hypot(c.vx, c.vy), s = Math.min(1.1, sp / 625), wb = c.len * 0.32, E = v.bp || (v.bp = { lean: 0, vel: 0, up: 0, tuck: 0 });
   if (c.fall > 0) {   // down on its side, spinning as it slides; picked up again for the last bit
     const k = 1 - c.fall / c.fallT, down = smooth(k * 7) * (1 - smooth((k - 0.88) / 0.12));
-    L.rotation.set(c.fallSide * 1.32 * down, c.fallSide * c.fallV * 4.2 * (1 - (1 - k) * (1 - k)) * down, 0); L.position.set(0, Math.sin(Math.min(1, k * 6) * Math.PI) * 5 + 2.5 * down, 0);
+    L.rotation.set(c.fallSide * 1.32 * down, c.fallSide * c.fallV * 4.2 * (1 - (1 - k) * (1 - k)) * down, 0); L.position.set(0, Math.sin(Math.min(1, k * 6) * Math.PI) * 5 + 4 * down, 0);
     E.lean = E.vel = E.up = E.tuck = 0; v.wasDown = true; if (v.rider) tumble(c, v, k, wb); return;
   }
   if (v.wasDown) { v.wasDown = false; if (v.rider) tumble(c, v, 1, wb); }
@@ -64,6 +64,12 @@ export function bikePose(c, v, st, now, calm) {
   const a = E.up + v.lp * 0.7, y = wb * Math.sin(E.up), l = E.lean;   // (up on the back wheel, so that stays where it is on the road)
   L.rotation.set(l, 0, a); L.position.set(wb * (Math.cos(E.up) - 1), y * Math.cos(l), y * Math.sin(l));
   if (v.rider) { if (v.rider.lean) v.rider.lean(l); if (v.rider.tuck) v.rider.tuck(clamp(E.tuck, 0, 1)); }
+}
+// the quad and the sidecar outfit stay flat on the road, but whoever's on them (the dog too) still leans into it
+export function riderPose(c, v, st) {
+  const E = v.bp || (v.bp = { lean: 0, tuck: 0 }), s = Math.min(1, Math.hypot(c.vx, c.vy) / 625), e = Math.min(1, 6 * st);
+  E.lean += (clamp(c.steer * s * 0.9, -0.6, 0.6) - E.lean) * e; E.tuck += ((c.boosting ? 1 : 0) - E.tuck) * Math.min(1, 4 * st);
+  if (v.rider.lean) v.rider.lean(E.lean); if (v.rider.tuck) v.rider.tuck(E.tuck);
 }
 // the rider's own trip: up over the bars, heels over head, a bounce, then sat on the road wondering about it until the bike's picked up.
 // (v.rider.mesh, if there is one, comes out of the bike for it and rides on v.B, which stays level, then goes back in where it was)
