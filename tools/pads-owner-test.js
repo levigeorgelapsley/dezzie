@@ -15,7 +15,8 @@
   const tap = (g, k) => { set(g, k, true); poll(); set(g, k, false); poll(); };
   const who = () => DZ.pads.map(P => P.id === null ? '-' : P.idx).join(), owners = o => { DZ.padOwners.splice(0, 2, ...o); DZ.savePadOwners(); };
   const own = (idx, id = ID) => ({ id, idx });
-  const plug = () => { const b = i => [{ t: 'b', i }]; localStorage.setItem(KEY + ID, JSON.stringify({ gas: b(0), brake: b(1), drift: b(5), boost: b(4), horn: b(2), yock: b(3), pause: b(9), reset: b(8), mute: b(11), left: b(14), right: b(15), steer: { i: 0, r: 0, s: 1 } })); list = []; navigator.getGamepads = () => list; poll(); };
+  const plug = () => { const b = i => [{ t: 'b', i }]; localStorage.setItem(KEY + ID, JSON.stringify({ gas: b(0), brake: b(1), drift: b(5), boost: b(4), horn: b(2), yock: b(3), pause: b(9), reset: b(8), mute: b(11), left: b(14), right: b(15), steer: { i: 0, r: 0, s: 1 } })); list = []; navigator.getGamepads = () => list; poll();
+    for (let i = 0; i < 4; i++) dispatchEvent(Object.assign(new Event('gamepaddisconnected'), { gamepad: { index: i } })); };   // (real ones plugged in are ahead in the queue: out of it for now)
   const unplug = was => { only(); delete navigator.getGamepads; owners(was); localStorage.removeItem(KEY + ID); localStorage.removeItem(KEY + OTHER); };
   const fresh = (o = [null, null]) => { only(); owners(o); };
   // Y held in the lobby: the second it takes is taken off the clock
