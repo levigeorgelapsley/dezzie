@@ -159,7 +159,7 @@ export function buildHouses({ THREE, list, groundH, hash, tex, scene }) {
     const sl = pick(SLATE, 3), wt = stone ? B.stone : B.render, ws = stone ? 34 : 28;
     for (let k = 0; k < n; k++) {
       const u0 = L * k / n, u1 = L * (k + 1) / n, w = u1 - u0, mid = (u0 + u1) / 2, hk = j => h(j + k * 11 + 20), of = (a, j) => a[Math.floor(hk(j) * a.length) % a.length];
-      const wc = stone ? col('#c8c4ba') : !two && !bung ? col('#f0eee6') : of(WALL, 1), pl = stone ? null : of(PLINTH, 2), dc = of(DOOR, 3), shopU = shop && k === 0, sash = terr || stone;
+      const wc = stone ? col('#c8c4ba') : b.paint ? col(b.paint) : !two && !bung ? col('#f0eee6') : of(WALL, 1), pl = stone ? null : of(PLINTH, 2), dc = of(DOOR, 3), shopU = shop && k === 0, sash = terr || stone;
       const holes = [], ww = two ? (sash ? 14 : 21) : bung ? 31 : 13, wh = two ? (sash ? 23 : 18) : bung ? 19 : 15, dw = 13.5;
       const cell = j => sash ? of([0, 1, 6, 0], j) : ww > 25 ? 3 : 2, doorAt = shopU || w > 74 ? mid : u0 + w * 0.27;
       // a row of windows, evenly spaced, leaving room for the door on the ground floor
