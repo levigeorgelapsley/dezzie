@@ -23,7 +23,7 @@ export function bikeKnock(c, hard, H) {
   H.comboBreak(c); H.buzz(60, c);
   H.sfx('crash', { x: c.x, y: c.y, gap: 0.12 }); H.sfx('scream', { x: c.x, y: c.y, wait: 0.08, rate: 0.9, gap: 0.35 });
   H.puff(c.x, c.y, 16, 'rgba(200,190,170,.7)', 170, 8, 0.8); H.puff(c.x, c.y, 8, '#ffd400', 190, 5, 0.7, 0, 'star');
-  H.addText(c.x, c.y - 50, H.pick(['OFF HE GOES!', 'OVER THE BARS!', 'HUP!', 'MAN DOWN!', 'WHEEEE... OOF!'].map(t => c.driver === 'nuala' ? t.replace('HE GOES', 'SHE GOES').replace('MAN', 'WOMAN') : t)), '#ff5050', 36, 1.8);
+  H.addText(c.x, c.y - 50, H.pick(['OFF HE GOES!', 'OVER THE BARS!', 'HUP!', 'MAN DOWN!', 'WHEEEE... OOF!'].map(t => c.driver === 'nuala' ? t.replace('HE GOES', 'THEY GO').replace('MAN', 'RIDER') : t)), '#ff5050', 36, 1.8);
   c.quip = { text: H.pick(H.quips), t: 2.6 };
   return true;
 }

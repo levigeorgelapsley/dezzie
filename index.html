@@ -220,19 +220,19 @@
 <div id="lobby" class="overlay hidden">
   <div class="panel">
     <h1 style="font-size:clamp(34px,6vw,70px)">TWO-PLAYER DASH</h1>
-    <h2>DEZZIE v NUALA THE POST · SPLIT SCREEN</h2>
-    <div class="blurb">Nuala the Post has done the Carrigans round in the green van for thirty years. She knows every pothole,
-      every dog and everybody's business, and she has never once been late with a pension. Today she's racing Dezzie for the lot,
+    <h2>DEZZIE v BENEDICT · SPLIT SCREEN</h2>
+    <div class="blurb">Benedict has done the Carrigans post round in the green van for thirty years, knows every pothole,
+      every dog and everybody's business, and has never once been late with a pension. Today it's Benedict against Dezzie for the lot,
       with Big Packie, Young Ciarán and Bridie in the way.</div>
     <div class="pcards">
       <div class="pcard p1"><div class="ptag">P1 · TOP OF THE SCREEN</div><b>DEZZIE RODGERS</b><div class="car">Orange 2018 Polo · 181-DL-2228</div>
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>L-Shift</kbd> boost · <kbd>Space</kbd> drift<br>
           <kbd>Q</kbd> "Some yock!" · <kbd>E</kbd> horn · <kbd>R</kbd> back on the road</div><div class="pad" id="lp1"></div></div>
-      <div class="pcard p2"><div class="ptag">P2 · BOTTOM OF THE SCREEN</div><b>NUALA THE POST</b><div class="car">Green post van · 06-DL-POST</div>
+      <div class="pcard p2"><div class="ptag">P2 · BOTTOM OF THE SCREEN</div><b>BENEDICT</b><div class="car">Green post van · 06-DL-POST</div>
         <div><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> drive · <kbd>R-Shift</kbd> or <kbd>/</kbd> boost · <kbd>.</kbd> drift<br>
           <kbd>,</kbd> "Special delivery!" · <kbd>M</kbd> horn · <kbd>L</kbd> back on the road</div><div class="pad" id="lp2"></div></div>
     </div>
-    <div class="blurb" style="font-size:14px"><kbd>P</kbd> pause · <kbd>N</kbd> mute (in two-player <kbd>M</kbd> is Nuala's horn) · <kbd>Tab</kbd> swap the controllers round<br>
+    <div class="blurb" style="font-size:14px"><kbd>P</kbd> pause · <kbd>N</kbd> mute (in two-player <kbd>M</kbd> is Benedict's horn) · <kbd>Tab</kbd> swap the controllers round<br>
       Controllers: the first one in is P1, the second P2. Press <b>A</b> to join, push left / right to swap sides, up / down to change your vehicle (<b>X</b> to see them all), <b>Start</b> to go, <b>B</b> to go back.</div>
     <button id="lobbyGo">AWAY YE GO! (Enter<span class="padonly"> / Start</span>)</button> <button id="lobbyBack" class="small">BACK (Esc<span class="padonly"> / B</span>)</button>
   </div>
@@ -240,8 +240,8 @@
 <div id="online" class="overlay hidden">
   <div class="panel">
     <h1 style="font-size:clamp(34px,6vw,70px)">ONLINE DASH</h1>
-    <h2>DEZZIE v NUALA THE POST · OVER THE INTERNET</h2>
-    <div class="blurb">One of you hosts and drives Dezzie; the other joins with the race code and drives Nuala's van.
+    <h2>DEZZIE v BENEDICT · OVER THE INTERNET</h2>
+    <div class="blurb">One of you hosts and drives Dezzie; the other joins with the race code and drives Benedict's van.
       Works on phones, laptops and anything with a decent browser.</div>
     <div id="netMenu">
       <button id="netHost">HOST A RACE</button>
@@ -443,7 +443,7 @@ const THEMES = {
     sheepSay: ['SQUAWK!', 'Me chips!', 'KEEOW!', 'Gull-ty!'], cowSay: 'HEE-HAW!', sheepEmoji: '🐦',
     stat: { sheep: 'Seagulls scattered', cows: 'Penguins argued with', swims: 'Dips in the Atlantic' },
     win: ['DEZZIE WINS! The braai at the flat is on him.', 'SECOND! Not bad for a lad from Carrigans.', 'THIRD. Must\'ve been the seagulls.', 'LAST. Beaten by a bakkie. Shocking stuff.'],
-    champ: 'KING OF BEACH ROAD!', winP1: 'Cortina beats Kombi. The braai is on Dezzie.', winP2: 'Kombi beats Cortina. Kobus can do no wrong.',
+    champ: 'KING OF BEACH ROAD!', winP1: 'Cortina beats Kombi. The braai is on Dezzie.', winP2: 'Kombi beats Cortina. Benedict can do no wrong.',
     urban: true, sea: true,
   },
 };
@@ -1007,17 +1007,17 @@ function pickedCar(k) {
   return { veh: V, type: CTB[V.model] ? V.model : CTB.polo ? 'polo' : usual, eng: V.engine, kind: V.kind, bike: !!V.leans, paint: p.paint, maxSpeed: V.maxSpeed, accel: V.accel, turn: V.turn, mass: V.mass,
     len: V.len, wid: V.wid, r: V.r, hold: V.grip, offHold: V.offGrip || 1, off: V.off, fill: V.fill };
 }
-// who's in it: Dezzie or Nuala (Kobus) as ever, with the vehicle's own plate, and nobody shouting about a Polo that isn't there
+// who's in it: Dezzie or Benedict as ever, with the vehicle's own plate, and nobody shouting about a Polo that isn't there
 function pickedWho(k, V) {
   const w = WHO[k ? THEME.p2 : THEME.p1]; if (!V) return w;
   return Object.assign({}, w, { plate: THEME.sea ? V.za : V.plate, complaints: w.complaints.filter(t => !/POLO|POST VAN|CORTINA|KOMBI/.test(t)).concat(['What in God\'s name is THAT?!', `Who gave ${w.nick} the keys?!`]) },
-    k ? { ready: THEME.sea ? 'Kobus left the board at home' : 'Nuala\'s got the pensions in a carrier bag' } : null);
+    k ? { ready: THEME.sea ? 'Benedict left the board at home' : 'Benedict\'s got the pensions in a carrier bag' } : null);
 }
-// two players: split screen, Dezzie (P1, top) and Nuala the Post (P2, bottom). humans = the cars people drive.
+// two players: split screen, Dezzie (P1, top) and Benedict (P2, bottom). humans = the cars people drive.
 // Each human car carries its own stats, banner, speech bubble, quip, camera shake and lap/village/stuck trackers.
 let TWO = false, humans = [], lateT = 0;
 // online (see "online" below): NET.on while connected to someone; role 'host' (drives Dezzie, the AI and the clock) or
-// 'guest' (drives Nuala). A car with c.remote is the other person's: it comes from their messages.
+// 'guest' (drives Benedict). A car with c.remote is the other person's: it comes from their messages.
 const NET = { on: false, role: null, ws: null, seed: 1, owd: 0.05, peer: false, code: '', sendT: 0, worldT: 0, pingT: 0, kaT: 0, wanted: null };
 
 function placeOnGrid(c, i, lane) {
@@ -1032,28 +1032,28 @@ const DEZ_QUIPS = ['Sorry now!', 'Ach, ye were in the road!', 'Didn\'t see ye th
   'Mind yerself!', 'Ye\'ll be grand!', 'Shouldn\'t be standin\' there!', 'Bump in the road...', 'Still got it!'];
 const STARTLED = ['Jeepers!', 'Holy God!', 'Wha?!', 'Some yock alright!', 'Dezzie\'s lost it!', 'Lord save us!'];
 const PED_KINDS = THEME.pedKinds;
-// Nuala the Post (made up, like everyone else here): the green van, the Carrigans round, everybody's business
-const NUALA_COMPLAINTS = COMPLAINTS.filter(t => !/Dezzie|POLO/.test(t)).concat(['Nuala! Where\'s me pension?!', 'Is that the POST VAN?!',
-  'Not again, Nuala!', 'Me parcel! ME PARCEL!', 'I\'m tellin\' the postmaster!']);
+// Player 2 is Benedict on every map, whatever the vehicle (the driver's id in the code is still 'nuala'): the green van, the Carrigans round, everybody's business
+const P2_COMPLAINTS = COMPLAINTS.filter(t => !/Dezzie|POLO/.test(t)).concat(['Benedict! Where\'s me pension?!', 'Is that the POST VAN?!',
+  'Not again, Benedict!', 'Me parcel! ME PARCEL!', 'I\'m tellin\' the postmaster!']);
 const WHO = {
   polo: { nick: 'Dezzie', full: 'Dezzie Rodgers', plate: '181-DL-2228', col: '#ff9a2e', yock: 'Some yock there boys!', pitch: 0.75, quips: DEZ_QUIPS,
     complaints: COMPLAINTS, startled: STARTLED, ready: 'Dezzie\'s pension is burnin\' a hole in his pocket', home: 'Dezzie\'s home!', socks: 'Give it socks, Dezzie' },
-  van: { nick: 'Nuala', full: 'Nuala the Post', plate: '06-DL-POST', col: '#4fe07a', yock: 'Special delivery, boys!', pitch: 1.2,
+  van: { nick: 'Benedict', full: 'Benedict', plate: '06-DL-POST', col: '#4fe07a', yock: 'Special delivery, boys!', pitch: 1.2,
     quips: ['Sorry, pet!', 'Ye\'ve a parcel!', 'Signed for!', 'Return to sender!', 'Ye should\'ve been in when I called!', 'First class!', 'Nothin\' personal!', 'Mind the van!'],
-    complaints: NUALA_COMPLAINTS, startled: STARTLED.map(t => t.replace('Dezzie', 'Nuala')), ready: 'Nuala\'s got the pensions in the back of the van',
-    home: 'Nuala\'s home! Signed and delivered!', socks: 'Put the foot down, Nuala' },
-  // Cape Town, 1975: Dezzie at 33 in his Cortina; Kobus the surfer (made up) in his Kombi
+    complaints: P2_COMPLAINTS, startled: STARTLED.map(t => t.replace('Dezzie', 'Benedict')), ready: 'Benedict\'s got the pensions in the back of the van',
+    home: 'Benedict\'s home! Signed and delivered!', socks: 'Put the foot down, Benedict' },
+  // Cape Town, 1975: Dezzie at 33 in his Cortina; Benedict the surfer in the Kombi
   cortina: { nick: 'Dezzie', full: 'Dezzie Rodgers', plate: 'CA 74-1975', col: '#f2b630', yock: 'Some yock there boys!', pitch: 0.95,
     quips: ['Sorry now!', 'Ach, ye were in the road!', 'Sorry, china!', 'Didn\'t see ye there!', 'Mind yerself!', 'I\'m late for work!', 'Still got it!', 'Lekker!'],
     complaints: ['Ag, nee man!', 'Jou blerrie mamparra!', 'Ya header ye!', 'Me ice cream!', 'Watch it, Irish!', 'I\'m phoning the cops!',
       'My new flares!', 'Not on the promenade!', 'Is that a CORTINA?!', 'I only came out for a pie!', 'Eish!', 'Ag shame, man!'],
     startled: ['Jislaaik!', 'Yoh!', 'Wha?!', 'Some yock alright!', 'Dezzie\'s lost it!', 'Lord save us!'],
     ready: 'Dezzie\'s pay packet is burnin\' a hole in his flares', home: 'Dezzie\'s home!', socks: 'Give it socks, Dezzie' },
-  kombi: { nick: 'Kobus', full: 'Kobus the Surfer', plate: 'CA 69-4200', col: '#5ac8f0', yock: 'Surf\'s up, boet!', pitch: 1.1,
+  kombi: { nick: 'Benedict', full: 'Benedict', plate: 'CA 69-4200', col: '#5ac8f0', yock: 'Surf\'s up, boet!', pitch: 1.1,
     quips: ['Sorry, bru!', 'Lekker!', 'Hang loose!', 'Cowabunga!', 'Shot, bru!', 'Waves are pumping!', 'Nothin\' personal!', 'Mind the board!'],
     complaints: ['Ag, nee man!', 'Hippie!', 'Get a haircut!', 'My new flares!', 'Not on the promenade!', 'Is that a KOMBI?!', 'Eish!', 'I\'m phoning the cops!'],
-    startled: ['Jislaaik!', 'Yoh!', 'Wha?!', 'Kobus has lost it!', 'Lord save us!'],
-    ready: 'Kobus has his board on the roof', home: 'Kobus is home! Totally tubular!', socks: 'Put the foot down, Kobus' },
+    startled: ['Jislaaik!', 'Yoh!', 'Wha?!', 'Benedict has lost it!', 'Lord save us!'],
+    ready: 'Benedict has the board on the roof', home: 'Benedict is home! Totally tubular!', socks: 'Put the foot down, Benedict' },
 };
 
 function makePed(vi, i, side, wanderer) {
@@ -1093,7 +1093,7 @@ function newRace0() {
     makeCar(Object.assign({ name: 'Dezzie', type: THEME.p1, maxSpeed: 625, accel: 250, turn: 2.05, mass: 1, player: true }, CAR_SIZE[THEME.p1], pickedCar(0))),
   ];
   placeOnGrid(cars[0], -5, -40); placeOnGrid(cars[1], -5, 40); placeOnGrid(cars[2], -10, 40); placeOnGrid(cars[3], -10, -40);
-  if (TWO || NET.on) {   // Nuala lines up beside Dezzie; Bridie drops to the back row
+  if (TWO || NET.on) {   // Benedict lines up beside Dezzie; Bridie drops to the back row
     cars.push(makeCar(Object.assign({ name: WHO[THEME.p2].nick, type: THEME.p2, maxSpeed: 625, accel: 250, turn: 2.05, mass: 1.1, player: true, len: 70, wid: 34 }, CAR_SIZE[THEME.p2], pickedCar(1))));
     placeOnGrid(cars[2], -15, 0); placeOnGrid(cars[4], -10, 40);
   }
@@ -1332,7 +1332,7 @@ const PAD_ACTIONS = ['gas', 'brake', 'drift', 'boost', 'horn', 'yock', 'pause', 
 const mkPad = slot => ({ slot, id: null, idx: -1, map: null, prev: {}, used: false, up: 0, down: 0, steer: 0, hand: false, boost: false, seen: {}, ax0ok: false, nav: 0, joined: false });
 const pads = [mkPad(0), mkPad(1)], pad = pads[0];
 const padOrder = new Map(); let padSeq = 0;   // gamepad index -> when we first heard of it
-const P2N = MAP_ID === 'capetown' ? 'Kobus' : 'Nuala';   // (WHO isn't built yet here: the P2 name per map)
+const P2N = 'Benedict';   // (the same as in WHO)
 const SLOT_NAME = ['Dezzie', P2N];
 let toastT = 0;
 function toast(msg, ms = 2200) {
@@ -1790,15 +1790,12 @@ if (MAP_ID === 'capetown') {   // the title, lobby and online screens for Cape T
     if (el.textContent === 'Pension Boost') el.textContent = 'Pay-Packet Boost';
     if (el.textContent.startsWith('Handbrake')) el.textContent = 'Handbrake (drift like it\'s 1975)';
   }
-  $('#lobby h2').textContent = 'DEZZIE v KOBUS THE SURFER · SPLIT SCREEN';
-  $('#lobby .blurb').textContent = 'Kobus has surfed every break from Llandudno to Muizenberg and drives his Kombi like he\'s on a wave. '
-    + 'He reckons Beach Road is his. Dezzie reckons otherwise. Oom Faan, Slick Rodney and Tannie Hettie are in the way.';
+  $('#lobby .blurb').textContent = 'Benedict has surfed every break from Llandudno to Muizenberg, drives the Kombi like it\'s on a wave '
+    + 'and claims to own Beach Road. Dezzie reckons otherwise. Oom Faan, Slick Rodney and Tannie Hettie are in the way.';
   $('.pcard.p1 .car').textContent = 'Mustard 1974 Cortina · ' + WHO.cortina.plate;
-  $('.pcard.p2 b').textContent = 'KOBUS THE SURFER'; $('.pcard.p2 .car').textContent = 'Two-tone VW Kombi · ' + WHO.kombi.plate;
+  $('.pcard.p2 .car').textContent = 'Two-tone VW Kombi · ' + WHO.kombi.plate;
   $('.pcard.p2').innerHTML = $('.pcard.p2').innerHTML.replace('"Special delivery!"', '"Surf\'s up!"');
-  $('#lobby .blurb[style]').innerHTML = $('#lobby .blurb[style]').innerHTML.replace('Nuala\'s horn', 'Kobus\'s horn');
-  $('#online h2').textContent = 'DEZZIE v KOBUS THE SURFER · OVER THE INTERNET';
-  $('#online .blurb').textContent = 'One of you hosts and drives Dezzie\'s Cortina; the other joins with the race code and drives Kobus\'s Kombi. '
+  $('#online .blurb').textContent = 'One of you hosts and drives Dezzie\'s Cortina; the other joins with the race code and drives Benedict\'s Kombi. '
     + 'Works on phones, laptops and anything with a decent browser. (Both of you need Cape Town picked on the title screen.)';
   $('#pause h2').innerHTML = $('#pause h2').innerHTML.replace('Dezzie\'s having a wee cup of tea', 'Dezzie\'s having a Coke and a pie at the café');
 }

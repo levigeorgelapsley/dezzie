@@ -32,7 +32,7 @@ window.botRun = function ({ laps = 1, maxT = 400, touch = false } = {}) {
 };
 
 // 2-player race test: botRun2({laps: 2}) starts a split-screen race and drives both humans with their own keys
-// (Dezzie on WASD, Nuala on the arrows; ease2 < 1 makes Nuala's bot a bit more careful) until the results come up.
+// (Dezzie on WASD, Benedict on the arrows; ease2 < 1 makes Benedict's bot a bit more careful) until the results come up.
 window.botRun2 = function ({ maxT = 700, ease2 = 0.96 } = {}) {
   DZ.startRace(true);
   const [a, b] = DZ.humans, T = DZ.T, N = DZ.N, K = DZ.keys, dt = 1 / 60;
